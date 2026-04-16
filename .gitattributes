@@ -1,0 +1,64 @@
+# Normalización de texto entre Windows, Linux y macOS.
+# Por defecto Git detecta texto; las reglas siguientes fijan EOL y binarios.
+
+* text=auto
+
+# --- Java / Maven / Spring Boot ---
+*.java text eol=lf
+*.xml text eol=lf
+*.properties text eol=lf
+*.factories text eol=lf
+*.imports text eol=lf
+
+# --- Configuración y CI ---
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+.editorconfig text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf
+.env.example text eol=lf
+
+# --- Maven Wrapper: shell en LF; batch de Windows en CRLF ---
+mvnw text eol=lf
+mvnw.cmd text eol=crlf
+.mvn/wrapper/maven-wrapper.properties text eol=lf
+
+# --- Scripts y Docker ---
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.dockerignore text eol=lf
+docker-compose.yml text eol=lf
+docker-compose.yaml text eol=lf
+
+# --- Documentación ---
+*.md text eol=lf
+*.txt text eol=lf
+
+# --- SQL (migraciones / seeds) ---
+*.sql text eol=lf
+
+# --- Otros scripts Windows (si se añaden) ---
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# --- Binarios y artefactos (no tocar finales de línea) ---
+*.jar binary
+*.war binary
+*.ear binary
+*.class binary
+*.zip binary
+*.gz binary
+*.tgz binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary

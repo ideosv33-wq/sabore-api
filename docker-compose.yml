@@ -1,0 +1,51 @@
+# Nombre del proyecto Compose: evita el prefijo del directorio (p. ej. sabore-api_*).
+# Red y volúmenes usan nombres explícitos (sabore-net, sabore-db-data, sabore-app-uploads).
+name: sabore
+
+networks:
+  sabore:
+    name: sabore-net
+    driver: bridge
+
+services:
+  sabore-db:
+    container_name: sabore-db
+    image: postgres:18-alpine
+    networks:
+      - sabore
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      # Valores sustituidos desde el .env del proyecto al ejecutar docker compose
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  sabore-app:
+    container_name: sabore-app
+    build: .
+    image: sabore-app:latest
+    networks:
+      - sabore
+    env_file: .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - app_uploads:/data/uploads/images
+    depends_on:
+      sabore-db:
+        condition: service_healthy
+
+volumes:
+  db_data:
+    name: sabore-db-data
+  app_uploads:
+    name: sabore-app-uploads

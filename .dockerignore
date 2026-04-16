@@ -1,0 +1,23 @@
+# Build output
+target/
+
+# Git and env (secrets)
+.git
+.gitignore
+.env
+
+# IDE
+.idea
+.vscode
+.cursor
+*.iml
+*.ipr
+*.iws
+
+# Docs (not needed in image build)
+*.md
+docs/
+
+# Misc
+.DS_Store
+*.log

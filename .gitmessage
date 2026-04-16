@@ -1,0 +1,30 @@
+# Activa esta plantilla: git config commit.template .gitmessage
+# (Las líneas que empiezan por # no se incluyen en el mensaje de commit.)
+
+
+
+# ─── Conventional Commits: asunto en la primera línea sin # ────────────────
+# Idioma: español (asunto, cuerpo y pie).
+# Formato: <tipo>(<alcance opcional>): <descripción breve en imperativo>
+# Longitud orientativa del asunto: ~72 caracteres. Sin punto final.
+#
+# ─── Cuerpo (opcional): línea en blanco tras el asunto, luego párrafos ─────
+#
+# ─── Pie (opcional): Closes #n | BREAKING CHANGE: ... ───────────────────────
+#
+# --- Tipos: feat | fix | docs | style | refactor | perf | test | chore | ci | build ---
+# feat     Nueva funcionalidad
+# fix      Corrección de error
+# docs     Solo documentación
+# style    Formato / estilo (sin cambiar lógica)
+# refactor Refactor sin cambiar comportamiento observable
+# perf     Mejora de rendimiento
+# test     Añadir o corregir tests
+# chore    Mantenimiento, dependencias, tooling
+# ci       Integración continua
+# build    Build, export, empaquetado
+#
+# --- Ejemplos de asunto ---
+# feat(auth): añade renovación silenciosa de token
+# fix(ui): corrige layout del modal en pantallas pequeñas
+# chore: actualiza dependencias de desarrollo
