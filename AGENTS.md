@@ -58,11 +58,11 @@ com.sabore/
 ├── config/          # OpenAPI, Jackson, CORS, JwtProperties
 ├── security/        # JWT, SecurityConfig, filtros
 ├── web/             # GlobalExceptionHandler, Problem Details
-├── users/           # módulo Usuarios
-│   ├── User.java              # entidad JPA (tabla users)
-│   ├── UserRepository.java
-│   ├── UserService.java
-│   ├── UserController.java    # /api/v1/users
+├── usuarios/        # módulo Usuarios
+│   ├── Usuario.java           # entidad JPA (tabla users)
+│   ├── UsuarioRepository.java
+│   ├── UsuarioService.java
+│   ├── UsuarioController.java # /api/v1/users
 │   ├── dto/
 │   └── errors/
 └── auth/            # módulo Autenticación
@@ -75,8 +75,8 @@ com.sabore/
 | Área | Propósito |
 |------|-----------|
 | [`App.java`](src/main/java/com/sabore/App.java) | Punto de entrada; escanea `com.sabore` y subpaquetes (entidades, repos, componentes). |
-| [`users/`](src/main/java/com/sabore/users/) | Registro y CRUD de usuarios: `User`, `UserRepository`, `UserService`, `UserController`, `dto/`, `errors/`. |
-| [`auth/`](src/main/java/com/sabore/auth/) | Login JWT: `AuthService`, `AuthController`, `dto/`, `errors/` (`InvalidCredentialsException`). Depende de `users.UserRepository`. |
+| [`usuarios/`](src/main/java/com/sabore/usuarios/) | Registro y CRUD de usuarios: `Usuario`, `UsuarioRepository`, `UsuarioService`, `UsuarioController`, `dto/`, `errors/`. |
+| [`auth/`](src/main/java/com/sabore/auth/) | Login JWT: `AuthService`, `AuthController`, `dto/`, `errors/` (`InvalidCredentialsException`). Depende de `usuarios.UsuarioRepository`. |
 | [`security/`](src/main/java/com/sabore/security/) | `SecurityConfig`, `JwtAuthenticationFilter`, `JwtService`, manejadores REST de entrada/denegación. |
 | [`config/`](src/main/java/com/sabore/config/) | OpenAPI, Jackson, CORS, propiedades JWT. |
 | [`web/`](src/main/java/com/sabore/web/) | `GlobalExceptionHandler` (importa excepciones de cada módulo), ayudantes Problem Details. |
@@ -96,6 +96,29 @@ com.sabore/
 - Respeta el estilo y el paquete existentes; cambios mínimos y acotados a la tarea.
 - **Conventional Commits** para mensajes.
 - Comentarios de configuración en **español** (véase `application*.properties`).
+
+### Nombres de dominio (español) y métodos (inglés)
+
+El modelo de negocio y la documentación del sistema usan **español** para entidades y conceptos de dominio. El código Java sigue esa alineación:
+
+| Elemento | Convención | Ejemplos |
+|----------|------------|----------|
+| Paquete del módulo | sustantivo en español, minúsculas | `com.sabore.usuarios`, `com.sabore.pedidos` |
+| Entidad JPA | sustantivo en español, PascalCase | `Usuario`, `Pedido`, `Carrito` |
+| Repositorio, servicio, controlador | entidad + sufijo técnico en inglés | `UsuarioRepository`, `UsuarioService`, `UsuarioController` |
+| DTO / excepciones de dominio | entidad o concepto en español + rol en inglés/español | `CreateUsuarioRequest`, `UsuarioResponse`, `UsuarioNotFoundException` |
+| **Métodos** | **verbo en inglés** + **entidad en español** + **contexto en inglés** (camelCase) | `registerUsuario`, `getAllUsuarios`, `getUsuarioByIdForOwner`, `addPedidoToCarrito`, `getUsuariosByFilter` |
+| Rutas REST (`/api/v1/...`) | pueden permanecer en inglés por compatibilidad HTTP | `/api/v1/users` (tabla `users` sin cambiar) |
+| Campos JSON / columnas BD | inglés técnico establecido | `username`, `password_hash`, `created_at` |
+
+Reglas para métodos:
+
+- El **verbo** va en inglés (`get`, `create`, `update`, `delete`, `add`, `register`, `find`, …).
+- La **entidad de dominio** va en español dentro del nombre (`Usuario`, `Pedido`, plural `Usuarios` cuando aplique).
+- El **resto del nombre** (filtros, destino, rol) en inglés: `getUsuarioByUsername`, `deleteUsuarioForOwner`, `updateUsuario`.
+- Métodos de repositorio Spring Data: priorizar claridad; si el nombre deriva de una propiedad (`findByUsername`), no hace falta repetir la entidad en el método.
+
+Infraestructura transversal (`security`, `config`, `web`) y APIs de frameworks (p. ej. `UsernamePasswordAuthenticationToken`) mantienen los nombres del ecosistema Spring en inglés.
 
 ### Comentario de cabecera en archivos `.java`
 

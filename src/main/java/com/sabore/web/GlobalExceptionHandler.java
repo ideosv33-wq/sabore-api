@@ -21,21 +21,21 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import com.sabore.auth.errors.InvalidCredentialsException;
-import com.sabore.users.errors.UserNotFoundException;
-import com.sabore.users.errors.UsernameAlreadyExistsException;
+import com.sabore.usuarios.errors.NombreUsuarioYaExisteException;
+import com.sabore.usuarios.errors.UsuarioNotFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
-	@ExceptionHandler(UserNotFoundException.class)
-	ResponseEntity<ProblemDetail> handleUserNotFound(UserNotFoundException ex) {
+	@ExceptionHandler(UsuarioNotFoundException.class)
+	ResponseEntity<ProblemDetail> handleUsuarioNotFound(UsuarioNotFoundException ex) {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
 		pd.setTitle("Usuario no encontrado");
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
 	}
 
-	@ExceptionHandler(UsernameAlreadyExistsException.class)
-	ResponseEntity<ProblemDetail> handleUsernameTaken(UsernameAlreadyExistsException ex) {
+	@ExceptionHandler(NombreUsuarioYaExisteException.class)
+	ResponseEntity<ProblemDetail> handleNombreUsuarioYaExiste(NombreUsuarioYaExisteException ex) {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
 		pd.setTitle("El nombre de usuario ya existe");
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);

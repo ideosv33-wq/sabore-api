@@ -2,11 +2,11 @@
  * Excepción de dominio del módulo usuarios cuando no existe el usuario solicitado.
  * Se traduce a HTTP 404 en GlobalExceptionHandler.
  */
-package com.sabore.users.errors;
+package com.sabore.usuarios.errors;
 
-public class UserNotFoundException extends RuntimeException {
+public class UsuarioNotFoundException extends RuntimeException {
 
-	public UserNotFoundException(String message) {
+	public UsuarioNotFoundException(String message) {
 		super(message);
 	}
 }

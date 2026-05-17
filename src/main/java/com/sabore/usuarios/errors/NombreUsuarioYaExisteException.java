@@ -2,11 +2,11 @@
  * Excepción de dominio del módulo usuarios cuando el username ya está registrado.
  * Se traduce a HTTP 409 en GlobalExceptionHandler.
  */
-package com.sabore.users.errors;
+package com.sabore.usuarios.errors;
 
-public class UsernameAlreadyExistsException extends RuntimeException {
+public class NombreUsuarioYaExisteException extends RuntimeException {
 
-	public UsernameAlreadyExistsException(String message) {
+	public NombreUsuarioYaExisteException(String message) {
 		super(message);
 	}
 }

@@ -2,7 +2,7 @@
  * Entidad JPA del módulo usuarios: cuenta con username, hash de contraseña y marcas de tiempo.
  * Se persiste en la tabla users.
  */
-package com.sabore.users;
+package com.sabore.usuarios;
 
 import java.time.Instant;
 
@@ -20,7 +20,7 @@ import jakarta.persistence.UniqueConstraint;
 @Table(
 		name = "users",
 		uniqueConstraints = @UniqueConstraint(name = "uk_users_username", columnNames = "username"))
-public class User {
+public class Usuario {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -38,10 +38,10 @@ public class User {
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
 
-	protected User() {
+	protected Usuario() {
 	}
 
-	public User(String username, String passwordHash) {
+	public Usuario(String username, String passwordHash) {
 		this.username = username;
 		this.passwordHash = passwordHash;
 	}
