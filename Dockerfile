@@ -1,5 +1,5 @@
 # Etapa de build: cachear dependencias Maven antes de copiar fuentes de la aplicación
-FROM eclipse-temurin:25-jdk AS builder
+FROM eclipse-temurin:25-jdk-alpine AS builder
 WORKDIR /build
 
 COPY mvnw mvnw.cmd ./
@@ -12,12 +12,13 @@ RUN chmod +x mvnw \
 COPY src ./src
 RUN ./mvnw -B -ntp package -DskipTests
 
-# Etapa de runtime
-FROM eclipse-temurin:25-jre
+# Etapa de runtime (Alpine: menos CVEs de OS que la variante Ubuntu)
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 
-RUN groupadd --system --gid 1001 spring \
-	&& useradd --system --uid 1001 --gid spring --no-create-home spring
+RUN apk add --no-cache su-exec \
+	&& addgroup -g 1001 spring \
+	&& adduser -D -u 1001 -G spring -h /nonexistent -s /sbin/nologin spring
 
 COPY --from=builder --chown=spring:spring /build/target/app.jar app.jar
 

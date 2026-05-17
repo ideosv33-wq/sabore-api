@@ -19,8 +19,9 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
       - "5432:5432"
+    # PG 18+: montar en /var/lib/postgresql (no en .../data). Ver docs/docker.md.
     volumes:
-      - db_data:/var/lib/postgresql/data
+      - db_data:/var/lib/postgresql
     healthcheck:
       # Valores sustituidos desde el .env del proyecto al ejecutar docker compose
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]

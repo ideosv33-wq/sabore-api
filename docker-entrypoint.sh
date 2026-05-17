@@ -5,4 +5,4 @@ set -eu
 UPLOAD_DIR="${APP_STORAGE_IMAGES_DIRECTORY:-/data/uploads/images}"
 mkdir -p "$UPLOAD_DIR"
 chown -R spring:spring "$UPLOAD_DIR"
-exec runuser -u spring -- java -jar /app/app.jar "$@"
+exec su-exec spring java -jar /app/app.jar "$@"
