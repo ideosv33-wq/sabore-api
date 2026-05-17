@@ -50,24 +50,73 @@ Mismo comando que [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Los te
 
 ## Estructura del código
 
+El código de negocio se organiza **por módulo de dominio** (vertical slice), no por capas técnicas globales (`service/`, `repository/`, `api/`). Cada módulo agrupa entidad, persistencia, servicio, controlador, DTOs y errores propios. La infraestructura transversal queda en paquetes hermanos bajo `com.sabore`.
+
+```
+com.sabore/
+├── App.java
+├── config/          # OpenAPI, Jackson, CORS, JwtProperties
+├── security/        # JWT, SecurityConfig, filtros
+├── web/             # GlobalExceptionHandler, Problem Details
+├── users/           # módulo Usuarios
+│   ├── User.java              # entidad JPA (tabla users)
+│   ├── UserRepository.java
+│   ├── UserService.java
+│   ├── UserController.java    # /api/v1/users
+│   ├── dto/
+│   └── errors/
+└── auth/            # módulo Autenticación
+    ├── AuthService.java
+    ├── AuthController.java    # /api/v1/auth
+    ├── dto/
+    └── errors/
+```
+
 | Área | Propósito |
 |------|-----------|
-| [`App.java`](src/main/java/com/sabore/App.java) | Punto de entrada; excluye el auto-config por defecto de `UserDetailsService` (seguridad solo JWT). |
+| [`App.java`](src/main/java/com/sabore/App.java) | Punto de entrada; escanea `com.sabore` y subpaquetes (entidades, repos, componentes). |
+| [`users/`](src/main/java/com/sabore/users/) | Registro y CRUD de usuarios: `User`, `UserRepository`, `UserService`, `UserController`, `dto/`, `errors/`. |
+| [`auth/`](src/main/java/com/sabore/auth/) | Login JWT: `AuthService`, `AuthController`, `dto/`, `errors/` (`InvalidCredentialsException`). Depende de `users.UserRepository`. |
 | [`security/`](src/main/java/com/sabore/security/) | `SecurityConfig`, `JwtAuthenticationFilter`, `JwtService`, manejadores REST de entrada/denegación. |
-| [`api/v1/users/`](src/main/java/com/sabore/api/v1/users/), [`api/v1/auth/`](src/main/java/com/sabore/api/v1/auth/) | CRUD de usuarios y login: DTOs y controladores. |
-| [`domain/`](src/main/java/com/sabore/domain/) | Entidades JPA (p. ej. `User` → tabla `users`). |
-| [`repository/`](src/main/java/com/sabore/repository/) | Repositorios Spring Data. |
-| [`service/`](src/main/java/com/sabore/service/) | `UserService`, `AuthService`. |
-| [`error/`](src/main/java/com/sabore/error/) | Excepciones de dominio mapeadas en `GlobalExceptionHandler`. |
 | [`config/`](src/main/java/com/sabore/config/) | OpenAPI, Jackson, CORS, propiedades JWT. |
-| [`web/`](src/main/java/com/sabore/web/) | Manejo global de excepciones, ayudantes Problem Details. |
+| [`web/`](src/main/java/com/sabore/web/) | `GlobalExceptionHandler` (importa excepciones de cada módulo), ayudantes Problem Details. |
 | `src/main/resources/application.properties` | Configuración base; `application-prod.properties` para el perfil de producción. |
+
+### Añadir un nuevo módulo de negocio
+
+1. Crear `com.sabore.<modulo>/` con la misma forma: entidad (si aplica), repositorio, servicio, controlador bajo `/api/v1/<recurso>`, subcarpetas `dto/` y `errors/`.
+2. Registrar rutas públicas en [`SecurityConfig`](src/main/java/com/sabore/security/SecurityConfig.java) si no requieren JWT.
+3. Mapear excepciones del módulo en [`GlobalExceptionHandler`](src/main/java/com/sabore/web/GlobalExceptionHandler.java) o, si son muchas, un `@RestControllerAdvice` dentro del propio módulo.
+4. Tests de integración en `src/test/java/com/sabore/<modulo>/`.
+5. Las URLs REST (`/api/v1/...`) no cambian al mover código entre paquetes; solo cambian los `package` Java.
 
 ## Convenciones
 
+- Nuevas funcionalidades van en su módulo de dominio; evita reintroducir carpetas globales por capa (`service/`, `repository/`, `domain/`, `api/`).
 - Respeta el estilo y el paquete existentes; cambios mínimos y acotados a la tarea.
 - **Conventional Commits** para mensajes.
 - Comentarios de configuración en **español** (véase `application*.properties`).
+
+### Comentario de cabecera en archivos `.java`
+
+Cada archivo `.java` (producción y tests) debe empezar con un **bloque de comentario** en español, **antes** de la declaración `package`, que explique en una o dos frases el propósito del archivo (qué responsabilidad tiene, no cómo está implementado por dentro).
+
+Formato:
+
+```java
+/*
+ * Descripción breve del archivo en español.
+ * Segunda línea opcional si aporta contexto (ruta HTTP, código HTTP, dependencias clave).
+ */
+package com.sabore....
+```
+
+Reglas:
+
+- Redactar en **español**, tono técnico y directo.
+- Actualizar el bloque si el propósito del archivo cambia de forma relevante.
+- No duplicar en el bloque de cabecera lo que ya dice un Javadoc de clase; el bloque resume *el archivo*, el Javadoc puede detallar la API pública.
+- Al crear archivos nuevos en un módulo, añadir siempre este bloque; no dejar `.java` sin él.
 
 ## Seguridad
 

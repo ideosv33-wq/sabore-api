@@ -1,3 +1,6 @@
+/*
+ * Propiedades de CORS (prefijo app.cors) para orígenes permitidos de clientes navegador.
+ */
 package com.sabore.config;
 
 import java.util.Arrays;

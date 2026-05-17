@@ -1,3 +1,6 @@
+/*
+ * Configuración de OpenAPI/SpringDoc: metadatos de la API y esquema de seguridad Bearer JWT en Swagger UI.
+ */
 package com.sabore.config;
 
 import org.springframework.context.annotation.Bean;

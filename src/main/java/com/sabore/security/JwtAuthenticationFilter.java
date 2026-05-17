@@ -1,3 +1,6 @@
+/*
+ * Filtro servlet que lee Authorization: Bearer, valida el JWT y establece el usuario en el SecurityContext.
+ */
 package com.sabore.security;
 
 import java.io.IOException;

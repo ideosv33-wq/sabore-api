@@ -1,4 +1,7 @@
-package com.sabore.api.v1.auth;
+/*
+ * DTO de salida del login con accessToken, tipo Bearer y tiempo de expiración en milisegundos.
+ */
+package com.sabore.auth.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 

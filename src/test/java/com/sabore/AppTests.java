@@ -1,3 +1,6 @@
+/*
+ * Test de humo: verifica que el contexto de Spring Boot arranca sin errores.
+ */
 package com.sabore;
 
 import org.junit.jupiter.api.Test;

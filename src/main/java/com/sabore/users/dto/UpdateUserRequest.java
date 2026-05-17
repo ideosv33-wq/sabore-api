@@ -1,4 +1,8 @@
-package com.sabore.api.v1.users;
+/*
+ * DTO de entrada para actualizar un usuario (PUT /api/v1/users/{id}).
+ * Campos opcionales: solo se aplican los que el cliente envía.
+ */
+package com.sabore.users.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Size;

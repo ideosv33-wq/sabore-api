@@ -1,11 +1,16 @@
-package com.sabore.api.v1.auth;
+/*
+ * Controlador REST del módulo autenticación (ruta base /api/v1/auth).
+ * Expone el login público que devuelve el token Bearer.
+ */
+package com.sabore.auth;
 
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.sabore.service.AuthService;
+import com.sabore.auth.dto.LoginRequest;
+import com.sabore.auth.dto.LoginResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;

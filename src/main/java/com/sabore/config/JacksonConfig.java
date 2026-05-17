@@ -1,3 +1,6 @@
+/*
+ * Configuración de Jackson: registra el bean ObjectMapper usado por la API y los manejadores JSON de seguridad.
+ */
 package com.sabore.config;
 
 import org.springframework.context.annotation.Bean;

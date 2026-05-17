@@ -1,3 +1,6 @@
+/*
+ * Propiedades del JWT (prefijo app.jwt): secreto de firma HS256 y duración del token en milisegundos.
+ */
 package com.sabore.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;

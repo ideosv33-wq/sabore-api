@@ -1,3 +1,7 @@
+/*
+ * Punto de entrada de la aplicación Spring Boot.
+ * Arranca el contexto, escanea componentes bajo com.sabore y excluye el UserDetailsService por defecto (auth solo JWT).
+ */
 package com.sabore;
 
 import org.springframework.boot.SpringApplication;

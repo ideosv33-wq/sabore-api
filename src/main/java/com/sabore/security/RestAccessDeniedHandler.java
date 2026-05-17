@@ -1,3 +1,6 @@
+/*
+ * Respuesta HTTP 403 en formato Problem Details cuando el usuario autenticado no tiene permiso.
+ */
 package com.sabore.security;
 
 import java.io.IOException;

@@ -1,4 +1,8 @@
-package com.sabore.api.v1.auth;
+/*
+ * DTO de entrada para iniciar sesión (POST /api/v1/auth/login).
+ * Contiene username y contraseña en claro para verificación.
+ */
+package com.sabore.auth.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;

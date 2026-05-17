@@ -1,3 +1,6 @@
+/*
+ * Utilidad para serializar ProblemDetail como application/problem+json en filtros y manejadores de seguridad.
+ */
 package com.sabore.web;
 
 import java.io.IOException;

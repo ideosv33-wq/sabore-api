@@ -1,4 +1,8 @@
-package com.sabore.api.v1.users;
+/*
+ * DTO de entrada para el registro de un usuario (POST /api/v1/users).
+ * Valida username y contraseña antes de pasar al servicio.
+ */
+package com.sabore.users.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;

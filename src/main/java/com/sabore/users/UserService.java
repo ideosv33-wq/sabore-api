@@ -1,4 +1,8 @@
-package com.sabore.service;
+/*
+ * Servicio de aplicación del módulo usuarios.
+ * Registro, listado, consulta, actualización y borrado con reglas de propiedad y hash de contraseña.
+ */
+package com.sabore.users;
 
 import java.util.List;
 
@@ -8,10 +12,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.sabore.domain.User;
-import com.sabore.error.UserNotFoundException;
-import com.sabore.error.UsernameAlreadyExistsException;
-import com.sabore.repository.UserRepository;
+import com.sabore.users.errors.UserNotFoundException;
+import com.sabore.users.errors.UsernameAlreadyExistsException;
 
 @Service
 public class UserService {

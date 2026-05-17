@@ -1,3 +1,6 @@
+/*
+ * Respuesta HTTP 401 en formato Problem Details cuando falta o falla la autenticación en rutas protegidas.
+ */
 package com.sabore.security;
 
 import java.io.IOException;

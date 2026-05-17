@@ -1,3 +1,6 @@
+/*
+ * Configuración de Spring Security: cadena de filtros stateless, CORS, rutas públicas y protección JWT en /api/**.
+ */
 package com.sabore.security;
 
 import java.util.List;

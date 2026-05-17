@@ -1,3 +1,6 @@
+/*
+ * Manejador global de excepciones REST: traduce errores de dominio, validación y seguridad a Problem Details (RFC 7807).
+ */
 package com.sabore.web;
 
 import java.util.LinkedHashMap;
@@ -17,9 +20,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-import com.sabore.error.InvalidCredentialsException;
-import com.sabore.error.UserNotFoundException;
-import com.sabore.error.UsernameAlreadyExistsException;
+import com.sabore.auth.errors.InvalidCredentialsException;
+import com.sabore.users.errors.UserNotFoundException;
+import com.sabore.users.errors.UsernameAlreadyExistsException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {

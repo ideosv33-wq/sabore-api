@@ -1,4 +1,8 @@
-package com.sabore.api.v1.users;
+/*
+ * Controlador REST del módulo usuarios (ruta base /api/v1/users).
+ * Expone registro público y operaciones protegidas por JWT sobre el usuario autenticado.
+ */
+package com.sabore.users;
 
 import java.util.List;
 
@@ -14,7 +18,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.sabore.service.UserService;
+import com.sabore.users.dto.CreateUserRequest;
+import com.sabore.users.dto.UpdateUserRequest;
+import com.sabore.users.dto.UserResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;

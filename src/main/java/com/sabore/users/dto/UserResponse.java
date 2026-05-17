@@ -1,8 +1,12 @@
-package com.sabore.api.v1.users;
+/*
+ * DTO de salida con datos públicos de un usuario (sin contraseña).
+ * Se construye desde la entidad User para las respuestas REST.
+ */
+package com.sabore.users.dto;
 
 import java.time.Instant;
 
-import com.sabore.domain.User;
+import com.sabore.users.User;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @Schema(description = "Usuario (sin contraseña)")

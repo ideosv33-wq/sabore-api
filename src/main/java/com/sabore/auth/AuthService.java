@@ -1,13 +1,17 @@
-package com.sabore.service;
+/*
+ * Servicio de aplicación del módulo autenticación.
+ * Valida credenciales contra UserRepository y emite un JWT con el username como subject.
+ */
+package com.sabore.auth;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.sabore.auth.errors.InvalidCredentialsException;
 import com.sabore.config.JwtProperties;
-import com.sabore.error.InvalidCredentialsException;
-import com.sabore.repository.UserRepository;
 import com.sabore.security.JwtService;
+import com.sabore.users.UserRepository;
 
 @Service
 public class AuthService {

@@ -1,3 +1,6 @@
+/*
+ * Test de integración que comprueba que /v3/api-docs expone el esquema de seguridad Bearer JWT.
+ */
 package com.sabore.config;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;

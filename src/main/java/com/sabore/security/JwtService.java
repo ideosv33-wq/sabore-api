@@ -1,3 +1,6 @@
+/*
+ * Servicio de firma y validación de tokens JWT HS256 a partir de app.jwt.secret.
+ */
 package com.sabore.security;
 
 import java.nio.charset.StandardCharsets;

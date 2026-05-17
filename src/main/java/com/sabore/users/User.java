@@ -1,4 +1,8 @@
-package com.sabore.domain;
+/*
+ * Entidad JPA del módulo usuarios: cuenta con username, hash de contraseña y marcas de tiempo.
+ * Se persiste en la tabla users.
+ */
+package com.sabore.users;
 
 import java.time.Instant;
 

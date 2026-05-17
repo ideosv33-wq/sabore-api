@@ -1,4 +1,7 @@
-package com.sabore.api.v1.user;
+/*
+ * Tests de integración de los módulos usuarios y autenticación: registro, login, JWT, propiedad y CRUD.
+ */
+package com.sabore.users;
 
 import java.util.UUID;
 
@@ -19,10 +22,10 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import com.sabore.api.v1.auth.LoginRequest;
-import com.sabore.api.v1.users.CreateUserRequest;
-import com.sabore.api.v1.users.UpdateUserRequest;
+import com.sabore.auth.dto.LoginRequest;
 import com.sabore.security.JwtService;
+import com.sabore.users.dto.CreateUserRequest;
+import com.sabore.users.dto.UpdateUserRequest;
 
 @SpringBootTest
 @AutoConfigureMockMvc
