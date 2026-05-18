@@ -19,6 +19,8 @@ import com.sabore.solicitudes.SolicitudLocalService;
 import com.sabore.solicitudes.dto.SolicitudResponse;
 import com.sabore.usuarios.locales.dto.LocalResponse;
 import com.sabore.usuarios.locales.dto.UpdateLocalRequest;
+import com.sabore.config.openapi.AutorizadoPara;
+import com.sabore.usuarios.enums.Rol;
 import com.sabore.usuarios.media.AvatarHttpResponseFactory;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -43,12 +45,14 @@ public class LocalController {
 	}
 
 	@GetMapping("/yo")
+	@AutorizadoPara(Rol.LOCAL)
 	@Operation(summary = "Local actual", description = "Perfil del local autenticado.")
 	public LocalResponse getCurrentLocal(Authentication authentication) {
 		return LocalResponse.from(localService.getLocalByEmailOrDeny(authentication.getName()));
 	}
 
 	@PutMapping("/yo")
+	@AutorizadoPara(Rol.LOCAL)
 	@Operation(
 			summary = "Actualizar cuenta",
 			description = "Requiere local habilitado operativamente. No modifica email, RUT ni razón social.")
@@ -58,6 +62,7 @@ public class LocalController {
 	}
 
 	@PutMapping(value = "/yo/foto", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@AutorizadoPara(Rol.LOCAL)
 	@Operation(
 			summary = "Subir avatar",
 			description = "Avatar de perfil (Usuario.ruta_foto). Requiere local habilitado operativamente.")
@@ -67,6 +72,7 @@ public class LocalController {
 	}
 
 	@GetMapping("/yo/foto")
+	@AutorizadoPara(Rol.LOCAL)
 	@Operation(summary = "Descargar avatar", description = "Permitido aunque el local esté bloqueado operativamente.")
 	public ResponseEntity<Resource> getCurrentLocalFoto(Authentication authentication) {
 		String fotoPath = localService.getCurrentLocalFotoPath(authentication.getName());
@@ -74,6 +80,7 @@ public class LocalController {
 	}
 
 	@GetMapping("/yo/solicitud")
+	@AutorizadoPara(Rol.LOCAL)
 	@Operation(
 			summary = "Estado de mi solicitud",
 			description = "Permitido aunque el local esté bloqueado operativamente.")

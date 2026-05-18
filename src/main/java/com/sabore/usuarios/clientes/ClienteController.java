@@ -26,6 +26,8 @@ import org.springframework.web.multipart.MultipartFile;
 import com.sabore.usuarios.clientes.dto.ClienteResponse;
 import com.sabore.usuarios.clientes.dto.CreateClienteRequest;
 import com.sabore.usuarios.clientes.dto.UpdateClienteRequest;
+import com.sabore.config.openapi.AutorizadoPara;
+import com.sabore.usuarios.enums.Rol;
 import com.sabore.usuarios.media.AvatarHttpResponseFactory;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -48,12 +50,14 @@ public class ClienteController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	@SecurityRequirements
+	@AutorizadoPara(publico = true)
 	@Operation(summary = "Registro", description = "Crea un cliente (sin JWT). Luego usa POST /login con el email.")
 	public ClienteResponse registerCliente(@Valid @RequestBody CreateClienteRequest request) {
 		return ClienteResponse.from(clienteService.registerCliente(request));
 	}
 
 	@GetMapping
+	@AutorizadoPara({ Rol.CLIENTE, Rol.LOCAL, Rol.ADMINISTRADOR })
 	@Operation(summary = "Listar clientes habilitados", description = "Devuelve clientes con estado HABILITADO.")
 	public List<ClienteResponse> getAllClientes() {
 		return clienteService.getAllClientesHabilitados().stream()
@@ -62,12 +66,14 @@ public class ClienteController {
 	}
 
 	@GetMapping("/yo")
+	@AutorizadoPara(Rol.CLIENTE)
 	@Operation(summary = "Cliente actual", description = "Perfil del cliente autenticado (JWT subject = email).")
 	public ClienteResponse getCurrentCliente(Authentication authentication) {
 		return ClienteResponse.from(clienteService.getClienteByEmail(authentication.getName()));
 	}
 
 	@PutMapping("/yo")
+	@AutorizadoPara(Rol.CLIENTE)
 	@Operation(summary = "Actualizar cuenta", description = "Actualización parcial del cliente autenticado.")
 	public ClienteResponse updateCurrentCliente(
 			@Valid @RequestBody UpdateClienteRequest request, Authentication authentication) {
@@ -76,6 +82,7 @@ public class ClienteController {
 	}
 
 	@PutMapping(value = "/yo/foto", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@AutorizadoPara(Rol.CLIENTE)
 	@Operation(summary = "Subir avatar", description = "Avatar de perfil (Usuario.ruta_foto). JPG/JPEG/PNG; máx. 10 MB.")
 	public ClienteResponse updateCurrentClienteFoto(
 			@RequestPart("foto") MultipartFile foto, Authentication authentication) {
@@ -84,6 +91,7 @@ public class ClienteController {
 	}
 
 	@GetMapping("/yo/foto")
+	@AutorizadoPara(Rol.CLIENTE)
 	@Operation(summary = "Descargar avatar", description = "Avatar del cliente autenticado.")
 	public ResponseEntity<Resource> getCurrentClienteFoto(Authentication authentication) {
 		String fotoPath = clienteService.getCurrentClienteFotoPath(authentication.getName());
@@ -92,12 +100,14 @@ public class ClienteController {
 
 	@DeleteMapping("/yo")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@AutorizadoPara(Rol.CLIENTE)
 	@Operation(summary = "Baja lógica", description = "Marca la cuenta como BLOQUEADO.")
 	public void blockCurrentCliente(Authentication authentication) {
 		clienteService.blockCurrentCliente(authentication.getName());
 	}
 
 	@GetMapping("/{id}")
+	@AutorizadoPara(Rol.CLIENTE)
 	@Operation(summary = "Cliente por id", description = "Solo permitido si el JWT coincide con el email del cliente.")
 	public ClienteResponse getClienteById(@PathVariable Long id, Authentication authentication) {
 		return ClienteResponse.from(

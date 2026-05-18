@@ -10,6 +10,8 @@ La aplicación escucha por defecto en `localhost:8080`.
 - **OpenAPI JSON:** <http://localhost:8080/v3/api-docs>
 - En producción ambos están deshabilitados ([`application-prod.properties`](../src/main/resources/application-prod.properties)).
 
+En Swagger UI, cada operación muestra al inicio de la descripción la línea **Roles autorizados** (p. ej. `CLIENTE`, `ADMINISTRADOR` o `Público (sin JWT)`). El JSON OpenAPI incluye la misma información en la extensión `x-roles` por operación. Los controladores declaran el rol con `@AutorizadoPara` ([convención](conventions.md#openapi-roles)).
+
 ## Modelo de seguridad
 
 - JWT **HS256** firmado con `JWT_SECRET` / `app.jwt.secret`. Subject = email.

@@ -8,7 +8,7 @@ Contexto magro para agentes de IA. Convenciones y arquitectura completa: [`docs/
 - **Spring Security** + JWT HS256 Bearer; CORS configurable; sesiones stateless.
 - **JPA** con Postgres (runtime) y H2 (tests). Herencia `JOINED` para `Usuario`.
 - **REST** con Problem Details (RFC 7807); fechas `dd/MM/yyyy`, timestamps `dd/MM/yyyy HH:mm:ss` (UTC); campos JSON en español camelCase.
-- **OpenAPI** vía SpringDoc; Swagger UI en `/swagger-ui.html`.
+- **OpenAPI** vía SpringDoc; Swagger UI en `/swagger-ui.html`. Cada endpoint en `*Controller` lleva `@AutorizadoPara` (roles visibles en Swagger).
 
 ## Arquitectura de código (vertical slice por dominio)
 

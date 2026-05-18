@@ -23,7 +23,9 @@ import org.springframework.web.multipart.MultipartFile;
 import com.sabore.solicitudes.enums.EstadoSolicitud;
 import com.sabore.solicitudes.dto.CreateSolicitudLocalRequest;
 import com.sabore.solicitudes.dto.ReviewSolicitudRequest;
+import com.sabore.config.openapi.AutorizadoPara;
 import com.sabore.solicitudes.dto.SolicitudResponse;
+import com.sabore.usuarios.enums.Rol;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -43,10 +45,11 @@ public class SolicitudLocalController {
 	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	@ResponseStatus(HttpStatus.CREATED)
 	@SecurityRequirements
+	@AutorizadoPara(publico = true)
 	@Operation(
 			summary = "Enviar solicitud de alta",
 			description =
-					"Público. Partes: datos (JSON) e imagenes (1-30 fotos de producto JPG/JPEG/PNG, máx. 10 MB c/u; no es avatar).")
+					"Partes: datos (JSON) e imagenes (1-30 fotos de producto JPG/JPEG/PNG, máx. 10 MB c/u; no es avatar).")
 	public SolicitudResponse submitSolicitud(
 			@Valid @RequestPart("datos") CreateSolicitudLocalRequest datos,
 			@RequestPart("imagenes") List<MultipartFile> imagenesProducto) {
@@ -54,7 +57,8 @@ public class SolicitudLocalController {
 	}
 
 	@GetMapping
-	@Operation(summary = "Listar solicitudes", description = "Solo administrador. Filtro por estado (default PENDIENTE).")
+	@AutorizadoPara(Rol.ADMINISTRADOR)
+	@Operation(summary = "Listar solicitudes", description = "Filtro por estado (default PENDIENTE).")
 	public List<SolicitudResponse> listSolicitudes(
 			Authentication authentication,
 			@RequestParam(required = false) EstadoSolicitud estado) {
@@ -64,14 +68,16 @@ public class SolicitudLocalController {
 	}
 
 	@GetMapping("/{id}")
-	@Operation(summary = "Detalle de solicitud", description = "Solo administrador.")
+	@AutorizadoPara(Rol.ADMINISTRADOR)
+	@Operation(summary = "Detalle de solicitud", description = "Detalle completo de una solicitud de alta.")
 	public SolicitudResponse getSolicitudById(@PathVariable Long id, Authentication authentication) {
 		return SolicitudResponse.from(
 				solicitudLocalService.getSolicitudByIdForAdmin(authentication.getName(), id));
 	}
 
 	@PutMapping("/{id}/revision")
-	@Operation(summary = "Revisar solicitud", description = "Solo administrador. APROBADO habilita el local.")
+	@AutorizadoPara(Rol.ADMINISTRADOR)
+	@Operation(summary = "Revisar solicitud", description = "APROBADO habilita el local operativamente.")
 	public SolicitudResponse reviewSolicitud(
 			@PathVariable Long id,
 			@Valid @RequestBody ReviewSolicitudRequest request,

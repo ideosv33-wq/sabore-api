@@ -3,6 +3,7 @@
  */
 package com.sabore.config;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -29,5 +30,20 @@ class OpenApiDocumentationTest {
 				.andExpect(jsonPath("$.components.securitySchemes" + scheme).exists())
 				.andExpect(jsonPath("$.components.securitySchemes" + scheme + ".type").value("http"))
 				.andExpect(jsonPath("$.components.securitySchemes" + scheme + ".scheme").value("bearer"));
+	}
+
+	@Test
+	void apiDocs_loginOperation_exposesAuthorizedRoles() throws Exception {
+		mockMvc.perform(get("/v3/api-docs"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.paths['/login'].post['x-roles'][0]").value("PUBLICO"))
+				.andExpect(jsonPath("$.paths['/login'].post.description").value(containsString("Roles autorizados")));
+	}
+
+	@Test
+	void apiDocs_clienteYoOperation_exposesClienteRole() throws Exception {
+		mockMvc.perform(get("/v3/api-docs"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.paths['/clientes/yo'].get['x-roles'][0]").value("CLIENTE"));
 	}
 }

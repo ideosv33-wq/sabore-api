@@ -19,6 +19,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.sabore.solicitudes.media.AlmacenamientoImagenesProductoSolicitudService;
+import com.sabore.config.openapi.AutorizadoPara;
+import com.sabore.usuarios.enums.Rol;
 import com.sabore.usuarios.errors.ImagenInvalidaException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -39,9 +41,10 @@ public class FotoSolicitudLocalController {
 	}
 
 	@GetMapping("/{solicitudId}/imagenes/{orden}")
+	@AutorizadoPara({ Rol.ADMINISTRADOR, Rol.LOCAL })
 	@Operation(
 			summary = "Descargar imagen de producto de la solicitud",
-			description = "Administrador o dueño del local. No es el avatar de la cuenta.")
+			description = "El local solo accede a imágenes de su propia solicitud. No es el avatar de la cuenta.")
 	public ResponseEntity<Resource> getImagen(
 			@PathVariable Long solicitudId,
 			@PathVariable int orden,

@@ -18,6 +18,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.sabore.usuarios.administradores.dto.AdministradorResponse;
 import com.sabore.usuarios.administradores.dto.UpdateAdministradorRequest;
+import com.sabore.config.openapi.AutorizadoPara;
+import com.sabore.usuarios.enums.Rol;
 import com.sabore.usuarios.media.AvatarHttpResponseFactory;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -39,6 +41,7 @@ public class AdministradorController {
 	}
 
 	@GetMapping("/yo")
+	@AutorizadoPara(Rol.ADMINISTRADOR)
 	@Operation(
 			summary = "Administrador actual",
 			description = "Resuelve el administrador autenticado desde el subject del JWT (email).")
@@ -48,6 +51,7 @@ public class AdministradorController {
 	}
 
 	@PutMapping("/yo")
+	@AutorizadoPara(Rol.ADMINISTRADOR)
 	@Operation(
 			summary = "Actualizar contraseña",
 			description = "Solo el administrador autenticado. La nueva contraseña debe cumplir las reglas de seguridad.")
@@ -58,6 +62,7 @@ public class AdministradorController {
 	}
 
 	@PutMapping(value = "/yo/foto", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@AutorizadoPara(Rol.ADMINISTRADOR)
 	@Operation(summary = "Subir avatar", description = "Avatar de perfil (Usuario.ruta_foto). JPG/JPEG/PNG; máx. 10 MB.")
 	public AdministradorResponse updateCurrentAdministradorFoto(
 			@RequestPart("foto") MultipartFile foto, Authentication authentication) {
@@ -66,6 +71,7 @@ public class AdministradorController {
 	}
 
 	@GetMapping("/yo/foto")
+	@AutorizadoPara(Rol.ADMINISTRADOR)
 	@Operation(summary = "Descargar avatar", description = "Avatar del administrador autenticado.")
 	public ResponseEntity<Resource> getCurrentAdministradorFoto(Authentication authentication) {
 		String fotoPath = administradorService.getCurrentAdministradorFotoPath(authentication.getName());

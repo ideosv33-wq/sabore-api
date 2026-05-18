@@ -23,7 +23,9 @@ public class OpenApiConfig {
 				.info(new Info()
 						.title("Sabore API")
 						.description(
-								"API Sabore. Registro (POST /usuarios) e inicio de sesión (POST /login) para obtener JWT; el resto de rutas /usuarios/** exigen Bearer JWT (JWT_SECRET).")
+								"API Sabore. Cada operación indica **Roles autorizados** (extensión x-roles). "
+										+ "Rutas públicas: POST /login, POST /clientes, POST /locales/solicitudes. "
+										+ "El resto de /clientes/**, /locales/**, /media/locales/** y /administradores/** exigen Bearer JWT.")
 						.version("0.0.1"))
 				.components(new Components().addSecuritySchemes(BEARER_JWT_SCHEME,
 						new SecurityScheme()

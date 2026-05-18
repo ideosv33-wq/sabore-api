@@ -1,0 +1,32 @@
+---
+description: Documentar rol autorizado en cada endpoint REST para Swagger
+globs: src/main/java/com/sabore/**/*Controller.java
+alwaysApply: false
+---
+
+# OpenAPI: roles autorizados por endpoint
+
+Cada handler HTTP en un `*Controller` **debe** llevar `@AutorizadoPara` (paquete `com.sabore.config.openapi`).
+
+## Reglas
+
+- **Público** (sin JWT): `@AutorizadoPara(publico = true)` y `@SecurityRequirements` en el mismo método (o en la clase, como `AuthController`).
+- **Un rol**: `@AutorizadoPara(Rol.CLIENTE)` (u otro valor de `com.sabore.usuarios.enums.Rol`).
+- **Varios roles**: `@AutorizadoPara({ Rol.CLIENTE, Rol.ADMINISTRADOR })` — listar todos los que el servicio acepta.
+- La descripción de negocio va en `@Operation(description = "...")`; el customizer antepone automáticamente `**Roles autorizados:** ...` y rellena la extensión `x-roles` en `/v3/api-docs`.
+
+## Ejemplo
+
+```java
+@GetMapping("/yo")
+@AutorizadoPara(Rol.CLIENTE)
+@Operation(summary = "Cliente actual", description = "Perfil del cliente autenticado (JWT subject = email).")
+public ClienteResponse getCurrentCliente(Authentication authentication) { ... }
+```
+
+## Al añadir un endpoint
+
+1. Definir autorización en servicio (email JWT + tipo de cuenta).
+2. Anotar el método con `@AutorizadoPara` acorde a esa lógica.
+3. Actualizar [`docs/api.md`](docs/api.md) en el mismo PR.
+4. `./mvnw -B -ntp test` — falla `AutorizadoParaCoverageTest` si falta la anotación.
