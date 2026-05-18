@@ -6,6 +6,8 @@ package com.sabore.usuarios.administradores;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.hasItem;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -71,6 +73,22 @@ class AdministradorApiTest {
 
 	@Test
 	@Order(3)
+	void getAllClientes_adminToken_includesBlockedClientes() throws Exception {
+		String clienteEmail = uniqueEmail("blocked-list");
+		registerCliente(clienteEmail, uniqueCi());
+		String clienteToken = loginReturnAccessToken(clienteEmail, CLIENTE_PASSWORD);
+		mockMvc.perform(delete("/clientes/yo").header(HttpHeaders.AUTHORIZATION, "Bearer " + clienteToken))
+				.andExpect(status().isNoContent());
+
+		String adminToken = loginReturnAccessToken(ADMIN_EMAIL, NEW_PASSWORD);
+		mockMvc.perform(get("/clientes").header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[*].email", hasItem(clienteEmail)))
+				.andExpect(jsonPath("$[?(@.email == '" + clienteEmail + "')].estado").value("BLOQUEADO"));
+	}
+
+	@Test
+	@Order(4)
 	void administradorEndpoints_clienteToken_returns403() throws Exception {
 		String clienteEmail = uniqueEmail("cli");
 		registerCliente(clienteEmail, uniqueCi());

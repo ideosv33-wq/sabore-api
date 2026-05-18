@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.sabore.usuarios.UsuarioRepository;
+import com.sabore.usuarios.administradores.AdministradorRepository;
 import com.sabore.usuarios.clientes.dto.CreateClienteRequest;
 import com.sabore.usuarios.clientes.dto.DireccionRequest;
 import com.sabore.usuarios.clientes.dto.UpdateClienteRequest;
@@ -30,16 +31,19 @@ public class ClienteService {
 	private static final SecureRandom RANDOM = new SecureRandom();
 
 	private final ClienteRepository clienteRepository;
+	private final AdministradorRepository administradorRepository;
 	private final UsuarioRepository usuarioRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final AlmacenamientoAvatarUsuarioService almacenamientoAvatarUsuarioService;
 
 	public ClienteService(
 			ClienteRepository clienteRepository,
+			AdministradorRepository administradorRepository,
 			UsuarioRepository usuarioRepository,
 			PasswordEncoder passwordEncoder,
 			AlmacenamientoAvatarUsuarioService almacenamientoAvatarUsuarioService) {
 		this.clienteRepository = clienteRepository;
+		this.administradorRepository = administradorRepository;
 		this.usuarioRepository = usuarioRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.almacenamientoAvatarUsuarioService = almacenamientoAvatarUsuarioService;
@@ -72,8 +76,9 @@ public class ClienteService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<Cliente> getAllClientesHabilitados() {
-		return clienteRepository.findAllByEstado(EstadoUsuario.HABILITADO);
+	public List<Cliente> getAllClientesForAdmin(String principalEmail) {
+		findAdministradorOrDeny(principalEmail);
+		return clienteRepository.findAll();
 	}
 
 	@Transactional(readOnly = true)
@@ -158,6 +163,18 @@ public class ClienteService {
 		if (!cliente.getEmail().equalsIgnoreCase(principalEmail.trim())) {
 			throw new AccessDeniedException("Solo puedes acceder a tu propia cuenta de cliente");
 		}
+	}
+
+	private void findAdministradorOrDeny(String principalEmail) {
+		String email = principalEmail.trim().toLowerCase();
+		administradorRepository
+				.findByEmail(email)
+				.orElseThrow(() -> {
+					if (usuarioRepository.existsByEmail(email)) {
+						return new AccessDeniedException("Solo un administrador puede acceder a este recurso");
+					}
+					return new UsuarioNotFoundException("Administrador no encontrado: " + email);
+				});
 	}
 
 	private static String generateCodigoVerificacion() {

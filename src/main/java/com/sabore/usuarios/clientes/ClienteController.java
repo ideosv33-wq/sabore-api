@@ -57,10 +57,10 @@ public class ClienteController {
 	}
 
 	@GetMapping
-	@AutorizadoPara({ Rol.CLIENTE, Rol.LOCAL, Rol.ADMINISTRADOR })
-	@Operation(summary = "Listar clientes habilitados", description = "Devuelve clientes con estado HABILITADO.")
-	public List<ClienteResponse> getAllClientes() {
-		return clienteService.getAllClientesHabilitados().stream()
+	@AutorizadoPara(Rol.ADMINISTRADOR)
+	@Operation(summary = "Listar clientes", description = "Todos los clientes registrados, sin filtrar por estado.")
+	public List<ClienteResponse> getAllClientes(Authentication authentication) {
+		return clienteService.getAllClientesForAdmin(authentication.getName()).stream()
 				.map(ClienteResponse::from)
 				.toList();
 	}

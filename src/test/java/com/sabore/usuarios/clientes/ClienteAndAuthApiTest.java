@@ -25,7 +25,6 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sabore.auth.dto.LoginRequest;
-import com.sabore.security.JwtService;
 import com.sabore.usuarios.clientes.dto.CreateClienteRequest;
 import com.sabore.usuarios.clientes.dto.DireccionRequest;
 import com.sabore.usuarios.clientes.dto.UpdateClienteRequest;
@@ -44,9 +43,6 @@ class ClienteAndAuthApiTest {
 
 	@Autowired
 	private ObjectMapper objectMapper;
-
-	@Autowired
-	private JwtService jwtService;
 
 	private static String uniqueEmail(String prefix) {
 		return prefix + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12) + "@test.local";
@@ -220,10 +216,13 @@ class ClienteAndAuthApiTest {
 	}
 
 	@Test
-	void getAllClientes_withJwtFromService_stillWorks() throws Exception {
-		String token = jwtService.generateToken(uniqueEmail("legacy"));
+	void getAllClientes_clienteToken_returns403() throws Exception {
+		String email = uniqueEmail("list");
+		registerCliente(email, uniqueCi());
+		String token = loginReturnAccessToken(email, PASSWORD);
 		mockMvc.perform(get("/clientes").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-				.andExpect(status().isOk());
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.title").value("Prohibido"));
 	}
 
 	private CreateClienteRequest sampleRequest(String email, long ci) {

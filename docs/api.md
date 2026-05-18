@@ -57,7 +57,6 @@ JWT de una cuenta con rol `CLIENTE`. Cuenta y avatar solo bajo `/clientes/yo`.
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `GET` | `/clientes` | Lista clientes en estado `HABILITADO` (cualquier JWT autenticado). |
 | `GET` | `/clientes/yo` | Perfil del cliente autenticado. |
 | `PUT` | `/clientes/yo` | Actualización parcial. **No** modifica `email` ni `ci`. |
 | `PUT` | `/clientes/yo/foto` | Subir avatar (`Usuario.ruta_foto`); JPG/JPEG/PNG; máx. 10 MB. |
@@ -88,7 +87,7 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 | `PUT` | `/administradores/yo` | Cambia su contraseña (`password`, mismas reglas que cliente). |
 | `PUT` | `/administradores/yo/foto` | Subir avatar. |
 | `GET` | `/administradores/yo/foto` | Descargar avatar propio. |
-| `GET` | `/clientes` | Lista clientes habilitados (mismo endpoint que puede usar un cliente autenticado). |
+| `GET` | `/clientes` | Lista todos los clientes (cualquier `estado`). |
 | `GET` | `/locales/solicitudes` | Lista solicitudes de alta; query `estado` (default `PENDIENTE`). |
 | `GET` | `/locales/solicitudes/{id}` | Detalle de una solicitud. |
 | `PUT` | `/locales/solicitudes/{id}/revision` | Aprobar o rechazar: body `{ "estado": "APROBADO" \| "RECHAZADO" }`. |
