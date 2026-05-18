@@ -1,6 +1,6 @@
 /*
- * Repositorio Spring Data del módulo usuarios.
- * Acceso a la base de datos por id y por nombre de usuario.
+ * Repositorio Spring Data del módulo usuarios (entidad base).
+ * Acceso por id y por email.
  */
 package com.sabore.usuarios;
 
@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
-	Optional<Usuario> findByUsername(String username);
+	Optional<Usuario> findByEmail(String email);
 
-	boolean existsByUsername(String username);
+	boolean existsByEmail(String email);
 }

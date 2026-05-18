@@ -1,73 +1,83 @@
 /*
- * Entidad JPA del módulo usuarios: cuenta con username, hash de contraseña y marcas de tiempo.
- * Se persiste en la tabla users.
+ * Entidad JPA base de cuentas: email, contraseña hasheada, foto, estado y rol.
+ * Herencia JOINED; subtipos como Cliente en tabla propia.
  */
 package com.sabore.usuarios;
+
+import com.sabore.usuarios.enums.EstadoUsuario;
+import com.sabore.usuarios.enums.Rol;
 
 import java.time.Instant;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Inheritance;
+import jakarta.persistence.InheritanceType;
 import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 @Entity
 @Table(
-		name = "users",
-		uniqueConstraints = @UniqueConstraint(name = "uk_users_username", columnNames = "username"))
-public class Usuario {
+		name = "usuarios",
+		uniqueConstraints = @UniqueConstraint(name = "uk_usuarios_email", columnNames = "email"))
+@Inheritance(strategy = InheritanceType.JOINED)
+public abstract class Usuario {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	@Column(name = "username", nullable = false, length = 100)
-	private String username;
+	@Column(name = "email", nullable = false, length = 255)
+	private String email;
 
-	@Column(name = "password_hash", nullable = false, length = 255)
+	@Column(name = "contrasena_hash", nullable = false, length = 255)
 	private String passwordHash;
 
-	@Column(name = "created_at", nullable = false)
-	private Instant createdAt;
+	@Column(name = "ruta_foto", length = 500)
+	private String fotoPath;
 
-	@Column(name = "updated_at", nullable = false)
-	private Instant updatedAt;
+	@Enumerated(EnumType.STRING)
+	@Column(name = "estado", nullable = false, length = 20)
+	private EstadoUsuario estado = EstadoUsuario.HABILITADO;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "rol", nullable = false, length = 20)
+	private Rol rol;
+
+	@Column(name = "creado_en", nullable = false, updatable = false)
+	private Instant creadoEn;
 
 	protected Usuario() {
 	}
 
-	public Usuario(String username, String passwordHash) {
-		this.username = username;
+	protected Usuario(String email, String passwordHash, Rol rol) {
+		this.email = email;
 		this.passwordHash = passwordHash;
+		this.rol = rol;
 	}
 
 	@PrePersist
 	void onCreate() {
-		Instant now = Instant.now();
-		this.createdAt = now;
-		this.updatedAt = now;
-	}
-
-	@PreUpdate
-	void onUpdate() {
-		this.updatedAt = Instant.now();
+		if (creadoEn == null) {
+			creadoEn = Instant.now();
+		}
+		if (estado == null) {
+			estado = EstadoUsuario.HABILITADO;
+		}
 	}
 
 	public Long getId() {
 		return id;
 	}
 
-	public String getUsername() {
-		return username;
-	}
-
-	public void setUsername(String username) {
-		this.username = username;
+	public String getEmail() {
+		return email;
 	}
 
 	public String getPasswordHash() {
@@ -78,11 +88,27 @@ public class Usuario {
 		this.passwordHash = passwordHash;
 	}
 
-	public Instant getCreatedAt() {
-		return createdAt;
+	public String getFotoPath() {
+		return fotoPath;
 	}
 
-	public Instant getUpdatedAt() {
-		return updatedAt;
+	public void setFotoPath(String fotoPath) {
+		this.fotoPath = fotoPath;
+	}
+
+	public EstadoUsuario getEstado() {
+		return estado;
+	}
+
+	public void setEstado(EstadoUsuario estado) {
+		this.estado = estado;
+	}
+
+	public Rol getRol() {
+		return rol;
+	}
+
+	public Instant getCreadoEn() {
+		return creadoEn;
 	}
 }

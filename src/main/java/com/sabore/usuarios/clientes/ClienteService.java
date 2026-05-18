@@ -1,0 +1,188 @@
+/*
+ * Servicio de aplicación del módulo clientes: registro, CRUD, baja lógica y foto de perfil.
+ */
+package com.sabore.usuarios.clientes;
+
+import java.security.SecureRandom;
+import java.util.List;
+
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import com.sabore.usuarios.UsuarioRepository;
+import com.sabore.usuarios.clientes.dto.CreateClienteRequest;
+import com.sabore.usuarios.clientes.dto.DireccionRequest;
+import com.sabore.usuarios.clientes.dto.UpdateClienteRequest;
+import com.sabore.usuarios.enums.EstadoUsuario;
+import com.sabore.usuarios.errors.CiYaExisteException;
+import com.sabore.usuarios.errors.EmailYaExisteException;
+import com.sabore.usuarios.errors.UsuarioNotFoundException;
+
+@Service
+public class ClienteService {
+
+	private static final String CODIGO_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+	private static final SecureRandom RANDOM = new SecureRandom();
+
+	private final ClienteRepository clienteRepository;
+	private final UsuarioRepository usuarioRepository;
+	private final PasswordEncoder passwordEncoder;
+	private final ImageStorageService imageStorageService;
+
+	public ClienteService(
+			ClienteRepository clienteRepository,
+			UsuarioRepository usuarioRepository,
+			PasswordEncoder passwordEncoder,
+			ImageStorageService imageStorageService) {
+		this.clienteRepository = clienteRepository;
+		this.usuarioRepository = usuarioRepository;
+		this.passwordEncoder = passwordEncoder;
+		this.imageStorageService = imageStorageService;
+	}
+
+	@Transactional
+	public Cliente registerCliente(CreateClienteRequest request) {
+		String email = request.email().trim().toLowerCase();
+		if (usuarioRepository.existsByEmail(email)) {
+			throw new EmailYaExisteException("El email ya está en uso: " + email);
+		}
+		if (clienteRepository.existsByCi(request.ci())) {
+			throw new CiYaExisteException("La cédula ya está en uso: " + request.ci());
+		}
+		Cliente cliente = new Cliente(
+				email,
+				passwordEncoder.encode(request.password()),
+				request.nombre().trim(),
+				request.apellido().trim(),
+				request.ci(),
+				request.direccion().toDireccion(),
+				request.fechaNacimiento(),
+				generateCodigoVerificacion());
+		try {
+			return clienteRepository.save(cliente);
+		}
+		catch (DataIntegrityViolationException e) {
+			throw mapIntegrityViolation(e, email, request.ci());
+		}
+	}
+
+	@Transactional(readOnly = true)
+	public List<Cliente> getAllClientesHabilitados() {
+		return clienteRepository.findAllByEstado(EstadoUsuario.HABILITADO);
+	}
+
+	@Transactional(readOnly = true)
+	public Cliente getClienteByIdForOwner(Long id, String principalEmail) {
+		Cliente cliente = clienteRepository
+				.findById(id)
+				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: id=" + id));
+		assertOwner(cliente, principalEmail);
+		return cliente;
+	}
+
+	@Transactional(readOnly = true)
+	public Cliente getClienteByEmail(String email) {
+		return clienteRepository
+				.findByEmail(email.trim().toLowerCase())
+				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: " + email));
+	}
+
+	@Transactional
+	public Cliente updateCliente(Long id, String principalEmail, UpdateClienteRequest request) {
+		Cliente cliente = clienteRepository
+				.findById(id)
+				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: id=" + id));
+		assertOwner(cliente, principalEmail);
+
+		if (request.password() != null && !request.password().isBlank()) {
+			cliente.setPasswordHash(passwordEncoder.encode(request.password()));
+		}
+		if (request.nombre() != null && !request.nombre().isBlank()) {
+			cliente.setNombre(request.nombre().trim());
+		}
+		if (request.apellido() != null && !request.apellido().isBlank()) {
+			cliente.setApellido(request.apellido().trim());
+		}
+		if (request.direccion() != null) {
+			applyDireccion(cliente, request.direccion());
+		}
+		if (request.fechaNacimiento() != null) {
+			cliente.setFechaNacimiento(request.fechaNacimiento());
+		}
+		return clienteRepository.save(cliente);
+	}
+
+	@Transactional
+	public Cliente updateClienteFoto(Long id, String principalEmail, MultipartFile foto) {
+		Cliente cliente = clienteRepository
+				.findById(id)
+				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: id=" + id));
+		assertOwner(cliente, principalEmail);
+		imageStorageService.deleteIfExists(cliente.getFotoPath());
+		String relativePath = imageStorageService.storeClienteFoto(id, foto);
+		cliente.setFotoPath(relativePath);
+		return clienteRepository.save(cliente);
+	}
+
+	@Transactional
+	public void blockClienteForOwner(Long id, String principalEmail) {
+		Cliente cliente = clienteRepository
+				.findById(id)
+				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: id=" + id));
+		assertOwner(cliente, principalEmail);
+		cliente.setEstado(EstadoUsuario.BLOQUEADO);
+		clienteRepository.save(cliente);
+	}
+
+	private static void applyDireccion(Cliente cliente, DireccionRequest request) {
+		Direccion direccion = cliente.getDireccion();
+		if (request.departamento() != null) {
+			direccion.setDepartamento(request.departamento());
+		}
+		if (request.localidad() != null && !request.localidad().isBlank()) {
+			direccion.setLocalidad(request.localidad().trim());
+		}
+		if (request.calle() != null && !request.calle().isBlank()) {
+			direccion.setCalle(request.calle().trim());
+		}
+		if (request.numero() != null) {
+			direccion.setNumero(request.numero());
+		}
+		if (request.apto() != null) {
+			direccion.setApto(request.apto());
+		}
+	}
+
+	private static void assertOwner(Cliente cliente, String principalEmail) {
+		if (!cliente.getEmail().equalsIgnoreCase(principalEmail.trim())) {
+			throw new AccessDeniedException("Solo puedes acceder a tu propia cuenta de cliente");
+		}
+	}
+
+	private static String generateCodigoVerificacion() {
+		StringBuilder sb = new StringBuilder(8);
+		for (int i = 0; i < 8; i++) {
+			sb.append(CODIGO_CHARS.charAt(RANDOM.nextInt(CODIGO_CHARS.length())));
+		}
+		return sb.toString();
+	}
+
+	private static RuntimeException mapIntegrityViolation(
+			DataIntegrityViolationException e, String email, Long ci) {
+		String message = e.getMostSpecificCause().getMessage();
+		if (message != null) {
+			String lower = message.toLowerCase();
+			if (lower.contains("email") || lower.contains("uk_usuarios_email")) {
+				return new EmailYaExisteException("El email ya está en uso: " + email);
+			}
+			if (lower.contains("ci") || lower.contains("uk_clientes_ci")) {
+				return new CiYaExisteException("La cédula ya está en uso: " + ci);
+			}
+		}
+		return e;
+	}
+}

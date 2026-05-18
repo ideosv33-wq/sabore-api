@@ -21,7 +21,10 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import com.sabore.auth.errors.InvalidCredentialsException;
-import com.sabore.usuarios.errors.NombreUsuarioYaExisteException;
+import com.sabore.auth.errors.UsuarioBloqueadoException;
+import com.sabore.usuarios.errors.CiYaExisteException;
+import com.sabore.usuarios.errors.EmailYaExisteException;
+import com.sabore.usuarios.errors.ImagenInvalidaException;
 import com.sabore.usuarios.errors.UsuarioNotFoundException;
 
 @RestControllerAdvice
@@ -34,11 +37,25 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
 	}
 
-	@ExceptionHandler(NombreUsuarioYaExisteException.class)
-	ResponseEntity<ProblemDetail> handleNombreUsuarioYaExiste(NombreUsuarioYaExisteException ex) {
+	@ExceptionHandler(EmailYaExisteException.class)
+	ResponseEntity<ProblemDetail> handleEmailYaExiste(EmailYaExisteException ex) {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
-		pd.setTitle("El nombre de usuario ya existe");
+		pd.setTitle("El email ya existe");
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+
+	@ExceptionHandler(CiYaExisteException.class)
+	ResponseEntity<ProblemDetail> handleCiYaExiste(CiYaExisteException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		pd.setTitle("La cédula ya existe");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+
+	@ExceptionHandler(ImagenInvalidaException.class)
+	ResponseEntity<ProblemDetail> handleImagenInvalida(ImagenInvalidaException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+		pd.setTitle("Imagen inválida");
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
 	}
 
 	@ExceptionHandler(InvalidCredentialsException.class)
@@ -46,6 +63,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
 		pd.setTitle("Credenciales inválidas");
 		return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(pd);
+	}
+
+	@ExceptionHandler(UsuarioBloqueadoException.class)
+	ResponseEntity<ProblemDetail> handleUsuarioBloqueado(UsuarioBloqueadoException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+		pd.setTitle("Cuenta bloqueada");
+		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(pd);
 	}
 
 	@ExceptionHandler(AccessDeniedException.class)

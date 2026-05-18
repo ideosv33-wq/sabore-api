@@ -4,7 +4,7 @@ Contexto para agentes de IA que trabajan en este repositorio. Documentación ori
 
 ## Resumen del proyecto
 
-API REST **Sabore** con **Spring Boot 4**, **Spring Data JPA**, **PostgreSQL** en ejecución y **H2** en tests. **Spring Security** protege `/usuarios/**` con un filtro **JWT** (HS256) tipo Bearer; el **registro** (`POST /usuarios`) y el **login** (`POST /login`) son públicos según [SecurityConfig](src/main/java/com/sabore/security/SecurityConfig.java). **SpringDoc** expone OpenAPI y Swagger UI. El código está bajo el paquete `com.sabore`.
+API REST **Sabore** con **Spring Boot 4**, **Spring Data JPA**, **PostgreSQL** en ejecución y **H2** en tests. **Spring Security** protege `/clientes/**` y `/media/fotos/**` con un filtro **JWT** (HS256) tipo Bearer; el **registro** (`POST /clientes`) y el **login** (`POST /login`) son públicos según [SecurityConfig](src/main/java/com/sabore/security/SecurityConfig.java). **SpringDoc** expone OpenAPI y Swagger UI. El código está bajo el paquete `com.sabore`.
 
 ## Requisitos
 
@@ -52,45 +52,71 @@ Mismo comando que [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Los te
 
 ## Estructura del código
 
-El código de negocio se organiza **por módulo de dominio** (vertical slice), no por capas técnicas globales (`service/`, `repository/`, `api/`). Cada módulo agrupa entidad, persistencia, servicio, controlador, DTOs y errores propios. La infraestructura transversal queda en paquetes hermanos bajo `com.sabore`.
+El código de negocio se organiza **por módulo de dominio** (vertical slice), no por capas técnicas globales (`service/`, `repository/`, `api/`). La infraestructura transversal queda en paquetes hermanos bajo `com.sabore`.
+
+Cuando un módulo agrupa **varias entidades o roles** (como `usuarios`), se subdivide en carpetas por **tipo de entidad** (`clientes/`, `administradores/`, `locales/`) más carpetas **compartidas** del módulo (`enums/`, `validations/`, `errors/`). Cada subcarpeta de entidad contiene su propio vertical slice: entidad JPA, repositorio, servicio, controlador REST y `dto/`.
 
 ```
 com.sabore/
 ├── App.java
-├── config/          # OpenAPI, Jackson, CORS, JwtProperties
-├── security/        # JWT, SecurityConfig, filtros
-├── web/             # GlobalExceptionHandler, Problem Details
-├── usuarios/        # módulo Usuarios
-│   ├── Usuario.java           # entidad JPA (tabla users)
+├── config/
+├── security/
+├── web/
+├── usuarios/                    # módulo Usuarios (herencia JOINED)
+│   ├── Usuario.java             # entidad base (tabla usuarios)
 │   ├── UsuarioRepository.java
-│   ├── UsuarioService.java
-│   ├── UsuarioController.java # /usuarios
-│   ├── dto/
-│   └── errors/
-└── auth/            # módulo Autenticación
-    ├── AuthService.java
-    ├── AuthController.java    # POST /login
-    ├── dto/
-    └── errors/
+│   ├── enums/                   # EstadoUsuario, Rol, Departamento, …
+│   ├── validations/             # Bean Validation reutilizable del módulo
+│   ├── errors/                  # excepciones compartidas (UsuarioNotFoundException, …)
+│   ├── clientes/                # rol CLIENTE → /clientes
+│   │   ├── Cliente.java, Direccion.java
+│   │   ├── ClienteRepository, ClienteService, ClienteController, …
+│   │   └── dto/
+│   ├── administradores/         # rol ADMINISTRADOR → /administradores
+│   │   ├── Administrador.java, AdministradorInitializer, …
+│   │   └── dto/
+│   └── locales/                 # rol LOCAL (futuro) → /locales
+└── auth/                        # login JWT (POST /login)
 ```
 
 | Área | Propósito |
 |------|-----------|
-| [`App.java`](src/main/java/com/sabore/App.java) | Punto de entrada; escanea `com.sabore` y subpaquetes (entidades, repos, componentes). |
-| [`usuarios/`](src/main/java/com/sabore/usuarios/) | Registro y CRUD de usuarios: `Usuario`, `UsuarioRepository`, `UsuarioService`, `UsuarioController`, `dto/`, `errors/`. |
-| [`auth/`](src/main/java/com/sabore/auth/) | Login JWT: `AuthService`, `AuthController`, `dto/`, `errors/` (`InvalidCredentialsException`). Depende de `usuarios.UsuarioRepository`. |
-| [`security/`](src/main/java/com/sabore/security/) | `SecurityConfig`, `JwtAuthenticationFilter`, `JwtService`, manejadores REST de entrada/denegación. |
-| [`config/`](src/main/java/com/sabore/config/) | OpenAPI, Jackson, CORS, propiedades JWT. |
-| [`web/`](src/main/java/com/sabore/web/) | `GlobalExceptionHandler` (importa excepciones de cada módulo), ayudantes Problem Details. |
-| `src/main/resources/application.properties` | Configuración base; `application-prod.properties` para el perfil de producción. |
+| [`App.java`](src/main/java/com/sabore/App.java) | Punto de entrada; escanea `com.sabore` y subpaquetes. |
+| [`usuarios/`](src/main/java/com/sabore/usuarios/) | Base `Usuario` + subpaquetes por rol y recursos compartidos (`enums/`, `validations/`, `errors/`). |
+| [`usuarios/clientes/`](src/main/java/com/sabore/usuarios/clientes/) | CRUD y registro en `/clientes`. |
+| [`usuarios/administradores/`](src/main/java/com/sabore/usuarios/administradores/) | Cuenta interna; seed al arrancar; `/administradores`. |
+| [`usuarios/locales/`](src/main/java/com/sabore/usuarios/locales/) | Reservado para el rol LOCAL (sin implementar aún). |
+| [`auth/`](src/main/java/com/sabore/auth/) | Login JWT por email. Depende de `usuarios.UsuarioRepository`. |
+| [`security/`](src/main/java/com/sabore/security/) | JWT, `SecurityConfig`, filtros. |
+| [`config/`](src/main/java/com/sabore/config/) | OpenAPI, Jackson, CORS, JWT, almacenamiento. |
+| [`web/`](src/main/java/com/sabore/web/) | `GlobalExceptionHandler`, Problem Details. |
+
+### Organización dentro de un módulo con varias entidades
+
+Aplicar esta plantilla bajo `com.sabore.<modulo>/` (ejemplo real: [`usuarios/`](src/main/java/com/sabore/usuarios/)):
+
+| Carpeta | Contenido |
+|---------|-----------|
+| Raíz del módulo | Entidad base, repositorio base y lógica transversal del agregado raíz (p. ej. `Usuario`, `UsuarioRepository`). |
+| `enums/` | Enumeraciones de dominio del módulo. |
+| `validations/` | Anotaciones y `ConstraintValidator` reutilizables (nombre en plural: `validations`, no `validation`). |
+| `errors/` | Excepciones de dominio compartidas por varios subtipos. |
+| `<entidad>/` | Un subpaquete por rol o subtipo (`clientes`, `administradores`, `locales`): entidad, `*Repository`, `*Service`, `*Controller`, servicios auxiliares. |
+| `<entidad>/dto/` | DTOs de entrada/salida de esa entidad solamente. |
+
+Reglas:
+
+- El **controlador REST** sigue en la raíz de la API (`/clientes`, no `/usuarios/clientes`); solo cambia el paquete Java.
+- Los **tests** replican la misma forma: `src/test/java/com/sabore/<modulo>/<entidad>/`.
+- Validaciones usadas solo por una entidad pueden vivir en `validations/` del módulo (compartidas) o, si son muy específicas, junto a esa entidad más adelante.
 
 ### Añadir un nuevo módulo de negocio
 
-1. Crear `com.sabore.<modulo>/` con la misma forma: entidad (si aplica), repositorio, servicio, controlador bajo `/<recurso>` en la raíz, subcarpetas `dto/` y `errors/`.
-2. Registrar rutas públicas en [`SecurityConfig`](src/main/java/com/sabore/security/SecurityConfig.java) si no requieren JWT.
-3. Mapear excepciones del módulo en [`GlobalExceptionHandler`](src/main/java/com/sabore/web/GlobalExceptionHandler.java) o, si son muchas, un `@RestControllerAdvice` dentro del propio módulo.
-4. Tests de integración en `src/test/java/com/sabore/<modulo>/`.
-5. Las URLs REST no cambian al mover código entre paquetes; solo cambian los `package` Java.
+1. Crear `com.sabore.<modulo>/`. Si hay una sola entidad: repositorio, servicio, controlador, `dto/`, `errors/` como hasta ahora. Si hay varios roles o subtipos: usar la [plantilla anterior](#organización-dentro-de-un-módulo-con-varias-entidades) (`enums/`, `validations/`, `<entidad>/`, …).
+2. Registrar rutas públicas en [`SecurityConfig`](src/main/java/com/sabore/security/SecurityConfig.java).
+3. Mapear excepciones en [`GlobalExceptionHandler`](src/main/java/com/sabore/web/GlobalExceptionHandler.java) o en un `@RestControllerAdvice` del módulo.
+4. Tests en `src/test/java/com/sabore/<modulo>/` (y subcarpeta `<entidad>/` si aplica).
+5. Las **URLs REST** no cambian al reorganizar paquetes; solo los `package` Java.
 
 ## Convenciones
 
@@ -110,8 +136,9 @@ El modelo de negocio y la documentación del sistema usan **español** para enti
 | Repositorio, servicio, controlador | entidad + sufijo técnico en inglés | `UsuarioRepository`, `UsuarioService`, `UsuarioController` |
 | DTO / excepciones de dominio | entidad o concepto en español + rol en inglés/español | `CreateUsuarioRequest`, `UsuarioResponse`, `UsuarioNotFoundException` |
 | **Métodos** | **verbo en inglés** + **entidad en español** + **contexto en inglés** (camelCase) | `registerUsuario`, `getAllUsuarios`, `getUsuarioByIdForOwner`, `addPedidoToCarrito`, `getUsuariosByFilter` |
-| Rutas REST | español en la URL del recurso | `/usuarios`, `/login` (tabla `users` sin cambiar) |
-| Campos JSON / columnas BD | inglés técnico establecido | `username`, `password_hash`, `created_at` |
+| Rutas REST | español en la URL del recurso | `/clientes`, `/login` |
+| Campos JSON | español camelCase; fechas `dd/MM/yyyy` | `email`, `creadoEn`, `fechaNacimiento`, `estado` |
+| Tablas / columnas BD | español snake_case | `usuarios`, `contrasena_hash`, `creado_en`, `ruta_foto`, `fecha_nacimiento` |
 
 Reglas para métodos:
 

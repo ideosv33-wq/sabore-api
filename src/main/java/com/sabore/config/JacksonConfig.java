@@ -1,16 +1,30 @@
 /*
- * Configuración de Jackson: registra el bean ObjectMapper usado por la API y los manejadores JSON de seguridad.
+ * Configuración de Jackson: ObjectMapper con fechas en formato dd/MM/yyyy (API en español).
  */
 package com.sabore.config;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateDeserializer;
+import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateSerializer;
 
 @Configuration
 public class JacksonConfig {
+
+	/** Formato de fecha para la API (día/mes/año). */
+	public static final DateTimeFormatter FECHA_API = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+	/** Formato de fecha y hora para marcas de tiempo en la API. */
+	public static final DateTimeFormatter FECHA_HORA_API = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
 	/**
 	 * Bean explícito: Spring Boot 4 no siempre registra {@code ObjectMapper}, pero
@@ -18,7 +32,15 @@ public class JacksonConfig {
 	 */
 	@Bean
 	@Primary
-	public ObjectMapper objectMapper() {
-		return new ObjectMapper();
+	public JsonMapper objectMapper() {
+		SimpleModule dateModule = new SimpleModule();
+		dateModule.addSerializer(LocalDate.class, new LocalDateSerializer(FECHA_API));
+		dateModule.addDeserializer(LocalDate.class, new LocalDateDeserializer(FECHA_API));
+		dateModule.addSerializer(Instant.class, new InstantApiSerializer());
+
+		return JsonMapper.builder()
+				.addModule(dateModule)
+				.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+				.build();
 	}
 }

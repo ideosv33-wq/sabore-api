@@ -27,9 +27,9 @@ public class AuthController {
 	}
 
 	@PostMapping("/login")
-	@Operation(summary = "Iniciar sesión", description = "Devuelve un JWT cuyo subject es el nombre de usuario. Úsalo como Bearer en las rutas protegidas.")
+	@Operation(summary = "Iniciar sesión", description = "Devuelve un JWT cuyo subject es el email. Úsalo como Bearer en las rutas protegidas.")
 	public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-		var result = authService.login(request.username(), request.password());
+		var result = authService.login(request.email(), request.password());
 		return new LoginResponse(result.accessToken(), "Bearer", result.expiresInMs());
 	}
 }
