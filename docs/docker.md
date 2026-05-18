@@ -1,88 +1,107 @@
 # Docker
 
-Ejecuta la aplicación Spring Boot y PostgreSQL con Docker Compose.
+Infraestructura para empaquetar y ejecutar Sabore API. Esta guía cubre **qué hace cada archivo** de Docker y **cómo operarlos**. Para el bucle diario sin reconstruir imagen, ver [`development.md`](development.md).
 
-## Requisitos
+## Archivos involucrados
 
-- Docker Engine y Docker Compose v2
-- Copia de las variables de entorno (ver abajo)
+| Archivo                                                  | Rol                                                                                                  |
+|----------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| [`Dockerfile`](../Dockerfile)                            | Build multi-etapa: capa de dependencias Maven + capa JRE de runtime con usuario `spring` (no root).  |
+| [`docker-entrypoint.sh`](../docker-entrypoint.sh)        | Crea `APP_STORAGE_IMAGES_DIRECTORY` (default `/data/uploads/images`), ajusta permisos y exec a `java`. |
+| [`docker-compose.yml`](../docker-compose.yml)            | Pila completa: `sabore-app` + `sabore-db` (PG 18). Red `sabore-net`, volúmenes `sabore-db-data` y `sabore-app-uploads`. |
+| [`docker-compose.dev.yml`](../docker-compose.dev.yml)    | Solo `sabore-db` para correr la app desde el host con DevTools.                                       |
+| [`.env.example`](../.env.example)                        | Plantilla de variables (`POSTGRES_*`, `SPRING_DATASOURCE_*`, `JWT_SECRET`, `APP_*`).                  |
+| [`.dockerignore`](../.dockerignore)                      | Excluye `target/`, `.env`, etc. del contexto de build.                                                |
 
-## Configuración
+Proyecto Compose: `name: sabore`. Contenedores y servicios comparten nombre (`sabore-app`, `sabore-db`), por lo que dentro de la red Compose el host JDBC es **`sabore-db`** y desde el host es **`localhost`**.
 
-1. Copia el archivo de entorno de ejemplo y ajusta valores:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-2. **Secretos:** no subas nunca `.env`. En producción, define un `POSTGRES_PASSWORD` fuerte y un `JWT_SECRET` largo y aleatorio (por ejemplo `openssl rand -hex 32`). La app lo lee como `app.jwt.secret` y lo usa para firmar **tokens de acceso JWT** (HS256).
-
-3. **CORS:** los orígenes permitidos por defecto son `http://localhost:5173` y `http://localhost:3000`. Sobrescribe con la variable de entorno `APP_CORS_ALLOWED_ORIGINS` (URLs separadas por comas) si tu SPA usa otro origen.
-
-4. Compilar y levantar servicios:
-
-   ```bash
-   docker compose up --build
-   ```
-
-5. La API escucha en **8080** (mapeo del host al puerto 8080 del contenedor). PostgreSQL queda expuesto en **5432** en el host. Los servicios de Compose se llaman **`sabore-app`** (API) y **`sabore-db`** (PostgreSQL); los contenedores usan los mismos nombres, de modo que el host JDBC dentro de la red es `sabore-db` (véase `SPRING_DATASOURCE_URL` en `.env.example`). El proyecto Compose se llama **`sabore`** (`name` en `docker-compose.yml`), la red **`sabore-net`**, los volúmenes **`sabore-db-data`** y **`sabore-app-uploads`**, y la imagen construida queda etiquetada **`sabore-app:latest`** (sin prefijo del directorio del repo).
-
-Para Swagger UI, JSON OpenAPI, uso del JWT y rutas (`/usuarios`, `/login`), ver [API y OpenAPI](api.md).
-
-## Desarrollo sin reconstruir la imagen
-
-Para iterar en código Java, levanta solo Postgres y ejecuta la API en el host con DevTools (reinicio automático al recompilar). No uses `docker compose up --build` en ese bucle.
+## Pila completa
 
 ```bash
-docker compose -f docker-compose.dev.yml up -d
-JWT_SECRET=dev-only-change-me-use-a-long-random-string ./mvnw spring-boot:run
+cp .env.example .env                  # JWT_SECRET, contraseñas, CORS
+docker compose up --build             # construir + arrancar API y BD
+docker compose up --build -d          # en segundo plano
+docker compose logs -f sabore-app     # logs de la app
+docker compose logs -f sabore-db      # logs de la BD
 ```
 
-Guía completa: [Desarrollo local](development.md).
+Parar:
 
-## Parar y datos
+```bash
+docker compose down                   # conserva volúmenes (datos PG)
+docker compose down -v                # borra volumen sabore-db-data (reinicia BD)
+```
 
-- Parar contenedores: `Ctrl+C` o `docker compose down`
-- Eliminar contenedores **y** el volumen de datos (borra los datos de PostgreSQL):
+Reconstruir solo la app sin tocar la BD:
 
-  ```bash
-  docker compose down -v
-  ```
+```bash
+docker compose build sabore-app
+docker compose up -d sabore-app
+```
 
-### PostgreSQL 18 y el volumen `sabore-db-data`
+## Build multi-etapa ([`Dockerfile`](../Dockerfile))
 
-Desde `postgres:18`, la imagen oficial guarda los datos bajo `/var/lib/postgresql/<major>/docker`, no en `/var/lib/postgresql/data`. El compose monta el volumen en `/var/lib/postgresql` ([issue docker-library/postgres#1259](https://github.com/docker-library/postgres/pull/1259)).
+1. **builder** (`eclipse-temurin:25-jdk-alpine`): copia `mvnw`, `.mvn/`, `pom.xml`, resuelve dependencias en una capa cacheable, después copia `src/` y compila con `./mvnw -B -ntp package -DskipTests`. El artefacto final es `target/app.jar` (por `<finalName>app</finalName>` en [`pom.xml`](../pom.xml)).
+2. **runtime** (`eclipse-temurin:25-jre-alpine`): crea usuario `spring` (uid 1001), copia `app.jar` y `docker-entrypoint.sh`. `ENTRYPOINT` corre el script.
 
-Si al arrancar ves un error sobre datos en `/var/lib/postgresql/data` con un volumen antiguo (p. ej. creado con PG 16/17 o un mount antiguo), en **desarrollo** lo habitual es recrear el volumen:
+Imagen final etiquetada `sabore-app:latest` (sin prefijo del repo). Para construir suelta:
+
+```bash
+docker build -t sabore-app:local .
+```
+
+### Entrypoint ([`docker-entrypoint.sh`](../docker-entrypoint.sh))
+
+Antes de `exec java`, el script (como root) crea `APP_STORAGE_IMAGES_DIRECTORY` y se asegura de que sea escribible por `spring:spring`. Esto resuelve el caso típico de volúmenes nombrados que aparecen montados como root. Después salta a `spring` con `su-exec`.
+
+## Variables de entorno
+
+Todas vienen de [`.env`](../.env.example). Las que llegan al runtime de la app:
+
+| Variable                          | Uso                                                                  |
+|-----------------------------------|----------------------------------------------------------------------|
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Inicialización del contenedor `sabore-db`.       |
+| `SPRING_DATASOURCE_URL`           | JDBC de la app. En Compose: `jdbc:postgresql://sabore-db:5432/sabore`. |
+| `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | Credenciales JDBC.                              |
+| `SPRING_JPA_HIBERNATE_DDL_AUTO`   | `update` por defecto; en prod `validate`.                            |
+| `SPRING_PROFILES_ACTIVE`          | `prod` activa [`application-prod.properties`](../src/main/resources/application-prod.properties) (DDL `validate`, SpringDoc off). |
+| `JWT_SECRET`                      | Secreto HS256 (no vacío). En prod: `openssl rand -hex 32`.            |
+| `APP_CORS_ALLOWED_ORIGINS`        | CSV de orígenes navegador para CORS.                                  |
+| `APP_STORAGE_IMAGES_DIRECTORY`    | Ruta de uploads. Default `/data/uploads/images` (volumen `sabore-app-uploads`). |
+| `APP_ADMIN_EMAIL` / `APP_ADMIN_INITIAL_PASSWORD` | Seed del administrador id=1 al arrancar con BD vacía.  |
+
+## Redes, puertos y volúmenes
+
+| Recurso                | Nombre                  | Propósito                                          |
+|------------------------|-------------------------|----------------------------------------------------|
+| Red                    | `sabore-net`            | Bridge para `sabore-app` ↔ `sabore-db`.            |
+| Volumen BD             | `sabore-db-data`        | Datos persistentes de PostgreSQL.                  |
+| Volumen uploads        | `sabore-app-uploads`    | Fotos de clientes (`APP_STORAGE_IMAGES_DIRECTORY`). |
+| Puerto API host        | `8080:8080`             | <http://localhost:8080>                            |
+| Puerto BD host         | `5432:5432`             | `psql -h localhost -p 5432 -U sabore_db sabore`    |
+
+## PostgreSQL 18 y montaje del volumen
+
+Desde `postgres:18`, los datos viven bajo `/var/lib/postgresql/<major>/docker`, no en `/var/lib/postgresql/data`. Por eso el compose monta `sabore-db-data` en `/var/lib/postgresql` ([docker-library/postgres#1259](https://github.com/docker-library/postgres/pull/1259)).
+
+Si arrancas con un volumen creado por PG 16/17 o un mount antiguo verás un error de inicialización. En **desarrollo** se recrea:
 
 ```bash
 docker compose down -v
 docker compose up --build
 ```
 
-Eso borra la BD local del volumen nombrado `sabore-db-data`. En producción hay que migrar con `pg_upgrade` o restaurar desde backup; no uses `down -v` si necesitas conservar datos.
-
-## Puertos
-
-| Servicio    | Puerto host | Puerto contenedor |
-|-----------|-----------|----------------|
-| Spring app | 8080      | 8080           |
-| PostgreSQL | 5432      | 5432           |
-
-## Solo construir la imagen
-
-```bash
-docker build -t sabore-app:local .
-```
-
-El `Dockerfile` usa compilación multi-etapa: las dependencias Maven se resuelven en una capa aparte (cacheable cuando `pom.xml` no cambia) antes de compilar fuentes.
+En **producción** usa `pg_upgrade` o restaura desde backup; nunca `down -v` con datos vivos.
 
 ## Versiones de imagen
 
-- **Aplicación:** `eclipse-temurin:25-jdk-alpine` (build) y `eclipse-temurin:25-jre-alpine` (runtime). Variante **Alpine** para reducir la superficie de ataque del SO frente a las imágenes Ubuntu. **JDK 25** es una versión **LTS** (GA septiembre 2025; véase la [hoja de ruta de soporte Java SE](https://www.oracle.com/java/technologies/java-se-support-roadmap.html)); las etiquetas sin pin siguen el último parche de esa línea.
-- **Spring Boot (4.x):** Spring **no** etiqueta las versiones de Boot como “LTS” como el JDK. Las versiones mayores siguen la [política de soporte Spring](https://spring.io/support-policy) (ventana de soporte OSS por mayor; la **última minor** de una mayor puede tener soporte comercial extendido). Esta plantilla sigue la línea **4.x** actual.
-- **Base de datos:** `postgres:18-alpine`. PostgreSQL no usa etiqueta “LTS”: cada versión mayor tiene soporte un tiempo fijo (típicamente cinco años); **18** es la línea mayor actual (véase [versionado PostgreSQL](https://www.postgresql.org/support/versioning/)).
+- **App build / runtime:** `eclipse-temurin:25-jdk-alpine` / `eclipse-temurin:25-jre-alpine`. JDK 25 es LTS (GA septiembre 2025, [hoja de ruta Java SE](https://www.oracle.com/java/technologies/java-se-support-roadmap.html)). Variantes Alpine para menor superficie de SO.
+- **Spring Boot:** línea **4.x**. La política de soporte sigue [spring.io/support-policy](https://spring.io/support-policy); Spring no etiqueta versiones como "LTS".
+- **PostgreSQL:** `postgres:18-alpine`. Cada mayor de PG tiene soporte ~5 años ([versionado PostgreSQL](https://www.postgresql.org/support/versioning/)).
 
-## Imagen en ejecución
+## Producción (resumen)
 
-La etapa de runtime usa **Eclipse Temurin 25 JRE** y ejecuta la aplicación como usuario no root.
+- `SPRING_PROFILES_ACTIVE=prod`, `ddl-auto=validate`, SpringDoc deshabilitado.
+- Imagen ejecutada como usuario `spring` (uid 1001).
+- Secretos vía gestor externo, no en `.env` versionado.
+- Backups del volumen `sabore-db-data` antes de actualizar versión mayor de PG.

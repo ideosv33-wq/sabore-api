@@ -1,11 +1,10 @@
 # Documentación
 
-Guías de este repositorio.
+Índice central de las guías técnicas de Sabore API. Punto de entrada para desarrolladores: [`../README.md`](../README.md). Contexto para agentes IA: [`../AGENTS.md`](../AGENTS.md).
 
-
-| Guía                         | Descripción                                                                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| [Desarrollo](development.md) | Recarga con DevTools, Postgres en Compose (`docker-compose.dev.yml`) y API con `./mvnw spring-boot:run`.                      |
-| [API y OpenAPI](api.md)       | Swagger UI, JSON OpenAPI, JWT, `/usuarios`, `/login` y ejemplos `curl`. |
-| [Docker](docker.md)           | Docker Compose, variables de entorno, puertos, imágenes y construcción de la imagen del contenedor.                                        |
-
+| Guía                              | Contenido                                                                                          |
+|-----------------------------------|----------------------------------------------------------------------------------------------------|
+| [API y OpenAPI](api.md)           | Endpoints, JWT, ejemplos `curl`, errores RFC 7807. **Mantener sincronizada con Swagger.**          |
+| [Desarrollo local](development.md)| Hot reload, IntelliJ, uploads locales, flujo de GitHub y Conventional Commits.                     |
+| [Docker](docker.md)               | Pila Compose, imagen multi-etapa, volúmenes, red, PG 18 y troubleshooting.                         |
+| [Convenciones](conventions.md)    | Arquitectura por módulo, naming es/en, cabecera de archivos `.java`, plantilla para nuevos módulos.|

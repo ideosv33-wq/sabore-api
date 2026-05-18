@@ -1,84 +1,78 @@
 # Desarrollo local
 
-Flujo recomendado para iterar en código **sin** reconstruir la imagen Docker en cada cambio: PostgreSQL en Compose y la API en el host con **Spring Boot DevTools** (reinicio automático al recompilar).
+Guía para humanos que iteran código en el host con la base de datos en Docker. Convenciones de código en [`conventions.md`](conventions.md). Pila completa Docker en [`docker.md`](docker.md).
 
 ## Requisitos
 
-- **Java 25** y el Maven Wrapper: `./mvnw`.
-- **Docker** (opcional pero habitual): solo para `sabore-db`, o Postgres instalado en el host con las mismas credenciales que [`.env.example`](../.env.example).
+- **Java 25** y el wrapper Maven (`./mvnw`; no asumas un `mvn` global).
+- **Docker** + **Docker Compose v2** (recomendado para PostgreSQL).
+- Archivo `.env`: `cp .env.example .env`.
 
-## Recarga rápida (hot reload)
+## Bucle de desarrollo (DevTools)
 
-El proyecto incluye **spring-boot-devtools**. Tras un cambio en código Java, recompila (el IDE al guardar, o `./mvnw compile`) y DevTools **reinicia** la aplicación en unos segundos si la ejecutas con:
+El proyecto incluye `spring-boot-devtools` ([`pom.xml`](../pom.xml)): tras un cambio en código Java, recompila (IDE al guardar o `./mvnw compile`) y la app **reinicia** sola en segundos.
 
 ```bash
+docker compose -f docker-compose.dev.yml up -d            # solo Postgres
 export JWT_SECRET=dev-only-change-me-use-a-long-random-string
 ./mvnw spring-boot:run
 ```
 
-No es hot swap byte a byte de la JVM: cambios en firmas de métodos, campos nuevos o dependencias en `pom.xml` suelen requerir un reinicio completo (DevTools lo hace solo cuando detecta cambios en el classpath).
+Cuando la API corre **fuera** de Docker, JDBC va a `localhost:5432` ([`application.properties`](../src/main/resources/application.properties)). **No** exportes `SPRING_DATASOURCE_URL=jdbc:postgresql://sabore-db:5432/...` en el host: ese hostname solo existe dentro de la red Compose.
 
-**IntelliJ IDEA:** *Settings → Build, Execution, Deployment → Compiler → Build project automatically* y, en el registro avanzado, `compiler.automake.allow.when.app.running=true`, para que al guardar se recompile y DevTools reinicie.
+DevTools **no** entra al JAR de producción (`excludeDevtools` en el plugin Maven). No es hot swap byte a byte: cambios de firma, campos nuevos o dependencias en `pom.xml` siempre disparan reinicio completo.
 
-DevTools **no** se empaqueta en el JAR de Docker (`excludeDevtools` en el plugin Maven).
+### IntelliJ IDEA
 
-## Base de datos con Docker (sin la app en contenedor)
+- *Settings → Build, Execution, Deployment → Compiler → Build project automatically*.
+- *Help → Find Action → Registry → `compiler.automake.allow.when.app.running=true`*.
 
-1. Copia el entorno si aún no lo tienes: `cp .env.example .env`
-2. Levanta solo Postgres:
-
-   ```bash
-   docker compose -f docker-compose.dev.yml up -d
-   ```
-
-   Equivalente con el compose principal: `docker compose up sabore-db -d`.
-
-3. La app en el host usa por defecto `jdbc:postgresql://localhost:5432/sabore` ([`application.properties`](../src/main/resources/application.properties)). **No** exportes `SPRING_DATASOURCE_URL` con host `sabore-db` al correr fuera de Docker; ese hostname solo existe dentro de la red Compose.
-
-4. Arranca la API (véase sección anterior).
-
-Para parar solo la base: `docker compose -f docker-compose.dev.yml down` (añade `-v` solo si quieres borrar el volumen `sabore-db-data`).
+Así, al guardar (`Ctrl+S`), IntelliJ recompila y DevTools reinicia.
 
 ## Imágenes subidas en local
 
-En Docker la ruta por defecto es `/data/uploads/images`. En el host conviene un directorio escribible, por ejemplo:
+Por defecto la app escribe en `/data/uploads/images` (ruta del contenedor). En el host usa un directorio escribible:
 
 ```bash
 mkdir -p .local/uploads/images
 export APP_STORAGE_IMAGES_DIRECTORY="$PWD/.local/uploads/images"
 ```
 
-El directorio `.local/` está en `.gitignore`.
+`.local/` está en [`.gitignore`](../.gitignore).
+
+## Tests
+
+```bash
+./mvnw -B -ntp test
+```
+
+Mismo comando que CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)). Usan H2 en memoria ([`src/test/resources/application.properties`](../src/test/resources/application.properties)); **no** requieren Postgres.
+
+## Flujo de GitHub
+
+- Trabaja en ramas cortas con prefijo por tipo, p. ej. `feat/clientes-foto`, `fix/login-403`.
+- **Conventional Commits** en español. Plantilla activable con:
+
+  ```bash
+  git config commit.template .gitmessage
+  ```
+
+  Tipos válidos: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `chore`, `ci`, `build` (ver [`.gitmessage`](../.gitmessage)).
+
+- **Antes de abrir PR:** `./mvnw -B -ntp test` debe pasar. Cualquier cambio de endpoint exige actualizar [`api.md`](api.md) en el mismo PR.
+- CI corre `./mvnw -B -ntp test` en cada PR a `main` ([`ci.yml`](../.github/workflows/ci.yml)). PRs con tests rojos no se mergean.
 
 ## Secreto JWT
 
-La aplicación exige un secreto de firma JWT no vacío:
+`JWT_SECRET` debe estar definido y no vacío al arrancar:
 
 ```bash
-export JWT_SECRET=dev-only-change-me-use-a-long-random-string
+export JWT_SECRET=dev-only-change-me-use-a-long-random-string   # dev
+openssl rand -hex 32                                            # generar uno para prod
 ```
-
-También puedes cargar valores desde un `.env` si tu herramienta lo permite (no uses `SPRING_DATASOURCE_URL=sabore-db` para ejecución en host).
-
-## Comandos
-
-Tests (H2 en memoria, sin Postgres):
-
-```bash
-./mvnw test
-```
-
-Aplicación con recarga:
-
-```bash
-JWT_SECRET=dev-only-change-me-use-a-long-random-string ./mvnw spring-boot:run
-```
-
-## Pila completa en Docker
-
-Para validar el JAR empaquetado y el `Dockerfile`, usa el compose principal: [Docker](docker.md) (`docker compose up --build`). Resérvalo para smoke tests de imagen, no para el bucle diario de código.
 
 ## Más lectura
 
-- [API y OpenAPI](api.md) — Swagger, JWT, usuarios.
-- [Docker](docker.md) — variables, puertos, volúmenes.
+- [API y OpenAPI](api.md) — endpoints y JWT.
+- [Docker](docker.md) — pila completa, variables y troubleshooting.
+- [Convenciones](conventions.md) — arquitectura, naming, plantilla de módulo.

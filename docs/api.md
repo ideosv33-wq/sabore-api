@@ -1,73 +1,66 @@
 # API y OpenAPI
 
-Asume que la aplicación escucha en el puerto **8080** salvo que lo hayas cambiado.
+> **Mantener sincronizado.** Esta guía es la fuente única de ejemplos `curl` y del catálogo de endpoints. Verifica cualquier cambio contra Swagger UI (`/swagger-ui.html`) y actualiza este archivo en el mismo commit en que añadas, modifiques o elimines un endpoint.
+
+La aplicación escucha por defecto en `localhost:8080`.
 
 ## OpenAPI / Swagger UI
 
-- **Swagger UI:** [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) (interfaz interactiva; puede redirigirte a `/swagger-ui/index.html`).
-- **OpenAPI JSON:** [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs)
+- **Swagger UI:** <http://localhost:8080/swagger-ui.html>
+- **OpenAPI JSON:** <http://localhost:8080/v3/api-docs>
+- En producción ambos están deshabilitados ([`application-prod.properties`](../src/main/resources/application-prod.properties)).
 
-Las rutas bajo **`/clientes/**`**, **`/administradores/**`** y **`/media/fotos/**`** requieren un JWT **Bearer**. Excepciones (sin token): **`POST /clientes`** (registro) y **`POST /login`**. En Swagger UI usa **Authorize** para las operaciones protegidas.
+## Modelo de seguridad
 
-## JWT y modelo de seguridad
+- JWT **HS256** firmado con `JWT_SECRET` / `app.jwt.secret`. Subject = email.
+- Header obligatorio en rutas protegidas: `Authorization: Bearer <accessToken>`.
+- Rutas públicas (sin token): `POST /clientes` (registro), `POST /login`, `OPTIONS /**` (CORS).
+- Rutas protegidas: `/clientes/**`, `/media/fotos/**`, `/administradores/**` ([`SecurityConfig`](../src/main/java/com/sabore/security/SecurityConfig.java)).
+- CORS configurable con `APP_CORS_ALLOWED_ORIGINS` (CSV).
 
-Los tokens son JWT **HS256** firmados con el mismo secreto que **`JWT_SECRET`** / **`app.jwt.secret`**.
+Para emitir tokens fuera del flujo HTTP (p. ej. tests): `JwtService.generateToken(String subject)` con el mismo secreto.
 
-**Flujo recomendado:** registra un cliente, inicia sesión y luego llama a las rutas protegidas con el `accessToken` devuelto.
+## Catálogo de endpoints
 
-1. **`POST /clientes`** — crea una cuenta de cliente (contraseña con hash BCrypt; no se devuelve en JSON).
-2. **`POST /login`** — cuerpo `{ "email", "password" }`; la respuesta incluye **`accessToken`** y **`expiresIn`** (milisegundos). El **subject** del JWT es el **email**.
-3. Envía **`Authorization: Bearer <accessToken>`** en las rutas protegidas (p. ej. **`GET /clientes`**, **`GET /clientes/yo`**).
+### Autenticación
 
-También puedes generar tokens en tests o código con `JwtService.generateToken(String subject)` (mismo secreto), útil para comprobaciones rápidas sin pasar por el login.
+| Método | Ruta     | Auth     | Descripción                                                       |
+|--------|----------|----------|-------------------------------------------------------------------|
+| `POST` | `/login` | Pública  | Devuelve `{ accessToken, tokenType="Bearer", expiresIn (ms) }`.   |
 
-### CORS (opcional)
+### Clientes (`/clientes`)
 
-Sobrescribe los orígenes permitidos del navegador con **`APP_CORS_ALLOWED_ORIGINS`** (URLs separadas por comas) si tu SPA corre en otro host o puerto.
+| Método   | Ruta                  | Auth     | Descripción                                                       |
+|----------|-----------------------|----------|-------------------------------------------------------------------|
+| `POST`   | `/clientes`           | Pública  | Registro (contraseña con hash BCrypt; no se devuelve).            |
+| `GET`    | `/clientes`           | JWT      | Lista clientes en estado `HABILITADO`.                            |
+| `GET`    | `/clientes/yo`        | JWT      | Cliente actual según el subject del JWT.                          |
+| `GET`    | `/clientes/{id}`      | JWT      | Solo el propietario (email del JWT = email del cliente).          |
+| `PUT`    | `/clientes/{id}`      | JWT      | Actualización parcial. **No** modifica `email` ni `ci`.           |
+| `PUT`    | `/clientes/{id}/foto` | JWT      | Subida `multipart/form-data` (JPG/JPEG/PNG; máx. 10 MB).          |
+| `DELETE` | `/clientes/{id}`      | JWT      | Baja lógica: `estado = BLOQUEADO`. `204 No Content`.              |
+| `GET`    | `/media/fotos/{id}`   | JWT      | Descarga la foto del cliente (solo propietario).                  |
 
-## Clientes y autenticación
+Validaciones clave en el registro:
 
-Modelo JPA con herencia **JOINED**: tabla **`usuarios`** (base) y **`clientes`** (datos del rol CLIENTE). Columnas base: **`email`**, **`contrasena_hash`**, **`ruta_foto`**, **`estado`**, **`rol`**, **`creado_en`**.
+- `email`: `@Email`, único.
+- `password`: 8–32 caracteres con número, mayúscula y símbolo (`@PasswordSegura`).
+- `nombre` / `apellido`: alfabéticos (`@NombreAlfabetico`).
+- `ci`: cédula uruguaya válida y única (`@CiUruguaya`).
+- `fechaNacimiento`: `dd/MM/yyyy`.
 
-Las fechas en JSON usan **`dd/MM/yyyy`** (p. ej. `fechaNacimiento`) y las marcas de tiempo **`dd/MM/yyyy HH:mm:ss`** (p. ej. `creadoEn`), en UTC.
+### Administradores (`/administradores`)
 
-La contraseña en registro debe tener **8–32 caracteres** e incluir al menos un número, una mayúscula y un símbolo.
+Sin registro público. Al arrancar con `usuarios` vacía se crea el admin id=1 con `APP_ADMIN_EMAIL` (default `admin@sabore.com`) y `APP_ADMIN_INITIAL_PASSWORD` (default `sabore`). Lógica: [`AdministradorInitializer`](../src/main/java/com/sabore/usuarios/administradores/AdministradorInitializer.java).
 
-| Método | Ruta | Auth | Descripción |
-|--------|------|------|-------------|
-| `POST` | `/clientes` | Pública | Registro de cliente. |
-| `POST` | `/login` | Pública | Devuelve JWT (`accessToken`, `tokenType`, `expiresIn`). |
-| `GET` | `/clientes` | JWT | Lista clientes con estado **HABILITADO**. |
-| `GET` | `/clientes/yo` | JWT | Cliente actual según el subject del JWT (email). |
-| `GET` | `/clientes/{id}` | JWT | **Solo el propietario** (email del JWT = email del cliente). |
-| `PUT` | `/clientes/{id}` | JWT | Actualización parcial (no modifica email ni cédula). |
-| `PUT` | `/clientes/{id}/foto` | JWT | Subida de foto (JPG/JPEG/PNG, máx. 10 MB). |
-| `DELETE` | `/clientes/{id}` | JWT | **Baja lógica:** `estado = BLOQUEADO`. |
-| `GET` | `/media/fotos/{id}` | JWT | Descarga la foto del cliente (solo propietario). |
+| Método | Ruta                    | Auth        | Descripción                                              |
+|--------|-------------------------|-------------|----------------------------------------------------------|
+| `GET`  | `/administradores/yo`   | JWT (admin) | Administrador actual.                                    |
+| `PUT`  | `/administradores/yo`   | JWT (admin) | Cambia su contraseña (`password`, mismas reglas que cliente). |
 
-## Administrador
+## Ejemplos `curl`
 
-Cuenta interna con herencia **JOINED** (tabla **`administradores`**). **No hay registro público:** al arrancar con la base vacía se crea el usuario **id=1** con email **`admin@sabore.com`** y contraseña inicial **`sabore`** (configurable con **`APP_ADMIN_EMAIL`** / **`APP_ADMIN_INITIAL_PASSWORD`**). Funciona en Docker Compose y en `./mvnw spring-boot:run` con Postgres.
-
-| Método | Ruta | Auth | Descripción |
-|--------|------|------|-------------|
-| `GET` | `/administradores/yo` | JWT (admin) | Administrador actual. |
-| `PUT` | `/administradores/yo` | JWT (admin) | Nueva contraseña (`password`; reglas de seguridad). |
-
-Login del administrador: **`POST /login`** con `{ "email": "admin@sabore.com", "password": "sabore" }`.
-
-```bash
-TOKEN=$(curl -s -X POST http://localhost:8080/login \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"admin@sabore.com","password":"sabore"}' | jq -r '.accessToken')
-
-curl -s -X PUT http://localhost:8080/administradores/yo \
-  -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d '{"password":"Secret1!"}'
-```
-
-Ejemplo de punta a punta (registro → login → cliente actual):
+Registro y login de cliente:
 
 ```bash
 curl -s -X POST http://localhost:8080/clientes \
@@ -87,30 +80,48 @@ curl -s -X POST http://localhost:8080/clientes \
     },
     "fechaNacimiento": "15/05/1990"
   }'
-```
 
-```bash
 TOKEN=$(curl -s -X POST http://localhost:8080/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"maria@example.com","password":"Secret1!"}' | jq -r '.accessToken')
 
-curl -s http://localhost:8080/clientes/yo \
-  -H "Authorization: Bearer $TOKEN"
+curl -s http://localhost:8080/clientes/yo -H "Authorization: Bearer $TOKEN"
+```
+
+Cambiar contraseña del administrador inicial:
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8080/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@sabore.com","password":"sabore"}' | jq -r '.accessToken')
+
+curl -s -X PUT http://localhost:8080/administradores/yo \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"password":"Secret1!"}'
+```
+
+Subir foto de perfil:
+
+```bash
+curl -s -X PUT http://localhost:8080/clientes/1/foto \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "foto=@/ruta/local/foto.jpg;type=image/jpeg"
 ```
 
 ## Respuestas de error (RFC 7807)
 
-Los errores de API y seguridad usan **`application/problem+json`** y un cuerpo JSON compatible con **`ProblemDetail`**:
+Content-Type: `application/problem+json`. Códigos habituales:
 
-- **401** — JWT ausente o inválido; login fallido (**Credenciales inválidas**).
-- **403** — no autorizado (recurso de otro cliente) o cuenta **bloqueada** al iniciar sesión.
-- **404** — cliente no encontrado.
-- **409** — email o cédula duplicados.
-- **400** — validación del cuerpo o imagen inválida.
+| Status | Caso                                                                          |
+|--------|-------------------------------------------------------------------------------|
+| 400    | Validación de cuerpo o imagen inválida (`Validación fallida`, `Imagen inválida`). |
+| 401    | JWT ausente, inválido o credenciales incorrectas (`Credenciales inválidas`).  |
+| 403    | Recurso de otro usuario, o cuenta `BLOQUEADO` al iniciar sesión.              |
+| 404    | Usuario / cliente no encontrado.                                              |
+| 409    | `email` o `ci` duplicados.                                                    |
 
-### Errores de validación
-
-Los cuerpos de petición inválidos pueden devolver **400** con un cuerpo similar a:
+Validación 400 incluye objeto `errors` por campo:
 
 ```json
 {
@@ -125,4 +136,4 @@ Los cuerpos de petición inválidos pueden devolver **400** con un cuerpo simila
 }
 ```
 
-Los mensajes por campo van bajo **`errors`**, con la clave del nombre del campo. `type` e `instance` siguen los valores por defecto de Spring y pueden variar.
+Implementación: [`GlobalExceptionHandler`](../src/main/java/com/sabore/web/GlobalExceptionHandler.java).

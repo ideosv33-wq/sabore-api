@@ -1,123 +1,46 @@
-# API Sabore
+# Sabore API
 
-API REST del proyecto **Sabore**: **Spring Boot 4**, **JPA**, **PostgreSQL**, autenticación **JWT** (HS256) y documentación **OpenAPI** (Swagger UI).
+API REST de **Sabore**. Sistema de compras a locales de comida con reparto a domicilio.
 
 [![CI](https://github.com/mauricio-uy/sabore-api/actions/workflows/ci.yml/badge.svg)](https://github.com/mauricio-uy/sabore-api/actions/workflows/ci.yml)
 
-## Requisitos
-
-- **Java 25**
-- **Docker** y **Docker Compose** v2 (recomendado para la base de datos y la pila completa)
-- Archivo **`.env`** (copia desde [`.env.example`](.env.example))
-
-## Configuración inicial
-
-```bash
-cp .env.example .env
-# Edita .env: JWT_SECRET, contraseñas, CORS, etc. No subas .env al repositorio.
-```
-
-La app exige `JWT_SECRET` no vacío. En desarrollo puedes usar un valor largo de prueba; en producción genera uno fuerte (`openssl rand -hex 32`).
-
-## Comandos útiles
-
-### Desarrollo diario (recomendado)
-
-Postgres en Docker y la API en el host con **DevTools** (reinicio al recompilar, sin rebuild de imagen):
-
-```bash
-docker compose -f docker-compose.dev.yml up -d
-
-export JWT_SECRET=dev-only-change-me-use-a-long-random-string
-./mvnw spring-boot:run
-```
-
-Parar solo la base de datos:
-
-```bash
-docker compose -f docker-compose.dev.yml down
-```
-
-Equivalente con el compose principal (solo el servicio `sabore-db`):
-
-```bash
-docker compose up sabore-db -d
-docker compose stop sabore-db
-```
-
-Al correr la API **fuera** de Docker, usa JDBC a `localhost:5432` (valor por defecto en `application.properties`). No exportes `SPRING_DATASOURCE_URL` con host `sabore-db` en el host; ese nombre solo existe dentro de la red Compose.
-
-### Pila completa en Docker (API + PostgreSQL)
-
-Validar el JAR empaquetado y el contenedor de la app:
-
-```bash
-docker compose up --build
-```
-
-Levantar en segundo plano:
-
-```bash
-docker compose up --build -d
-```
-
-Parar contenedores (conserva datos en el volumen):
-
-```bash
-docker compose down
-```
-
-Parar y **borrar** el volumen de PostgreSQL (reinicia la BD local):
-
-```bash
-docker compose down -v
-```
-
-Ver logs:
-
-```bash
-docker compose logs -f sabore-app
-docker compose logs -f sabore-db
-```
-
-Solo reconstruir la imagen de la app:
-
-```bash
-docker compose build sabore-app
-docker compose up -d sabore-app
-```
-
-### Maven
-
-```bash
-./mvnw test                          # tests (H2 en memoria)
-./mvnw spring-boot:run               # API en local (con JWT_SECRET exportado)
-./mvnw -B -ntp package -DskipTests   # compilar JAR (como en Docker)
-```
-
-### Puertos
-
-| Servicio   | Puerto (host) |
-|------------|---------------|
-| API        | 8080          |
-| PostgreSQL | 5432          |
-
-Swagger UI (con la API en marcha): [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html)
-
 ## Stack
 
-- **Java 25**, **Spring Boot 4**, **Maven** (`./mvnw`)
-- **PostgreSQL 18** (runtime); **H2** (tests)
-- **Spring Security** + JWT; **SpringDoc OpenAPI**
-- **Docker**: imagen multi-etapa (`sabore-app:latest`), Compose (`docker-compose.yml`, `docker-compose.dev.yml`)
+- **Java 25**, **Spring Boot 4** (Maven Wrapper `./mvnw`)
+- **Spring Security** + JWT HS256, **Spring Data JPA**
+- **PostgreSQL 18** (runtime), **H2** (tests)
+- **SpringDoc OpenAPI** (Swagger UI)
+- **Docker** multi-etapa (Eclipse Temurin 25 Alpine) + Docker Compose v2
+
+## Mapa del ecosistema
+
+| Servicio   | Puerto host | Origen                                             |
+|------------|-------------|----------------------------------------------------|
+| API        | 8080        | [`docker-compose.yml`](docker-compose.yml) / `./mvnw spring-boot:run` |
+| PostgreSQL | 5432        | [`docker-compose.yml`](docker-compose.yml) / [`docker-compose.dev.yml`](docker-compose.dev.yml) |
+| Swagger UI | 8080        | <http://localhost:8080/swagger-ui.html>            |
+
+Archivos clave: [`Dockerfile`](Dockerfile), [`docker-entrypoint.sh`](docker-entrypoint.sh), [`.env.example`](.env.example), [`pom.xml`](pom.xml), [`src/main/resources/application.properties`](src/main/resources/application.properties).
+
+## Setup rápido (desarrollo diario)
+
+```bash
+cp .env.example .env                              # ajustar JWT_SECRET y credenciales BD
+docker compose -f docker-compose.dev.yml up -d    # solo Postgres
+export JWT_SECRET=dev-only-change-me-use-a-long-random-string
+./mvnw spring-boot:run                            # API en host, DevTools activo
+```
+
+Otros comandos del día a día:
+
+```bash
+./mvnw test                                       # tests en H2 (sin Postgres)
+./mvnw -B -ntp package -DskipTests                # construir JAR como en Docker
+docker compose up --build                         # pila completa (API + BD) en Docker
+docker compose down -v                            # parar y borrar volumen BD
+```
 
 ## Documentación
 
-| Guía | Contenido |
-|------|-----------|
-| [Desarrollo](docs/development.md) | DevTools, recarga, uploads locales, IntelliJ |
-| [Docker](docs/docker.md) | Variables, volúmenes, imágenes, troubleshooting PG 18 |
-| [API y OpenAPI](docs/api.md) | JWT, rutas, ejemplos `curl` |
-| [AGENTS.md](AGENTS.md) | Contexto para agentes de código y estructura del repo |
-
-Índice completo: [docs/README.md](docs/README.md).
+- Índice completo: [`docs/README.md`](docs/README.md)
+- Para agentes de IA: [`AGENTS.md`](AGENTS.md)
