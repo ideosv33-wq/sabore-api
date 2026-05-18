@@ -3,6 +3,9 @@ target/
 # Entorno local (secretos); mantener .env.example en el repo
 .env
 
+# Uploads e artefactos locales de desarrollo (véase docs/development.md)
+.local/
+
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/

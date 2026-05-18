@@ -27,7 +27,18 @@ Ejecuta la aplicación Spring Boot y PostgreSQL con Docker Compose.
 
 5. La API escucha en **8080** (mapeo del host al puerto 8080 del contenedor). PostgreSQL queda expuesto en **5432** en el host. Los servicios de Compose se llaman **`sabore-app`** (API) y **`sabore-db`** (PostgreSQL); los contenedores usan los mismos nombres, de modo que el host JDBC dentro de la red es `sabore-db` (véase `SPRING_DATASOURCE_URL` en `.env.example`). El proyecto Compose se llama **`sabore`** (`name` en `docker-compose.yml`), la red **`sabore-net`**, los volúmenes **`sabore-db-data`** y **`sabore-app-uploads`**, y la imagen construida queda etiquetada **`sabore-app:latest`** (sin prefijo del directorio del repo).
 
-Para Swagger UI, JSON OpenAPI, uso del JWT y rutas de ejemplo `/api/**`, ver [API y OpenAPI](api.md).
+Para Swagger UI, JSON OpenAPI, uso del JWT y rutas (`/usuarios`, `/login`), ver [API y OpenAPI](api.md).
+
+## Desarrollo sin reconstruir la imagen
+
+Para iterar en código Java, levanta solo Postgres y ejecuta la API en el host con DevTools (reinicio automático al recompilar). No uses `docker compose up --build` en ese bucle.
+
+```bash
+docker compose -f docker-compose.dev.yml up -d
+JWT_SECRET=dev-only-change-me-use-a-long-random-string ./mvnw spring-boot:run
+```
+
+Guía completa: [Desarrollo local](development.md).
 
 ## Parar y datos
 
