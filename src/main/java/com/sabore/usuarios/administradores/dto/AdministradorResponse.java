@@ -17,15 +17,19 @@ public record AdministradorResponse(
 		Long id,
 		String email,
 		String fotoPath,
+		String fotoUrl,
 		EstadoUsuario estado,
 		Rol rol,
 		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "UTC") Instant creadoEn) {
 
 	public static AdministradorResponse from(Administrador administrador) {
+		String path = administrador.getFotoPath();
+		String fotoUrl = path != null ? "/administradores/yo/foto" : null;
 		return new AdministradorResponse(
 				administrador.getId(),
 				administrador.getEmail(),
-				administrador.getFotoPath(),
+				path,
+				fotoUrl,
 				administrador.getEstado(),
 				administrador.getRol(),
 				administrador.getCreadoEn());

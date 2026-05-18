@@ -1,7 +1,7 @@
 /*
- * Guarda y elimina imágenes de perfil en el directorio configurado (volumen Docker).
+ * Utilidades compartidas: validación JPG/PNG, guardado y lectura bajo el directorio configurado.
  */
-package com.sabore.usuarios.clientes;
+package com.sabore.usuarios.media;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -9,57 +9,26 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Set;
 
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.sabore.config.StorageProperties;
 import com.sabore.usuarios.errors.ImagenInvalidaException;
 
-@Service
-public class ImageStorageService {
+@Component
+public class ImagenArchivoSupport {
 
-	private static final long MAX_BYTES = 10L * 1024 * 1024;
+	static final long MAX_BYTES = 10L * 1024 * 1024;
 	private static final Set<String> ALLOWED_EXTENSIONS = Set.of("jpg", "jpeg", "png");
 	private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of("image/jpeg", "image/png");
 
 	private final StorageProperties storageProperties;
 
-	public ImageStorageService(StorageProperties storageProperties) {
+	public ImagenArchivoSupport(StorageProperties storageProperties) {
 		this.storageProperties = storageProperties;
 	}
 
-	public String storeClienteFoto(Long clienteId, MultipartFile file) {
-		validateImage(file);
-		String extension = resolveExtension(file);
-		String relativePath = "clientes/" + clienteId + "/foto." + extension;
-		Path target = resolvePath(relativePath);
-		try {
-			Files.createDirectories(target.getParent());
-			file.transferTo(target);
-		}
-		catch (IOException e) {
-			throw new ImagenInvalidaException("No se pudo guardar la imagen: " + e.getMessage());
-		}
-		return relativePath;
-	}
-
-	public void deleteIfExists(String relativePath) {
-		if (relativePath == null || relativePath.isBlank()) {
-			return;
-		}
-		try {
-			Files.deleteIfExists(resolvePath(relativePath));
-		}
-		catch (IOException ignored) {
-			// best effort
-		}
-	}
-
-	public Path resolvePath(String relativePath) {
-		return Path.of(storageProperties.getImagesDirectory()).resolve(relativePath).normalize();
-	}
-
-	private void validateImage(MultipartFile file) {
+	void validateImageFile(MultipartFile file) {
 		if (file == null || file.isEmpty()) {
 			throw new ImagenInvalidaException("La imagen es obligatoria");
 		}
@@ -76,7 +45,44 @@ public class ImageStorageService {
 		}
 	}
 
-	private static String resolveExtension(MultipartFile file) {
+	public String saveImage(MultipartFile file, String relativePath) {
+		validateImageFile(file);
+		Path target = resolvePath(relativePath);
+		try {
+			Files.createDirectories(target.getParent());
+			file.transferTo(target);
+		}
+		catch (IOException e) {
+			throw new ImagenInvalidaException("No se pudo guardar la imagen: " + e.getMessage());
+		}
+		return relativePath;
+	}
+
+	public Path readImage(String relativePath) {
+		Path path = resolvePath(relativePath);
+		if (!Files.isRegularFile(path)) {
+			throw new ImagenInvalidaException("Imagen no encontrada");
+		}
+		return path;
+	}
+
+	void deleteIfExists(String relativePath) {
+		if (relativePath == null || relativePath.isBlank()) {
+			return;
+		}
+		try {
+			Files.deleteIfExists(resolvePath(relativePath));
+		}
+		catch (IOException ignored) {
+			// best effort
+		}
+	}
+
+	Path resolvePath(String relativePath) {
+		return Path.of(storageProperties.getImagesDirectory()).resolve(relativePath).normalize();
+	}
+
+	public static String resolveExtension(MultipartFile file) {
 		String original = file.getOriginalFilename();
 		if (original != null && original.contains(".")) {
 			String ext = original.substring(original.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);

@@ -25,6 +25,11 @@ import com.sabore.auth.errors.UsuarioBloqueadoException;
 import com.sabore.usuarios.errors.CiYaExisteException;
 import com.sabore.usuarios.errors.EmailYaExisteException;
 import com.sabore.usuarios.errors.ImagenInvalidaException;
+import com.sabore.solicitudes.errors.ImagenesSolicitudInvalidaException;
+import com.sabore.solicitudes.errors.SolicitudNotFoundException;
+import com.sabore.solicitudes.errors.SolicitudYaResueltaException;
+import com.sabore.usuarios.errors.LocalNoHabilitadoException;
+import com.sabore.usuarios.errors.RutYaExisteException;
 import com.sabore.usuarios.errors.UsuarioNotFoundException;
 
 @RestControllerAdvice
@@ -56,6 +61,41 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
 		pd.setTitle("Imagen inválida");
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
+	}
+
+	@ExceptionHandler(ImagenesSolicitudInvalidaException.class)
+	ResponseEntity<ProblemDetail> handleImagenesSolicitudInvalida(ImagenesSolicitudInvalidaException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+		pd.setTitle("Imágenes de solicitud inválidas");
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
+	}
+
+	@ExceptionHandler(RutYaExisteException.class)
+	ResponseEntity<ProblemDetail> handleRutYaExiste(RutYaExisteException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		pd.setTitle("El RUT ya existe");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+
+	@ExceptionHandler(SolicitudNotFoundException.class)
+	ResponseEntity<ProblemDetail> handleSolicitudNotFound(SolicitudNotFoundException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+		pd.setTitle("Solicitud no encontrada");
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+	}
+
+	@ExceptionHandler(SolicitudYaResueltaException.class)
+	ResponseEntity<ProblemDetail> handleSolicitudYaResuelta(SolicitudYaResueltaException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		pd.setTitle("Solicitud ya resuelta");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+
+	@ExceptionHandler(LocalNoHabilitadoException.class)
+	ResponseEntity<ProblemDetail> handleLocalNoHabilitado(LocalNoHabilitadoException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+		pd.setTitle("Local no habilitado");
+		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(pd);
 	}
 
 	@ExceptionHandler(InvalidCredentialsException.class)

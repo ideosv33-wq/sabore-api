@@ -38,7 +38,7 @@ public record ClienteResponse(
 		String path = cliente.getFotoPath();
 		String resolvedUrl = fotoUrl;
 		if (resolvedUrl == null && path != null) {
-			resolvedUrl = "/media/fotos/" + cliente.getId();
+			resolvedUrl = "/clientes/yo/foto";
 		}
 		return new ClienteResponse(
 				cliente.getId(),

@@ -1,5 +1,5 @@
 /*
- * DTO de entrada para actualizar un cliente (PUT /clientes/{id}); campos opcionales.
+ * DTO de entrada para actualizar el cliente autenticado (PUT /clientes/yo); campos opcionales.
  */
 package com.sabore.usuarios.clientes.dto;
 

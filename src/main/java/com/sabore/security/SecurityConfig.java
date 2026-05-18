@@ -53,7 +53,13 @@ public class SecurityConfig {
 						.permitAll()
 						.requestMatchers(HttpMethod.POST, "/clientes")
 						.permitAll()
-						.requestMatchers("/clientes/**", "/media/fotos/**", "/administradores/**")
+						.requestMatchers(HttpMethod.POST, "/locales/solicitudes")
+						.permitAll()
+						.requestMatchers(
+								"/clientes/**",
+								"/locales/**",
+								"/media/locales/**",
+								"/administradores/**")
 						.authenticated()
 						.anyRequest()
 						.permitAll())

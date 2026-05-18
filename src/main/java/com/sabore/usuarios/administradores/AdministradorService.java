@@ -7,9 +7,11 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.sabore.usuarios.UsuarioRepository;
 import com.sabore.usuarios.errors.UsuarioNotFoundException;
+import com.sabore.usuarios.media.AlmacenamientoAvatarUsuarioService;
 
 @Service
 public class AdministradorService {
@@ -17,14 +19,17 @@ public class AdministradorService {
 	private final AdministradorRepository administradorRepository;
 	private final UsuarioRepository usuarioRepository;
 	private final PasswordEncoder passwordEncoder;
+	private final AlmacenamientoAvatarUsuarioService almacenamientoAvatarUsuarioService;
 
 	public AdministradorService(
 			AdministradorRepository administradorRepository,
 			UsuarioRepository usuarioRepository,
-			PasswordEncoder passwordEncoder) {
+			PasswordEncoder passwordEncoder,
+			AlmacenamientoAvatarUsuarioService almacenamientoAvatarUsuarioService) {
 		this.administradorRepository = administradorRepository;
 		this.usuarioRepository = usuarioRepository;
 		this.passwordEncoder = passwordEncoder;
+		this.almacenamientoAvatarUsuarioService = almacenamientoAvatarUsuarioService;
 	}
 
 	@Transactional(readOnly = true)
@@ -33,10 +38,25 @@ public class AdministradorService {
 	}
 
 	@Transactional
-	public Administrador updateAdministradorPassword(String principalEmail, String newRawPassword) {
+	public Administrador updateCurrentAdministradorPassword(String principalEmail, String newRawPassword) {
 		Administrador administrador = findAdministradorOrDeny(principalEmail);
 		administrador.setPasswordHash(passwordEncoder.encode(newRawPassword));
 		return administradorRepository.save(administrador);
+	}
+
+	@Transactional
+	public Administrador updateCurrentAdministradorFoto(String principalEmail, MultipartFile foto) {
+		Administrador administrador = findAdministradorOrDeny(principalEmail);
+		almacenamientoAvatarUsuarioService.deleteAvatarIfExists(administrador.getFotoPath());
+		String relativePath =
+				almacenamientoAvatarUsuarioService.storeAvatarAdministrador(administrador.getId(), foto);
+		administrador.setFotoPath(relativePath);
+		return administradorRepository.save(administrador);
+	}
+
+	@Transactional(readOnly = true)
+	public String getCurrentAdministradorFotoPath(String principalEmail) {
+		return findAdministradorOrDeny(principalEmail).getFotoPath();
 	}
 
 	private Administrador findAdministradorOrDeny(String principalEmail) {

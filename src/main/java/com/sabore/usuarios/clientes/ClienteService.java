@@ -21,6 +21,7 @@ import com.sabore.usuarios.enums.EstadoUsuario;
 import com.sabore.usuarios.errors.CiYaExisteException;
 import com.sabore.usuarios.errors.EmailYaExisteException;
 import com.sabore.usuarios.errors.UsuarioNotFoundException;
+import com.sabore.usuarios.media.AlmacenamientoAvatarUsuarioService;
 
 @Service
 public class ClienteService {
@@ -31,17 +32,17 @@ public class ClienteService {
 	private final ClienteRepository clienteRepository;
 	private final UsuarioRepository usuarioRepository;
 	private final PasswordEncoder passwordEncoder;
-	private final ImageStorageService imageStorageService;
+	private final AlmacenamientoAvatarUsuarioService almacenamientoAvatarUsuarioService;
 
 	public ClienteService(
 			ClienteRepository clienteRepository,
 			UsuarioRepository usuarioRepository,
 			PasswordEncoder passwordEncoder,
-			ImageStorageService imageStorageService) {
+			AlmacenamientoAvatarUsuarioService almacenamientoAvatarUsuarioService) {
 		this.clienteRepository = clienteRepository;
 		this.usuarioRepository = usuarioRepository;
 		this.passwordEncoder = passwordEncoder;
-		this.imageStorageService = imageStorageService;
+		this.almacenamientoAvatarUsuarioService = almacenamientoAvatarUsuarioService;
 	}
 
 	@Transactional
@@ -92,12 +93,8 @@ public class ClienteService {
 	}
 
 	@Transactional
-	public Cliente updateCliente(Long id, String principalEmail, UpdateClienteRequest request) {
-		Cliente cliente = clienteRepository
-				.findById(id)
-				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: id=" + id));
-		assertOwner(cliente, principalEmail);
-
+	public Cliente updateCurrentCliente(String principalEmail, UpdateClienteRequest request) {
+		Cliente cliente = getClienteByEmail(principalEmail);
 		if (request.password() != null && !request.password().isBlank()) {
 			cliente.setPasswordHash(passwordEncoder.encode(request.password()));
 		}
@@ -117,23 +114,23 @@ public class ClienteService {
 	}
 
 	@Transactional
-	public Cliente updateClienteFoto(Long id, String principalEmail, MultipartFile foto) {
-		Cliente cliente = clienteRepository
-				.findById(id)
-				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: id=" + id));
-		assertOwner(cliente, principalEmail);
-		imageStorageService.deleteIfExists(cliente.getFotoPath());
-		String relativePath = imageStorageService.storeClienteFoto(id, foto);
+	public Cliente updateCurrentClienteFoto(String principalEmail, MultipartFile foto) {
+		Cliente cliente = getClienteByEmail(principalEmail);
+		almacenamientoAvatarUsuarioService.deleteAvatarIfExists(cliente.getFotoPath());
+		String relativePath =
+				almacenamientoAvatarUsuarioService.storeAvatarCliente(cliente.getId(), foto);
 		cliente.setFotoPath(relativePath);
 		return clienteRepository.save(cliente);
 	}
 
+	@Transactional(readOnly = true)
+	public String getCurrentClienteFotoPath(String principalEmail) {
+		return getClienteByEmail(principalEmail).getFotoPath();
+	}
+
 	@Transactional
-	public void blockClienteForOwner(Long id, String principalEmail) {
-		Cliente cliente = clienteRepository
-				.findById(id)
-				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: id=" + id));
-		assertOwner(cliente, principalEmail);
+	public void blockCurrentCliente(String principalEmail) {
+		Cliente cliente = getClienteByEmail(principalEmail);
 		cliente.setEstado(EstadoUsuario.BLOQUEADO);
 		clienteRepository.save(cliente);
 	}

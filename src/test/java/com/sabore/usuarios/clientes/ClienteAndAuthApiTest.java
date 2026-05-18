@@ -112,8 +112,7 @@ class ClienteAndAuthApiTest {
 		String email = uniqueEmail("blocked");
 		registerCliente(email, uniqueCi());
 		String token = loginReturnAccessToken(email, PASSWORD);
-		String id = fetchCurrentClienteId(token);
-		mockMvc.perform(delete("/clientes/" + id).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+		mockMvc.perform(delete("/clientes/yo").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
 				.andExpect(status().isNoContent());
 		mockMvc.perform(post("/login")
 						.contentType(MediaType.APPLICATION_JSON)
@@ -163,9 +162,8 @@ class ClienteAndAuthApiTest {
 		String email = uniqueEmail("crud");
 		registerCliente(email, uniqueCi());
 		String token = loginReturnAccessToken(email, PASSWORD);
-		String id = fetchCurrentClienteId(token);
 
-		mockMvc.perform(put("/clientes/" + id)
+		mockMvc.perform(put("/clientes/yo")
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(objectMapper.writeValueAsString(
@@ -173,7 +171,7 @@ class ClienteAndAuthApiTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.nombre").value("Pedro"));
 
-		mockMvc.perform(delete("/clientes/" + id).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+		mockMvc.perform(delete("/clientes/yo").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
 				.andExpect(status().isNoContent());
 	}
 
@@ -182,9 +180,8 @@ class ClienteAndAuthApiTest {
 		String email = uniqueEmail("foto");
 		registerCliente(email, uniqueCi());
 		String token = loginReturnAccessToken(email, PASSWORD);
-		String id = fetchCurrentClienteId(token);
 		var file = new MockMultipartFile("foto", "doc.txt", "text/plain", "hola".getBytes());
-		mockMvc.perform(multipart("/clientes/" + id + "/foto")
+		mockMvc.perform(multipart("/clientes/yo/foto")
 						.file(file)
 						.with(req -> {
 							req.setMethod("PUT");
@@ -196,13 +193,13 @@ class ClienteAndAuthApiTest {
 	}
 
 	@Test
-	void uploadFoto_validPng_setsFotoPath() throws Exception {
+	void uploadFoto_validPng_setsFotoPathAndYoUrl() throws Exception {
 		String email = uniqueEmail("fotook");
 		registerCliente(email, uniqueCi());
 		String token = loginReturnAccessToken(email, PASSWORD);
 		String id = fetchCurrentClienteId(token);
 		var file = new MockMultipartFile("foto", "foto.png", "image/png", MINIMAL_PNG);
-		mockMvc.perform(multipart("/clientes/" + id + "/foto")
+		mockMvc.perform(multipart("/clientes/yo/foto")
 						.file(file)
 						.with(req -> {
 							req.setMethod("PUT");
@@ -210,7 +207,11 @@ class ClienteAndAuthApiTest {
 						})
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.fotoPath").value("clientes/" + id + "/foto.png"));
+				.andExpect(jsonPath("$.fotoPath").value("avatars/clientes/" + id + ".png"))
+				.andExpect(jsonPath("$.fotoUrl").value("/clientes/yo/foto"));
+
+		mockMvc.perform(get("/clientes/yo/foto").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+				.andExpect(status().isOk());
 	}
 
 	@Test

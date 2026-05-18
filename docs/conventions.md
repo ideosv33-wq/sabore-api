@@ -18,16 +18,18 @@ com.sabore/
 │   ├── enums/                      # EstadoUsuario, Rol, Departamento, …
 │   ├── validations/                # @CiUruguaya, @NombreAlfabetico, @PasswordSegura
 │   ├── errors/                     # EmailYaExisteException, CiYaExisteException, UsuarioNotFoundException, ImagenInvalidaException
-│   ├── clientes/                   # rol CLIENTE → /clientes + /media/fotos
+│   ├── media/                      # almacenamiento en disco compartido (avatar vs imágenes de producto en solicitud)
+│   │   ├── AlmacenamientoAvatarUsuarioService
+│   │   └── AlmacenamientoImagenesProductoSolicitudService
+│   ├── clientes/                   # rol CLIENTE → /clientes/yo (perfil y avatar)
 │   │   ├── Cliente.java, Direccion.java
 │   │   ├── ClienteRepository, ClienteService, ClienteController
-│   │   ├── FotoClienteController, ImageStorageService
 │   │   └── dto/
 │   ├── administradores/            # rol ADMINISTRADOR → /administradores
 │   │   ├── Administrador.java, AdministradorInitializer
 │   │   ├── AdministradorRepository, AdministradorService, AdministradorController
 │   │   └── dto/
-│   └── locales/                    # rol LOCAL (futuro) → /locales
+│   └── locales/                    # rol LOCAL → /locales, /locales/solicitudes, /media/locales
 └── auth/                           # /login (depende de usuarios.UsuarioRepository)
     ├── AuthController, AuthService
     ├── dto/        # LoginRequest, LoginResponse

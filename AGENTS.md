@@ -21,9 +21,9 @@ com.sabore/
 ├── usuarios/                     # módulo con herencia JOINED
 │   ├── Usuario.java, UsuarioRepository.java
 │   ├── enums/  validations/  errors/
-│   ├── clientes/        → /clientes, /media/fotos
+│   ├── clientes/        → /clientes, /clientes/yo (perfil y avatar)
 │   ├── administradores/ → /administradores
-│   └── locales/         (rol futuro)
+│   └── locales/         → /locales, solicitudes de alta y media
 └── auth/                         → /login (depende de usuarios.UsuarioRepository)
 ```
 

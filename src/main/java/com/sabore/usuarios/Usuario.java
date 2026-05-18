@@ -39,6 +39,7 @@ public abstract class Usuario {
 	@Column(name = "contrasena_hash", nullable = false, length = 255)
 	private String passwordHash;
 
+	/** Avatar de perfil en disco (no confundir con imágenes de producto en solicitudes de local). */
 	@Column(name = "ruta_foto", length = 500)
 	private String fotoPath;
 
