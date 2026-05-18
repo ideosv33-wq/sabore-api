@@ -25,7 +25,7 @@ public class OpenApiConfig {
 						.description(
 								"API Sabore. Cada operación indica **Roles autorizados** (extensión x-roles). "
 										+ "Rutas públicas: POST /login, POST /clientes, POST /locales/solicitudes. "
-										+ "El resto de /clientes/**, /locales/**, /media/locales/** y /administradores/** exigen Bearer JWT.")
+										+ "El resto de /clientes/**, /locales/** y /administradores/** exigen Bearer JWT.")
 						.version("0.0.1"))
 				.components(new Components().addSecuritySchemes(BEARER_JWT_SCHEME,
 						new SecurityScheme()

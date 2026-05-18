@@ -15,12 +15,12 @@ public record SolicitudImagenResponse(
 	public static SolicitudImagenResponse from(SolicitudImagen imagen) {
 		return new SolicitudImagenResponse(
 				imagen.getOrden(),
-				"/media/locales/solicitudes/" + imagen.getSolicitud().getId() + "/imagenes/" + imagen.getOrden());
+				"/locales/solicitudes/" + imagen.getSolicitud().getId() + "/imagenes/" + imagen.getOrden());
 	}
 
 	public static SolicitudImagenResponse from(Long solicitudId, SolicitudImagen imagen) {
 		return new SolicitudImagenResponse(
 				imagen.getOrden(),
-				"/media/locales/solicitudes/" + solicitudId + "/imagenes/" + imagen.getOrden());
+				"/locales/solicitudes/" + solicitudId + "/imagenes/" + imagen.getOrden());
 	}
 }

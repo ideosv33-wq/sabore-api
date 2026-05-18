@@ -32,7 +32,7 @@ Mantén alineados el código y estos archivos. Idioma: **español** en toda la d
 El árbol bajo `com.sabore/` debe reflejar el código real. Módulos de dominio actuales (hermanos bajo `com.sabore/`):
 
 - `usuarios/` — herencia JOINED, roles (`clientes`, `administradores`, `locales`), `media/` (avatares).
-- `solicitudes/` — alta de locales (`Solicitud`, `SolicitudLocalService`, controladores `/locales/solicitudes` y `/media/locales/solicitudes`).
+- `solicitudes/` — alta de locales (`Solicitud`, `SolicitudLocalService`, `/locales/solicitudes` e imágenes de producto en `/locales/solicitudes/{id}/imagenes/{orden}`).
 - `auth/` — login JWT.
 - Infra: `config/`, `security/`, `web/`.
 

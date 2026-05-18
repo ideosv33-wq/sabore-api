@@ -29,7 +29,7 @@ com.sabore/
 │   │   ├── Administrador.java, AdministradorInitializer
 │   │   ├── AdministradorRepository, AdministradorService, AdministradorController
 │   │   └── dto/
-│   └── locales/                    # rol LOCAL → /locales, /locales/solicitudes, /media/locales
+│   └── locales/                    # rol LOCAL → /locales, /locales/solicitudes
 └── auth/                           # /login (depende de usuarios.UsuarioRepository)
     ├── AuthController, AuthService
     ├── dto/        # LoginRequest, LoginResponse

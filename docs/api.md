@@ -17,7 +17,7 @@ En Swagger UI, cada operación muestra al inicio de la descripción la línea **
 - JWT **HS256** firmado con `JWT_SECRET` / `app.jwt.secret`. Subject = email.
 - Header obligatorio en rutas protegidas: `Authorization: Bearer <accessToken>`.
 - Rutas públicas: ver tabla [Endpoints públicos](#endpoints-publicos). `OPTIONS /**` (CORS) también es público.
-- Rutas protegidas (JWT): `/clientes/**`, `/locales/**`, `/media/locales/**`, `/administradores/**` ([`SecurityConfig`](../src/main/java/com/sabore/security/SecurityConfig.java)).
+- Rutas protegidas (JWT): `/clientes/**`, `/locales/**`, `/administradores/**` ([`SecurityConfig`](../src/main/java/com/sabore/security/SecurityConfig.java)).
 - Cada rol usa solo su prefijo `/{rol}/yo` para cuenta y avatar; la autorización fina es en servicio (email del JWT + tipo de cuenta).
 - CORS configurable con `APP_CORS_ALLOWED_ORIGINS` (CSV).
 
@@ -67,7 +67,7 @@ JWT de una cuenta con rol `CLIENTE`. Cuenta y avatar solo bajo `/clientes/yo`.
 
 ### Rol LOCAL
 
-JWT de una cuenta con rol `LOCAL`. Cuenta y avatar bajo `/locales/yo`; imágenes de producto de la solicitud bajo `/media/locales/...`.
+JWT de una cuenta con rol `LOCAL`. Cuenta y avatar bajo `/locales/yo`; imágenes de producto de la solicitud bajo `/locales/solicitudes/{id}/imagenes/{orden}`.
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
@@ -76,7 +76,7 @@ JWT de una cuenta con rol `LOCAL`. Cuenta y avatar bajo `/locales/yo`; imágenes
 | `PUT` | `/locales/yo/foto` | Subir avatar. Requiere local habilitado operativamente. |
 | `GET` | `/locales/yo/foto` | Descargar avatar propio (permitido aunque esté bloqueado). |
 | `GET` | `/locales/yo/solicitud` | Estado de la solicitud de alta (permitido aunque esté bloqueado). |
-| `GET` | `/media/locales/solicitudes/{solicitudId}/imagenes/{orden}` | Imagen de producto de **su** solicitud ([`FotoSolicitudLocalController`](../src/main/java/com/sabore/solicitudes/FotoSolicitudLocalController.java); no es avatar). |
+| `GET` | `/locales/solicitudes/{id}/imagenes/{orden}` | Imagen de producto de **su** solicitud ([`FotoSolicitudLocalController`](../src/main/java/com/sabore/solicitudes/FotoSolicitudLocalController.java); no es avatar). |
 
 ### Rol ADMINISTRADOR
 
@@ -92,7 +92,7 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 | `GET` | `/locales/solicitudes` | Lista solicitudes de alta; query `estado` (default `PENDIENTE`). |
 | `GET` | `/locales/solicitudes/{id}` | Detalle de una solicitud. |
 | `PUT` | `/locales/solicitudes/{id}/revision` | Aprobar o rechazar: body `{ "estado": "APROBADO" \| "RECHAZADO" }`. |
-| `GET` | `/media/locales/solicitudes/{solicitudId}/imagenes/{orden}` | Imagen de producto de la solicitud ([`FotoSolicitudLocalController`](../src/main/java/com/sabore/solicitudes/FotoSolicitudLocalController.java); revisión). |
+| `GET` | `/locales/solicitudes/{id}/imagenes/{orden}` | Imagen de producto de la solicitud ([`FotoSolicitudLocalController`](../src/main/java/com/sabore/solicitudes/FotoSolicitudLocalController.java); revisión). |
 
 ## Ejemplos `curl`
 

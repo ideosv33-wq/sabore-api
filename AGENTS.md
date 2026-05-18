@@ -28,7 +28,7 @@ com.sabore/
 │   ├── Solicitud, SolicitudRepository, SolicitudLocalService
 │   ├── enums/  validations/  errors/  media/
 │   ├── SolicitudLocalController      → /locales/solicitudes
-│   └── FotoSolicitudLocalController  → /media/locales/solicitudes
+│   └── FotoSolicitudLocalController  → /locales/solicitudes/{id}/imagenes/{orden}
 └── auth/                         → /login (depende de usuarios.UsuarioRepository)
 ```
 

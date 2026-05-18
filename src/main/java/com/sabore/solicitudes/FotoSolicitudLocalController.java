@@ -1,6 +1,6 @@
 /*
  * Sirve imágenes de producto de una solicitud de local (no son avatares de usuario).
- * GET /media/locales/solicitudes/{solicitudId}/imagenes/{orden}
+ * GET /locales/solicitudes/{id}/imagenes/{orden}
  */
 package com.sabore.solicitudes;
 
@@ -26,7 +26,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
-@RequestMapping("/media/locales/solicitudes")
+@RequestMapping("/locales/solicitudes")
 @Tag(name = "Media solicitudes local", description = "Imágenes de producto adjuntas al alta (no avatar)")
 public class FotoSolicitudLocalController {
 
@@ -40,17 +40,17 @@ public class FotoSolicitudLocalController {
 		this.almacenamientoImagenesProductoSolicitudService = almacenamientoImagenesProductoSolicitudService;
 	}
 
-	@GetMapping("/{solicitudId}/imagenes/{orden}")
+	@GetMapping("/{id}/imagenes/{orden}")
 	@AutorizadoPara({ Rol.ADMINISTRADOR, Rol.LOCAL })
 	@Operation(
 			summary = "Descargar imagen de producto de la solicitud",
 			description = "El local solo accede a imágenes de su propia solicitud. No es el avatar de la cuenta.")
 	public ResponseEntity<Resource> getImagen(
-			@PathVariable Long solicitudId,
+			@PathVariable Long id,
 			@PathVariable int orden,
 			Authentication authentication) {
 		Solicitud solicitud =
-				solicitudLocalService.getSolicitudForMediaAccess(authentication.getName(), solicitudId);
+				solicitudLocalService.getSolicitudForMediaAccess(authentication.getName(), id);
 		String ruta = solicitud.getImagenes().stream()
 				.filter(img -> img.getOrden() == orden)
 				.findFirst()
