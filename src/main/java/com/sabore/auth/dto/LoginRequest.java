@@ -1,5 +1,5 @@
 /*
- * DTO de entrada para iniciar sesión (POST /api/v1/auth/login).
+ * DTO de entrada para iniciar sesión (POST /login).
  * Contiene username y contraseña en claro para verificación.
  */
 package com.sabore.auth.dto;

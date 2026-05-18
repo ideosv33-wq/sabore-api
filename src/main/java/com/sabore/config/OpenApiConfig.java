@@ -23,7 +23,7 @@ public class OpenApiConfig {
 				.info(new Info()
 						.title("Sabore API")
 						.description(
-								"Plantilla REST. Registro (POST /api/v1/users) e inicio de sesión (POST /api/v1/auth/login) para obtener JWT; el resto de rutas /api/** exigen Bearer JWT (JWT_SECRET).")
+								"API Sabore. Registro (POST /usuarios) e inicio de sesión (POST /login) para obtener JWT; el resto de rutas /usuarios/** exigen Bearer JWT (JWT_SECRET).")
 						.version("0.0.1"))
 				.components(new Components().addSecuritySchemes(BEARER_JWT_SCHEME,
 						new SecurityScheme()

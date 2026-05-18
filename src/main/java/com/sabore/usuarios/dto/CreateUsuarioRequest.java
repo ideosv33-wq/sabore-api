@@ -1,5 +1,5 @@
 /*
- * DTO de entrada para el registro de un usuario (POST /api/v1/users).
+ * DTO de entrada para el registro de un usuario (POST /usuarios).
  * Valida username y contraseña antes de pasar al servicio.
  */
 package com.sabore.usuarios.dto;

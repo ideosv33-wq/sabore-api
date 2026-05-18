@@ -1,5 +1,5 @@
 /*
- * Controlador REST del módulo usuarios (ruta base /api/v1/users).
+ * Controlador REST del módulo usuarios (ruta base /usuarios).
  * Expone registro público y operaciones protegidas por JWT sobre el usuario autenticado.
  */
 package com.sabore.usuarios;
@@ -27,7 +27,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 @RestController
-@RequestMapping("/api/v1/users")
+@RequestMapping("/usuarios")
 @Tag(name = "Usuarios", description = "Registro de usuario y CRUD (lecturas/actualizaciones/bajas solo del propietario)")
 public class UsuarioController {
 
@@ -40,7 +40,7 @@ public class UsuarioController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	@SecurityRequirements
-	@Operation(summary = "Registro", description = "Crea un usuario (sin JWT). Luego usa POST /api/v1/auth/login para obtener un token.")
+	@Operation(summary = "Registro", description = "Crea un usuario (sin JWT). Luego usa POST /login para obtener un token.")
 	public UsuarioResponse registerUsuario(@Valid @RequestBody CreateUsuarioRequest request) {
 		return UsuarioResponse.from(usuarioService.registerUsuario(request.username(), request.password()));
 	}
@@ -51,7 +51,7 @@ public class UsuarioController {
 		return usuarioService.getAllUsuarios().stream().map(UsuarioResponse::from).toList();
 	}
 
-	@GetMapping("/me")
+	@GetMapping("/yo")
 	@Operation(summary = "Usuario actual", description = "Resuelve el usuario autenticado desde el subject del JWT (username).")
 	public UsuarioResponse getCurrentUsuario(Authentication authentication) {
 		return UsuarioResponse.from(usuarioService.getUsuarioByUsername(authentication.getName()));

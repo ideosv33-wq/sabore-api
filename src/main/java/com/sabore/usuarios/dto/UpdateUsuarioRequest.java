@@ -1,5 +1,5 @@
 /*
- * DTO de entrada para actualizar un usuario (PUT /api/v1/users/{id}).
+ * DTO de entrada para actualizar un usuario (PUT /usuarios/{id}).
  * Campos opcionales: solo se aplican los que el cliente envía.
  */
 package com.sabore.usuarios.dto;

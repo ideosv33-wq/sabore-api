@@ -1,12 +1,11 @@
 /*
- * Controlador REST del módulo autenticación (ruta base /api/v1/auth).
+ * Controlador REST del módulo autenticación (POST /login).
  * Expone el login público que devuelve el token Bearer.
  */
 package com.sabore.auth;
 
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.sabore.auth.dto.LoginRequest;
@@ -17,7 +16,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 @RestController
-@RequestMapping("/api/v1/auth")
 @Tag(name = "Auth", description = "Inicio de sesión JWT")
 @SecurityRequirements
 public class AuthController {
@@ -29,7 +27,7 @@ public class AuthController {
 	}
 
 	@PostMapping("/login")
-	@Operation(summary = "Iniciar sesión", description = "Devuelve un JWT cuyo subject es el nombre de usuario. Úsalo como Bearer en /api/**.")
+	@Operation(summary = "Iniciar sesión", description = "Devuelve un JWT cuyo subject es el nombre de usuario. Úsalo como Bearer en las rutas protegidas.")
 	public LoginResponse login(@Valid @RequestBody LoginRequest request) {
 		var result = authService.login(request.username(), request.password());
 		return new LoginResponse(result.accessToken(), "Bearer", result.expiresInMs());
