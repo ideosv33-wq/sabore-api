@@ -7,7 +7,7 @@ Asume que la aplicación escucha en el puerto **8080** salvo que lo hayas cambia
 - **Swagger UI:** [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html) (interfaz interactiva; puede redirigirte a `/swagger-ui/index.html`).
 - **OpenAPI JSON:** [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs)
 
-La mayoría de las rutas bajo `/api/**` requieren un JWT **Bearer**. Excepciones (sin token): **`POST /api/v1/users`** (registro) y **`POST /api/v1/auth/login`**. En Swagger UI usa **Authorize** para las operaciones protegidas.
+Las rutas bajo **`/usuarios/**`** requieren un JWT **Bearer**. Excepciones (sin token): **`POST /usuarios`** (registro) y **`POST /login`**. En Swagger UI usa **Authorize** para las operaciones protegidas.
 
 ## JWT y modelo de seguridad
 
@@ -15,9 +15,9 @@ Los tokens son JWT **HS256** firmados con el mismo secreto que **`JWT_SECRET`** 
 
 **Flujo recomendado:** registra un usuario, inicia sesión y luego llama a las rutas protegidas con el `accessToken` devuelto.
 
-1. **`POST /api/v1/users`** — crea una cuenta (las contraseñas se guardan como hash BCrypt; no se devuelven en JSON).
-2. **`POST /api/v1/auth/login`** — cuerpo `{ "username", "password" }`; la respuesta incluye **`accessToken`** y **`expiresIn`** (milisegundos). El **subject** del JWT es el **username**.
-3. Envía **`Authorization: Bearer <accessToken>`** en las rutas protegidas (p. ej. **`GET /api/v1/users`**, **`GET /api/v1/users/me`**).
+1. **`POST /usuarios`** — crea una cuenta (las contraseñas se guardan como hash BCrypt; no se devuelven en JSON).
+2. **`POST /login`** — cuerpo `{ "username", "password" }`; la respuesta incluye **`accessToken`** y **`expiresIn`** (milisegundos). El **subject** del JWT es el **username**.
+3. Envía **`Authorization: Bearer <accessToken>`** en las rutas protegidas (p. ej. **`GET /usuarios`**, **`GET /usuarios/yo`**).
 
 También puedes generar tokens en tests o código con `JwtService.generateToken(String subject)` (mismo secreto), útil para comprobaciones rápidas sin pasar por el login.
 
@@ -31,28 +31,28 @@ La tabla PostgreSQL **`users`** (véase la entidad JPA) usa columnas como **`use
 
 | Método | Ruta | Auth | Descripción |
 |--------|------|------|-------------|
-| `POST` | `/api/v1/users` | Pública | Registro; devuelve el usuario sin contraseña. |
-| `POST` | `/api/v1/auth/login` | Pública | Devuelve JWT (`accessToken`, `tokenType`, `expiresIn`). |
-| `GET` | `/api/v1/users` | JWT | Lista todos los usuarios (sin contraseñas en la respuesta). |
-| `GET` | `/api/v1/users/me` | JWT | Usuario actual según el subject del JWT. |
-| `GET` | `/api/v1/users/{id}` | JWT | **Solo el propietario:** el subject del JWT debe coincidir con el `username` de ese usuario. |
-| `PUT` | `/api/v1/users/{id}` | JWT | **Solo el propietario:** `username` / `password` nuevos opcionales en el cuerpo. |
-| `DELETE` | `/api/v1/users/{id}` | JWT | **Solo el propietario:** elimina la cuenta. |
+| `POST` | `/usuarios` | Pública | Registro; devuelve el usuario sin contraseña. |
+| `POST` | `/login` | Pública | Devuelve JWT (`accessToken`, `tokenType`, `expiresIn`). |
+| `GET` | `/usuarios` | JWT | Lista todos los usuarios (sin contraseñas en la respuesta). |
+| `GET` | `/usuarios/yo` | JWT | Usuario actual según el subject del JWT. |
+| `GET` | `/usuarios/{id}` | JWT | **Solo el propietario:** el subject del JWT debe coincidir con el `username` de ese usuario. |
+| `PUT` | `/usuarios/{id}` | JWT | **Solo el propietario:** `username` / `password` nuevos opcionales en el cuerpo. |
+| `DELETE` | `/usuarios/{id}` | JWT | **Solo el propietario:** elimina la cuenta. |
 
 Ejemplo de punta a punta (registro → login → usuario actual):
 
 ```bash
-curl -s -X POST http://localhost:8080/api/v1/users \
+curl -s -X POST http://localhost:8080/usuarios \
   -H 'Content-Type: application/json' \
   -d '{"username":"alice","password":"secretpass"}'
 ```
 
 ```bash
-TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/login \
+TOKEN=$(curl -s -X POST http://localhost:8080/login \
   -H 'Content-Type: application/json' \
   -d '{"username":"alice","password":"secretpass"}' | jq -r '.accessToken')
 
-curl -s http://localhost:8080/api/v1/users/me \
+curl -s http://localhost:8080/usuarios/yo \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -76,7 +76,7 @@ Los cuerpos de petición inválidos pueden devolver **400** con un cuerpo simila
   "title": "Validación fallida",
   "status": 400,
   "detail": "Uno o más campos no son válidos.",
-  "instance": "/api/v1/users",
+  "instance": "/usuarios",
   "errors": {
     "username": "no debe estar vacío"
   }

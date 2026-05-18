@@ -4,7 +4,7 @@ Contexto para agentes de IA que trabajan en este repositorio. Documentación ori
 
 ## Resumen del proyecto
 
-Plantilla de APIs REST **Spring Boot 4** con **Spring Data JPA**, **PostgreSQL** en ejecución y **H2** en tests. **Spring Security** protege la mayor parte de `/api/**` con un filtro **JWT** (HS256) tipo Bearer; el **registro** (`POST /api/v1/users`) y el **login** (`POST /api/v1/auth/login`) son públicos según [SecurityConfig](src/main/java/com/sabore/security/SecurityConfig.java). **SpringDoc** expone OpenAPI y Swagger UI. El código está bajo el paquete `com.sabore`.
+API REST **Sabore** con **Spring Boot 4**, **Spring Data JPA**, **PostgreSQL** en ejecución y **H2** en tests. **Spring Security** protege `/usuarios/**` con un filtro **JWT** (HS256) tipo Bearer; el **registro** (`POST /usuarios`) y el **login** (`POST /login`) son públicos según [SecurityConfig](src/main/java/com/sabore/security/SecurityConfig.java). **SpringDoc** expone OpenAPI y Swagger UI. El código está bajo el paquete `com.sabore`.
 
 ## Requisitos
 
@@ -20,16 +20,18 @@ Plantilla de APIs REST **Spring Boot 4** con **Spring Data JPA**, **PostgreSQL**
 
 Coincide con la etapa de imagen Docker. Usa `package` sin `-DskipTests` para ejecutar tests en la compilación.
 
-## Ejecutar en local
+## Ejecutar en local (recarga rápida)
 
-Define un secreto de firma JWT no vacío (lo exige `JwtService`):
+**Spring Boot DevTools** reinicia la app al recompilar; no hace falta reconstruir la imagen Docker en cada cambio. Postgres en Compose, API en el host:
 
 ```bash
+cp .env.example .env   # si aún no existe
+docker compose -f docker-compose.dev.yml up -d
 export JWT_SECRET=dev-only-change-me-use-a-long-random-string
 ./mvnw spring-boot:run
 ```
 
-Por defecto: URL JDBC y credenciales en [`src/main/resources/application.properties`](src/main/resources/application.properties). Para Postgres real en localhost, alinea `spring.datasource.*` o variables de entorno (`SPRING_DATASOURCE_*`). Ver [docs/development.md](docs/development.md).
+Por defecto JDBC a `localhost:5432` ([`application.properties`](src/main/resources/application.properties)); no uses `SPRING_DATASOURCE_URL` con host `sabore-db` fuera del contenedor. Detalles e IDE: [docs/development.md](docs/development.md).
 
 ## Docker (pila completa)
 
@@ -62,12 +64,12 @@ com.sabore/
 │   ├── Usuario.java           # entidad JPA (tabla users)
 │   ├── UsuarioRepository.java
 │   ├── UsuarioService.java
-│   ├── UsuarioController.java # /api/v1/users
+│   ├── UsuarioController.java # /usuarios
 │   ├── dto/
 │   └── errors/
 └── auth/            # módulo Autenticación
     ├── AuthService.java
-    ├── AuthController.java    # /api/v1/auth
+    ├── AuthController.java    # POST /login
     ├── dto/
     └── errors/
 ```
@@ -84,11 +86,11 @@ com.sabore/
 
 ### Añadir un nuevo módulo de negocio
 
-1. Crear `com.sabore.<modulo>/` con la misma forma: entidad (si aplica), repositorio, servicio, controlador bajo `/api/v1/<recurso>`, subcarpetas `dto/` y `errors/`.
+1. Crear `com.sabore.<modulo>/` con la misma forma: entidad (si aplica), repositorio, servicio, controlador bajo `/<recurso>` en la raíz, subcarpetas `dto/` y `errors/`.
 2. Registrar rutas públicas en [`SecurityConfig`](src/main/java/com/sabore/security/SecurityConfig.java) si no requieren JWT.
 3. Mapear excepciones del módulo en [`GlobalExceptionHandler`](src/main/java/com/sabore/web/GlobalExceptionHandler.java) o, si son muchas, un `@RestControllerAdvice` dentro del propio módulo.
 4. Tests de integración en `src/test/java/com/sabore/<modulo>/`.
-5. Las URLs REST (`/api/v1/...`) no cambian al mover código entre paquetes; solo cambian los `package` Java.
+5. Las URLs REST no cambian al mover código entre paquetes; solo cambian los `package` Java.
 
 ## Convenciones
 
@@ -108,7 +110,7 @@ El modelo de negocio y la documentación del sistema usan **español** para enti
 | Repositorio, servicio, controlador | entidad + sufijo técnico en inglés | `UsuarioRepository`, `UsuarioService`, `UsuarioController` |
 | DTO / excepciones de dominio | entidad o concepto en español + rol en inglés/español | `CreateUsuarioRequest`, `UsuarioResponse`, `UsuarioNotFoundException` |
 | **Métodos** | **verbo en inglés** + **entidad en español** + **contexto en inglés** (camelCase) | `registerUsuario`, `getAllUsuarios`, `getUsuarioByIdForOwner`, `addPedidoToCarrito`, `getUsuariosByFilter` |
-| Rutas REST (`/api/v1/...`) | pueden permanecer en inglés por compatibilidad HTTP | `/api/v1/users` (tabla `users` sin cambiar) |
+| Rutas REST | español en la URL del recurso | `/usuarios`, `/login` (tabla `users` sin cambiar) |
 | Campos JSON / columnas BD | inglés técnico establecido | `username`, `password_hash`, `created_at` |
 
 Reglas para métodos:
