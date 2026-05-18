@@ -74,6 +74,8 @@ Reglas:
 
 Si la operación añade o modifica endpoints, actualizar [`api.md`](api.md) en el mismo PR.
 
+<a id="nombres"></a>
+
 ## Nombres
 
 El dominio se nombra en **español** (entidades, rutas, columnas, paquetes de módulo). Los métodos y sufijos técnicos van en **inglés** alineado con el ecosistema Spring.
@@ -97,6 +99,8 @@ Reglas de método:
 - Métodos de Spring Data Repository: si el nombre deriva de una propiedad (`findByUsername`), no hace falta repetir la entidad.
 
 Infraestructura transversal (`security`, `config`, `web`) y APIs de Spring (p. ej. `UsernamePasswordAuthenticationToken`) mantienen el nombre original del ecosistema.
+
+<a id="cabecera-de-archivos-java"></a>
 
 ## Cabecera de archivos `.java`
 

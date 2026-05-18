@@ -20,12 +20,23 @@ com.sabore/
 ├── web/                          # GlobalExceptionHandler (ProblemDetail)
 ├── usuarios/                     # módulo con herencia JOINED
 │   ├── Usuario.java, UsuarioRepository.java
-│   ├── enums/  validations/  errors/
+│   ├── enums/  validations/  errors/  media/   # avatares (ImagenArchivoSupport)
 │   ├── clientes/        → /clientes, /clientes/yo (perfil y avatar)
 │   ├── administradores/ → /administradores
-│   └── locales/         → /locales, solicitudes de alta y media
+│   └── locales/         → /locales/yo (perfil y avatar del local)
+├── solicitudes/                  # alta de locales (usa usuarios.locales.Local)
+│   ├── Solicitud, SolicitudRepository, SolicitudLocalService
+│   ├── enums/  validations/  errors/  media/
+│   ├── SolicitudLocalController      → /locales/solicitudes
+│   └── FotoSolicitudLocalController  → /media/locales/solicitudes
 └── auth/                         → /login (depende de usuarios.UsuarioRepository)
 ```
+
+| Módulo | Código |
+|--------|--------|
+| `usuarios` | [`src/main/java/com/sabore/usuarios/`](src/main/java/com/sabore/usuarios/) |
+| `solicitudes` | [`src/main/java/com/sabore/solicitudes/`](src/main/java/com/sabore/solicitudes/) |
+| `auth` | [`src/main/java/com/sabore/auth/`](src/main/java/com/sabore/auth/) |
 
 Regla: **no** reintroducir capas globales (`service/`, `repository/`, `api/`). Detalle, plantillas por módulo y proceso para "añadir un nuevo módulo" en [`docs/conventions.md`](docs/conventions.md).
 
@@ -38,7 +49,7 @@ Regla: **no** reintroducir capas globales (`service/`, `repository/`, `api/`). D
 
 ## Seguridad
 
-- Nunca subir [`.env`](.env.example). Producción: `JWT_SECRET` fuerte, `SPRING_PROFILES_ACTIVE=prod` ([`application-prod.properties`](src/main/resources/application-prod.properties): `ddl-auto=validate`, SpringDoc off).
+- Nunca subir `.env` (plantilla: [`.env.example`](.env.example)). Producción: `JWT_SECRET` fuerte, `SPRING_PROFILES_ACTIVE=prod` ([`application-prod.properties`](src/main/resources/application-prod.properties): `ddl-auto=validate`, SpringDoc off).
 - Contraseñas con BCrypt; no devolver hashes en JSON.
 
 ## Comandos (cheat sheet)
@@ -60,3 +71,4 @@ Mismo comando de tests que CI ([`.github/workflows/ci.yml`](.github/workflows/ci
 - [`docs/api.md`](docs/api.md) — endpoints, ejemplos `curl`, errores RFC 7807.
 - [`docs/development.md`](docs/development.md) — flujo local, GitHub, hot reload.
 - [`docs/docker.md`](docs/docker.md) — Compose, volúmenes, imagen, PG 18.
+- [`solicitudes/`](src/main/java/com/sabore/solicitudes/) — alta de locales (`/locales/solicitudes`, media de producto).
