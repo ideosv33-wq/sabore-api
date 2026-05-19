@@ -29,18 +29,16 @@ Mantén alineados el código y estos archivos. Idioma: **español** en toda la d
 
 ## Arquitectura en documentación
 
-El árbol bajo `com.sabore/` debe reflejar el código real. Módulos de dominio actuales (hermanos bajo `com.sabore/`):
+El árbol bajo `com.sabore/` debe reflejar el código real. Capas globales actuales:
 
-- `usuarios/` — herencia JOINED, roles (`clientes`, `administradores`, `locales`), `media/` (avatares).
-- `solicitudes/` — alta de locales (`Solicitud`, `SolicitudLocalService`, `/locales/solicitudes` e imágenes de producto en `/locales/solicitudes/{id}/imagenes/{orden}`).
-- `auth/` — login JWT.
-- Infra: `config/`, `security/`, `web/`.
+- `controller/`, `service/`, `repository/`, `model/` (+ `model.enums/`), `dto/<dominio>/`, `exception/`, `validation/`, `util/`.
+- Infra: `config/` (+ `config.security/`, `config.openapi/`).
 
-Al mover código (p. ej. de `usuarios.locales` a `solicitudes`):
+Al añadir o mover clases:
 
 1. Actualizar árbol en **AGENTS.md** y diagrama en **docs/conventions.md**.
-2. Añadir fila en la tabla de módulos de AGENTS con enlace a `src/main/java/com/sabore/<modulo>/`.
-3. En **docs/api.md**, enlazar controladores relevantes (`../src/main/java/...`).
+2. Actualizar tabla de capas en AGENTS con enlaces a `src/main/java/com/sabore/<capa>/`.
+3. En **docs/api.md**, enlazar controladores en `controller/` (`../src/main/java/com/sabore/controller/...`).
 
 Las **URLs REST no cambian** al reorganizar paquetes; solo actualiza rutas en docs si el código cambió la ruta HTTP.
 

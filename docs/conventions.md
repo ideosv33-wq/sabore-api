@@ -2,75 +2,72 @@
 
 Reglas estrictas de arquitectura, naming y formato. Aplican a producción y tests. Contexto magro para agentes en [`../AGENTS.md`](../AGENTS.md).
 
-## Arquitectura de código: vertical slice por módulo
+## Arquitectura de código: capas globales (package-by-layer)
 
-El código de negocio se organiza **por módulo de dominio**, no por capas técnicas globales (`service/`, `repository/`, `api/`). La infraestructura transversal vive en paquetes hermanos bajo `com.sabore`.
+El código de negocio se organiza **por capa técnica** bajo `com.sabore`. Los DTOs de entrada/salida viven en `dto/` con subpaquetes por dominio (`auth`, `cliente`, `local`, …). La infraestructura transversal usa `config/` (incluye `config.security` y `config.openapi`).
 
 ```
 com.sabore/
 ├── App.java
-├── config/         # AdminProperties, CorsProperties, JacksonConfig, JwtProperties, OpenApiConfig, StorageProperties
-├── security/       # JwtAuthenticationFilter, JwtService, SecurityConfig, Rest{AccessDenied,AuthenticationEntryPoint}Handler
-├── web/            # GlobalExceptionHandler, ProblemDetailHttpWriter
-├── usuarios/                       # módulo Usuarios (herencia JOINED)
-│   ├── Usuario.java                # base; tabla usuarios
-│   ├── UsuarioRepository.java
-│   ├── enums/                      # EstadoUsuario, Rol, Departamento, …
-│   ├── validations/                # @CiUruguaya, @NombreAlfabetico, @PasswordSegura
-│   ├── errors/                     # EmailYaExisteException, CiYaExisteException, UsuarioNotFoundException, ImagenInvalidaException
-│   ├── media/                      # almacenamiento en disco compartido (avatar vs imágenes de producto en solicitud)
-│   │   ├── AlmacenamientoAvatarUsuarioService
-│   │   └── AlmacenamientoImagenesProductoSolicitudService
-│   ├── clientes/                   # rol CLIENTE → /clientes/yo (perfil y avatar)
-│   │   ├── Cliente.java, Direccion.java
-│   │   ├── ClienteRepository, ClienteService, ClienteController
-│   │   └── dto/
-│   ├── administradores/            # rol ADMINISTRADOR → /administradores
-│   │   ├── Administrador.java, AdministradorInitializer
-│   │   ├── AdministradorRepository, AdministradorService, AdministradorController
-│   │   └── dto/
-│   └── locales/                    # rol LOCAL → /locales, /locales/solicitudes
-└── auth/                           # /login (depende de usuarios.UsuarioRepository)
-    ├── AuthController, AuthService
-    ├── dto/        # LoginRequest, LoginResponse
-    └── errors/     # InvalidCredentialsException, UsuarioBloqueadoException
+├── config/              # AdminProperties, CorsProperties, JacksonConfig, JwtProperties, OpenApiConfig, StorageProperties
+│   ├── openapi/         # @AutorizadoPara, customizers SpringDoc
+│   └── security/        # SecurityConfig, JwtAuthenticationFilter, Rest*Handler
+├── controller/          # AuthController, ClienteController, AdministradorController, LocalController, SolicitudLocalController, …
+├── service/             # *Service, JwtService, AdministradorInitializer, almacenamiento en disco
+├── repository/          # UsuarioRepository, ClienteRepository, LocalRepository, SolicitudRepository, …
+├── model/               # Usuario, Cliente, Local, Solicitud, …
+│   └── enums/           # Rol, EstadoUsuario, EstadoSolicitud, Departamento, …
+├── dto/
+│   ├── auth/            # LoginRequest, LoginResponse
+│   ├── cliente/         # CreateClienteRequest, ClienteResponse, …
+│   ├── administrador/
+│   ├── local/
+│   └── solicitud/
+├── exception/           # Excepciones de dominio + GlobalExceptionHandler
+├── validation/          # @CiUruguaya, @NombreAlfabetico, @PasswordSegura, …
+└── util/                # ImagenArchivoSupport, ProblemDetailHttpWriter, ContrasenaTemporalGenerator
 ```
 
-| Área                                                                                                          | Propósito                                                                |
-|---------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
-| [`App.java`](../src/main/java/com/sabore/App.java)                                                            | Punto de entrada; escanea `com.sabore` y subpaquetes.                    |
-| [`config/`](../src/main/java/com/sabore/config/)                                                              | `@ConfigurationProperties` y beans de configuración.                     |
-| [`security/`](../src/main/java/com/sabore/security/)                                                          | JWT, `SecurityConfig`, filtros, handlers REST.                           |
-| [`web/`](../src/main/java/com/sabore/web/)                                                                    | `GlobalExceptionHandler`, Problem Details.                               |
-| [`usuarios/`](../src/main/java/com/sabore/usuarios/)                                                          | Base `Usuario` + subpaquetes por rol y recursos compartidos.             |
-| [`auth/`](../src/main/java/com/sabore/auth/)                                                                  | Login JWT por email.                                                     |
+| Área | Propósito |
+|------|-----------|
+| [`App.java`](../src/main/java/com/sabore/App.java) | Punto de entrada; escanea `com.sabore` y subpaquetes. |
+| [`config/`](../src/main/java/com/sabore/config/) | `@ConfigurationProperties` y beans de configuración. |
+| [`config/security/`](../src/main/java/com/sabore/config/security/) | Cadena Spring Security, filtros JWT, handlers 401/403. |
+| [`controller/`](../src/main/java/com/sabore/controller/) | REST, validación `@Valid`, anotaciones OpenAPI. |
+| [`service/`](../src/main/java/com/sabore/service/) | Reglas de negocio y transacciones. |
+| [`repository/`](../src/main/java/com/sabore/repository/) | Spring Data JPA. |
+| [`model/`](../src/main/java/com/sabore/model/) | Entidades JPA y embeddables. |
+| [`exception/`](../src/main/java/com/sabore/exception/) | Errores de dominio y Problem Details global. |
 
-## Organización dentro de un módulo con varias entidades
+## Contenido de cada capa
 
-Cuando un módulo agrupa varios roles (como `usuarios`), se subdivide en carpetas por **entidad** más carpetas compartidas del módulo. Cada subcarpeta de entidad contiene su propio vertical slice: entidad JPA, repositorio, servicio, controlador y `dto/`.
-
-| Carpeta             | Contenido                                                                                                |
-|---------------------|----------------------------------------------------------------------------------------------------------|
-| Raíz del módulo     | Entidad base, repositorio base y lógica transversal del agregado raíz (`Usuario`, `UsuarioRepository`).  |
-| `enums/`            | Enumeraciones de dominio del módulo.                                                                     |
-| `validations/`      | Anotaciones y `ConstraintValidator` reutilizables (plural: `validations`, no `validation`).              |
-| `errors/`           | Excepciones de dominio compartidas por varios subtipos.                                                  |
-| `<entidad>/`        | Un subpaquete por rol/subtipo (`clientes`, `administradores`, …): entidad, `*Repository`, `*Service`, `*Controller`, auxiliares. |
-| `<entidad>/dto/`    | DTOs de entrada/salida de esa entidad solamente.                                                         |
+| Capa | Contenido |
+|------|-----------|
+| `controller` | `@RestController`, `@RequestMapping`, parámetros `@Valid`; sin lógica de negocio. |
+| `service` | `@Service` / `@Component` con reglas de negocio; orquesta repositorios y utilidades. |
+| `repository` | Interfaces `JpaRepository` sobre entidades de `model`. |
+| `model` | Solo `@Entity`, `@Embeddable` y relaciones JPA; `model.enums` para enumeraciones de dominio. |
+| `dto.<dominio>` | Records/clases de request y response; sin anotaciones JPA. |
+| `exception` | Excepciones de dominio (`RuntimeException`) y `GlobalExceptionHandler`. |
+| `validation` | Anotaciones personalizadas y `ConstraintValidator` reutilizables. |
+| `util` | Helpers sin estado de dominio (archivos, HTTP helpers). |
 
 Reglas:
 
-- El **controlador REST** vive en la raíz de la API (`/clientes`, no `/usuarios/clientes`); solo cambia el paquete Java.
-- Los **tests** replican la misma forma: `src/test/java/com/sabore/<modulo>/<entidad>/`.
-- Validaciones específicas de una entidad pueden vivir en `validations/` del módulo o, si son ultra específicas, junto a esa entidad.
+- El **controlador REST** expone rutas en español (`/clientes`, no `/usuarios/clientes`); el paquete Java es siempre `controller`.
+- Tras mover clases entre capas, **actualizar imports** en cascada; no asumir visibilidad package-private entre capas distintas.
+- Tests de integración HTTP en [`src/test/java/com/sabore/integration/`](../src/test/java/com/sabore/integration/).
 
-## Añadir un nuevo módulo
+## Añadir una nueva funcionalidad
 
-1. Crear `com.sabore.<modulo>/`. Si hay una sola entidad: repositorio, servicio, controlador, `dto/`, `errors/`. Si hay varios subtipos: aplicar la plantilla anterior (`enums/`, `validations/`, `<entidad>/`, …).
-2. Registrar rutas públicas en [`SecurityConfig`](../src/main/java/com/sabore/security/SecurityConfig.java) (o dejar que apliquen las protegidas por defecto).
-3. Mapear excepciones del módulo en [`GlobalExceptionHandler`](../src/main/java/com/sabore/web/GlobalExceptionHandler.java) o en un `@RestControllerAdvice` propio del módulo.
-4. Replicar tests en `src/test/java/com/sabore/<modulo>/` (subcarpeta `<entidad>/` si aplica).
-5. Las **URLs REST** no cambian al reorganizar paquetes; solo el `package` Java.
+1. **Modelo:** entidad en `model/` (y enum en `model.enums` si aplica).
+2. **Persistencia:** `*Repository` en `repository/`.
+3. **API:** DTOs en `dto.<dominio>/`, servicio en `service/`, controlador en `controller/`.
+4. **Errores:** excepciones en `exception/` y handlers en `GlobalExceptionHandler`.
+5. **Validación:** anotaciones reutilizables en `validation/`.
+6. Registrar rutas públicas en [`SecurityConfig`](../src/main/java/com/sabore/config/security/SecurityConfig.java).
+7. Anotar handlers con `@AutorizadoPara`; tests en `integration/` si hay flujo HTTP.
+8. Las **URLs REST** no dependen del paquete Java; actualizar [`api.md`](api.md) si cambian endpoints.
 
 Si la operación añade o modifica endpoints, actualizar [`api.md`](api.md) en el mismo PR.
 
@@ -92,18 +89,18 @@ Regla de agentes: [`.cursor/rules/openapi-roles.mdc`](../.cursor/rules/openapi-r
 
 ## Nombres
 
-El dominio se nombra en **español** (entidades, rutas, columnas, paquetes de módulo). Los métodos y sufijos técnicos van en **inglés** alineado con el ecosistema Spring.
+El dominio se nombra en **español** (entidades, rutas, columnas). Los métodos y sufijos técnicos van en **inglés** alineado con el ecosistema Spring.
 
-| Elemento                                  | Convención                                                  | Ejemplos                                                          |
-|-------------------------------------------|-------------------------------------------------------------|-------------------------------------------------------------------|
-| Paquete del módulo                        | sustantivo español, minúsculas                              | `com.sabore.usuarios`, `com.sabore.pedidos`                       |
-| Entidad JPA                               | sustantivo español, PascalCase                              | `Usuario`, `Pedido`, `Carrito`                                    |
-| Repositorio / Servicio / Controlador      | entidad + sufijo técnico en inglés                          | `UsuarioRepository`, `UsuarioService`, `UsuarioController`        |
-| DTO / Excepciones de dominio              | entidad o concepto en español + rol en inglés/español       | `CreateUsuarioRequest`, `UsuarioResponse`, `UsuarioNotFoundException` |
-| **Métodos**                               | **verbo inglés** + **entidad español** + contexto inglés (camelCase) | `registerUsuario`, `getAllUsuarios`, `getUsuarioByIdForOwner`, `addPedidoToCarrito` |
-| Rutas REST                                | español                                                     | `/clientes`, `/login`                                             |
-| Campos JSON                               | español camelCase; fechas `dd/MM/yyyy`                      | `email`, `creadoEn`, `fechaNacimiento`, `estado`                  |
-| Tablas / columnas BD                      | español snake_case                                          | `usuarios`, `contrasena_hash`, `creado_en`, `ruta_foto`           |
+| Elemento | Convención | Ejemplos |
+|----------|------------|----------|
+| Subpaquete `dto` | dominio en español, minúsculas | `com.sabore.dto.cliente`, `com.sabore.dto.solicitud` |
+| Entidad JPA | sustantivo español, PascalCase | `Usuario`, `Pedido`, `Solicitud` |
+| Repositorio / Servicio / Controlador | entidad + sufijo técnico en inglés | `ClienteRepository`, `ClienteService`, `ClienteController` |
+| DTO / Excepciones de dominio | entidad o concepto en español + rol en inglés/español | `CreateClienteRequest`, `UsuarioNotFoundException` |
+| **Métodos** | **verbo inglés** + **entidad español** + contexto (camelCase) | `registerUsuario`, `getAllUsuarios`, `getClienteByIdForOwner` |
+| Rutas REST | español | `/clientes`, `/login` |
+| Campos JSON | español camelCase; fechas `dd/MM/yyyy` | `email`, `creadoEn`, `fechaNacimiento` |
+| Tablas / columnas BD | español snake_case | `usuarios`, `contrasena_hash`, `creado_en` |
 
 Reglas de método:
 
@@ -112,7 +109,7 @@ Reglas de método:
 - Filtros, destino o rol en inglés: `getUsuarioByUsername`, `deleteUsuarioForOwner`, `updateUsuario`.
 - Métodos de Spring Data Repository: si el nombre deriva de una propiedad (`findByUsername`), no hace falta repetir la entidad.
 
-Infraestructura transversal (`security`, `config`, `web`) y APIs de Spring (p. ej. `UsernamePasswordAuthenticationToken`) mantienen el nombre original del ecosistema.
+Infraestructura transversal (`config`, `validation`) y APIs de Spring mantienen el nombre original del ecosistema.
 
 <a id="cabecera-de-archivos-java"></a>
 
@@ -137,7 +134,7 @@ Reglas:
 
 ## Otras reglas
 
-- Nuevas funcionalidades en su módulo de dominio; evitar reintroducir carpetas globales por capa.
+- Nuevas clases en la capa que corresponda; no mezclar entidades JPA en `dto/` ni DTOs en `model/`.
 - Cambios mínimos y acotados a la tarea; no tocar estilo o paquetes no relacionados.
 - **Conventional Commits** en español ([`.gitmessage`](../.gitmessage)).
 - Comentarios de `application*.properties` en español; documentar valores aceptados de cada propiedad.

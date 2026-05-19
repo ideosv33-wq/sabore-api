@@ -10,39 +10,37 @@ Contexto magro para agentes de IA. Convenciones y arquitectura completa: [`docs/
 - **REST** con Problem Details (RFC 7807); fechas `dd/MM/yyyy`, timestamps `dd/MM/yyyy HH:mm:ss` (UTC); campos JSON en español camelCase.
 - **OpenAPI** vía SpringDoc; Swagger UI en `/swagger-ui.html`. Cada endpoint en `*Controller` lleva `@AutorizadoPara` (roles visibles en Swagger).
 
-## Arquitectura de código (vertical slice por dominio)
+## Arquitectura de código (capas globales)
+
+El código se organiza **por capa técnica** bajo `com.sabore`. Los DTOs se agrupan por dominio en subpaquetes de `dto/`. Las **URLs REST** no siguen los paquetes Java (`/clientes`, `/login`, …).
 
 ```
 com.sabore/
-├── App.java                      # entrypoint
-├── config/                       # OpenAPI, Jackson, CORS, JWT, almacenamiento
-├── security/                     # JWT, SecurityConfig, filtros, handlers
-├── web/                          # GlobalExceptionHandler (ProblemDetail)
-├── usuarios/                     # módulo con herencia JOINED
-│   ├── Usuario.java, UsuarioRepository.java
-│   ├── enums/  validations/  errors/  media/   # avatares (ImagenArchivoSupport)
-│   ├── clientes/        → /clientes (listado admin), /clientes/yo (perfil y avatar)
-│   ├── administradores/ → /administradores
-│   └── locales/         → /locales/yo (perfil y avatar del local)
-├── solicitudes/                  # alta de locales (usa usuarios.locales.Local)
-│   ├── Solicitud, SolicitudRepository, SolicitudLocalService
-│   ├── enums/  validations/  errors/  media/
-│   ├── SolicitudLocalController      → /locales/solicitudes
-│   └── FotoSolicitudLocalController  → /locales/solicitudes/{id}/imagenes/{orden}
-└── auth/                         → /login (depende de usuarios.UsuarioRepository)
+├── App.java
+├── config/              # Properties, Jackson, OpenAPI; security/ (SecurityConfig, filtros)
+├── controller/          # @RestController (Auth, Cliente, Administrador, Local, solicitudes)
+├── service/             # Lógica de negocio, JwtService, almacenamiento en disco
+├── repository/          # JpaRepository
+├── model/               # @Entity, @Embeddable; enums/ (Rol, EstadoUsuario, …)
+├── dto/                 # auth/, cliente/, administrador/, local/, solicitud/
+├── exception/           # Excepciones de dominio + GlobalExceptionHandler
+├── validation/          # Anotaciones Bean Validation y ConstraintValidator
+└── util/                # ImagenArchivoSupport, ProblemDetailHttpWriter, …
 ```
 
-| Módulo | Código |
-|--------|--------|
-| `usuarios` | [`src/main/java/com/sabore/usuarios/`](src/main/java/com/sabore/usuarios/) |
-| `solicitudes` | [`src/main/java/com/sabore/solicitudes/`](src/main/java/com/sabore/solicitudes/) |
-| `auth` | [`src/main/java/com/sabore/auth/`](src/main/java/com/sabore/auth/) |
+| Capa | Código |
+|------|--------|
+| `controller` | [`src/main/java/com/sabore/controller/`](src/main/java/com/sabore/controller/) |
+| `service` | [`src/main/java/com/sabore/service/`](src/main/java/com/sabore/service/) |
+| `repository` | [`src/main/java/com/sabore/repository/`](src/main/java/com/sabore/repository/) |
+| `model` | [`src/main/java/com/sabore/model/`](src/main/java/com/sabore/model/) |
+| `dto` | [`src/main/java/com/sabore/dto/`](src/main/java/com/sabore/dto/) |
 
-Regla: **no** reintroducir capas globales (`service/`, `repository/`, `api/`). Detalle, plantillas por módulo y proceso para "añadir un nuevo módulo" en [`docs/conventions.md`](docs/conventions.md).
+Detalle de capas, naming y proceso para añadir funcionalidad en [`docs/conventions.md`](docs/conventions.md).
 
 ## Convenciones estrictas
 
-- Nombres: paquetes/entidades/rutas/columnas en **español**; verbos de métodos en **inglés** (`registerUsuario`, `getClienteByIdForOwner`). Tabla completa en [`docs/conventions.md`](docs/conventions.md#nombres).
+- Nombres: entidades/rutas/columnas en **español**; verbos de métodos en **inglés** (`registerUsuario`, `getClienteByIdForOwner`). Tabla completa en [`docs/conventions.md`](docs/conventions.md#nombres).
 - Cada `.java` empieza con bloque `/* ... */` en español describiendo el archivo (antes de `package`). Detalle en [`docs/conventions.md`](docs/conventions.md#cabecera-de-archivos-java).
 - **Conventional Commits** ([`.gitmessage`](.gitmessage)). Comentarios de `application*.properties` en español.
 - Cambios mínimos y acotados a la tarea. No tocar estilo no relacionado.
@@ -67,8 +65,7 @@ Mismo comando de tests que CI ([`.github/workflows/ci.yml`](.github/workflows/ci
 ## Índice de referencia
 
 - [`docs/README.md`](docs/README.md) — índice de todas las guías.
-- [`docs/conventions.md`](docs/conventions.md) — arquitectura, naming, cabeceras, plantilla de módulo.
+- [`docs/conventions.md`](docs/conventions.md) — arquitectura, naming, cabeceras, añadir features.
 - [`docs/api.md`](docs/api.md) — endpoints, ejemplos `curl`, errores RFC 7807.
 - [`docs/development.md`](docs/development.md) — flujo local, GitHub, hot reload.
 - [`docs/docker.md`](docs/docker.md) — Compose, volúmenes, imagen, PG 18.
-- [`solicitudes/`](src/main/java/com/sabore/solicitudes/) — alta de locales (`/locales/solicitudes`, media de producto).

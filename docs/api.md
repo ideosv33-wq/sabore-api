@@ -17,11 +17,11 @@ En Swagger UI, cada operación muestra al inicio de la descripción la línea **
 - JWT **HS256** firmado con `JWT_SECRET` / `app.jwt.secret`. Subject = email.
 - Header obligatorio en rutas protegidas: `Authorization: Bearer <accessToken>`.
 - Rutas públicas: ver tabla [Endpoints públicos](#endpoints-publicos). `OPTIONS /**` (CORS) también es público.
-- Rutas protegidas (JWT): `/clientes/**`, `/locales/**`, `/administradores/**` ([`SecurityConfig`](../src/main/java/com/sabore/security/SecurityConfig.java)).
+- Rutas protegidas (JWT): `/clientes/**`, `/locales/**`, `/administradores/**` ([`SecurityConfig`](../src/main/java/com/sabore/config/security/SecurityConfig.java)).
 - Cada rol usa solo su prefijo `/{rol}/yo` para cuenta y avatar; la autorización fina es en servicio (email del JWT + tipo de cuenta).
 - CORS configurable con `APP_CORS_ALLOWED_ORIGINS` (CSV).
 
-Para emitir tokens fuera del flujo HTTP (p. ej. tests): [`JwtService.generateToken`](../src/main/java/com/sabore/security/JwtService.java) con el mismo secreto.
+Para emitir tokens fuera del flujo HTTP (p. ej. tests): [`JwtService.generateToken`](../src/main/java/com/sabore/service/JwtService.java) con el mismo secreto.
 
 ## Catálogo de endpoints
 
@@ -37,7 +37,7 @@ Sin header `Authorization`. Tras el registro o la solicitud de local, usar `POST
 |--------|------|-------------|
 | `POST` | `/login` | Devuelve `{ accessToken, tokenType="Bearer", expiresIn (ms) }`. |
 | `POST` | `/clientes` | Registro de cliente (contraseña con hash BCrypt; no se devuelve). |
-| `POST` | `/locales/solicitudes` | Alta de local ([`SolicitudLocalController`](../src/main/java/com/sabore/solicitudes/SolicitudLocalController.java)): `multipart` con part `datos` (JSON) + `imagenes` (1–30 fotos de **producto**, no avatar; JPG/JPEG/PNG; máx. 10 MB c/u). Crea cuenta `LOCAL` bloqueada operativamente; contraseña temporal por email (stub en dev: log). |
+| `POST` | `/locales/solicitudes` | Alta de local ([`SolicitudLocalController`](../src/main/java/com/sabore/controller/SolicitudLocalController.java)): `multipart` con part `datos` (JSON) + `imagenes` (1–30 fotos de **producto**, no avatar; JPG/JPEG/PNG; máx. 10 MB c/u). Crea cuenta `LOCAL` bloqueada operativamente; contraseña temporal por email (stub en dev: log). |
 
 Validaciones en `POST /clientes`:
 
@@ -75,11 +75,11 @@ JWT de una cuenta con rol `LOCAL`. Cuenta y avatar bajo `/locales/yo`; imágenes
 | `PUT` | `/locales/yo/foto` | Subir avatar. Requiere local habilitado operativamente. |
 | `GET` | `/locales/yo/foto` | Descargar avatar propio (permitido aunque esté bloqueado). |
 | `GET` | `/locales/yo/solicitud` | Estado de la solicitud de alta (permitido aunque esté bloqueado). |
-| `GET` | `/locales/solicitudes/{id}/imagenes/{orden}` | Imagen de producto de **su** solicitud ([`FotoSolicitudLocalController`](../src/main/java/com/sabore/solicitudes/FotoSolicitudLocalController.java); no es avatar). |
+| `GET` | `/locales/solicitudes/{id}/imagenes/{orden}` | Imagen de producto de **su** solicitud ([`FotoSolicitudLocalController`](../src/main/java/com/sabore/controller/FotoSolicitudLocalController.java); no es avatar). |
 
 ### Rol ADMINISTRADOR
 
-JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar con `usuarios` vacía se crea id=1 con `APP_ADMIN_EMAIL` (default `admin@sabore.com`) y `APP_ADMIN_INITIAL_PASSWORD` (default `sabore`) — [`AdministradorInitializer`](../src/main/java/com/sabore/usuarios/administradores/AdministradorInitializer.java).
+JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar con `usuarios` vacía se crea id=1 con `APP_ADMIN_EMAIL` (default `admin@sabore.com`) y `APP_ADMIN_INITIAL_PASSWORD` (default `sabore`) — [`AdministradorInitializer`](../src/main/java/com/sabore/service/AdministradorInitializer.java).
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
@@ -91,7 +91,7 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 | `GET` | `/locales/solicitudes` | Lista solicitudes de alta; query `estado` (default `PENDIENTE`). |
 | `GET` | `/locales/solicitudes/{id}` | Detalle de una solicitud. |
 | `PUT` | `/locales/solicitudes/{id}/revision` | Aprobar o rechazar: body `{ "estado": "APROBADO" \| "RECHAZADO" }`. |
-| `GET` | `/locales/solicitudes/{id}/imagenes/{orden}` | Imagen de producto de la solicitud ([`FotoSolicitudLocalController`](../src/main/java/com/sabore/solicitudes/FotoSolicitudLocalController.java); revisión). |
+| `GET` | `/locales/solicitudes/{id}/imagenes/{orden}` | Imagen de producto de la solicitud ([`FotoSolicitudLocalController`](../src/main/java/com/sabore/controller/FotoSolicitudLocalController.java); revisión). |
 
 ## Ejemplos `curl`
 
@@ -171,4 +171,4 @@ Validación 400 incluye objeto `errors` por campo:
 }
 ```
 
-Implementación: [`GlobalExceptionHandler`](../src/main/java/com/sabore/web/GlobalExceptionHandler.java).
+Implementación: [`GlobalExceptionHandler`](../src/main/java/com/sabore/exception/GlobalExceptionHandler.java).

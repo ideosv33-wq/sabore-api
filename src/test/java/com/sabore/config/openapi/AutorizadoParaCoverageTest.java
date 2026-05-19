@@ -18,12 +18,12 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.sabore.auth.AuthController;
-import com.sabore.solicitudes.FotoSolicitudLocalController;
-import com.sabore.solicitudes.SolicitudLocalController;
-import com.sabore.usuarios.administradores.AdministradorController;
-import com.sabore.usuarios.clientes.ClienteController;
-import com.sabore.usuarios.locales.LocalController;
+import com.sabore.controller.AuthController;
+import com.sabore.controller.FotoSolicitudLocalController;
+import com.sabore.controller.SolicitudLocalController;
+import com.sabore.controller.AdministradorController;
+import com.sabore.controller.ClienteController;
+import com.sabore.controller.LocalController;
 
 class AutorizadoParaCoverageTest {
 
