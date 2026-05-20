@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+
 @RestController
 @Tag(name = "Auth", description = "Inicio de sesión JWT")
 @SecurityRequirements
@@ -29,11 +30,18 @@ public class AuthController {
 	}
 
 	// Endpoint para iniciar sesión
-	@PostMapping("/login")
-	@AutorizadoPara(publico = true)
-	@Operation(summary = "Iniciar sesión", description = "Devuelve un JWT cuyo subject es el email. Úsalo como Bearer en las rutas protegidas.")
-	public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-		var result = authService.login(request.email(), request.password());
-		return new LoginResponse(result.accessToken(), "Bearer", result.expiresInMs());
-	}
+    @PostMapping("/login")
+    @AutorizadoPara(publico = true)
+    @Operation(summary = "Iniciar sesión", description = "Devuelve un JWT cuyo subject es el email junto con los datos de perfil públicos.")
+    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
+        var result = authService.login(request.email(), request.password());
+        
+        // Pass the clean ClienteResponse DTO straight into the response constructor
+        return new LoginResponse(
+            result.accessToken(), 
+            "Bearer", 
+            result.expiresInMs(), 
+            result.usuario()
+        );
+    }
 }

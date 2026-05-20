@@ -14,6 +14,7 @@ import com.sabore.config.JwtProperties;
 import com.sabore.service.JwtService;
 import com.sabore.model.enums.EstadoUsuario;
 import com.sabore.repository.UsuarioRepository;
+import com.sabore.dto.cliente.ClienteResponse;
 
 @Service
 public class AuthService {
@@ -53,11 +54,18 @@ public class AuthService {
 		}
 
 		// si todo es correcto le doy un token al usuario
-		String token = jwtService.generateToken(usuario.getEmail());
-		return new LoginResult(token, jwtProperties.getExpirationMs());
-	}
+        String token = jwtService.generateToken(usuario.getEmail());
+        
+        ClienteResponse clienteResponse = null;
+        if (usuario instanceof com.sabore.model.Cliente cliente) {
+            clienteResponse = ClienteResponse.from(cliente);
+        }
 
-	public record LoginResult(String accessToken, long expiresInMs) {
-	}
+        // 1. Fix: Actually return the instance here
+        return new LoginResult(token, jwtProperties.getExpirationMs(), clienteResponse);
+    } // 2. Fix: Close the login method properly
 
+    // 3. Fix: Keep only ONE unified record definition here at the class level
+    public record LoginResult(String accessToken, long expiresInMs, ClienteResponse usuario) {
+    }
 }
