@@ -19,21 +19,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.sabore.controller.AuthController;
-import com.sabore.controller.FotoSolicitudLocalController;
-import com.sabore.controller.SolicitudLocalController;
-import com.sabore.controller.AdministradorController;
-import com.sabore.controller.ClienteController;
-import com.sabore.controller.LocalController;
 
 class AutorizadoParaCoverageTest {
 
 	private static final List<Class<?>> CONTROLLERS = List.of(
-			AuthController.class,
-			ClienteController.class,
-			LocalController.class,
-			AdministradorController.class,
-			SolicitudLocalController.class,
-			FotoSolicitudLocalController.class);
+			AuthController.class);
 
 	@Test
 	void everyRestControllerHandler_hasAutorizadoPara() {

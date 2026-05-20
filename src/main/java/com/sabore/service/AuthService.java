@@ -34,22 +34,30 @@ public class AuthService {
 		this.jwtProperties = jwtProperties;
 	}
 
+	// Método para iniciar sesión
 	@Transactional(readOnly = true)
 	public LoginResult login(String email, String rawPassword) {
 		String normalizedEmail = email.trim().toLowerCase();
+		
+		// Por razones de seguridad aunque el usuario no exista, se dice que las credenciales son incorrectas
 		var usuario = usuarioRepository
 				.findByEmail(normalizedEmail)
 				.orElseThrow(() -> new InvalidCredentialsException("Email o contraseña incorrectos"));
-		if (usuario.getEstado() == EstadoUsuario.BLOQUEADO) {
-			throw new UsuarioBloqueadoException("La cuenta está bloqueada");
-		}
+
 		if (!passwordEncoder.matches(rawPassword, usuario.getPasswordHash())) {
 			throw new InvalidCredentialsException("Email o contraseña incorrectos");
 		}
+
+		if (usuario.getEstado() == EstadoUsuario.BLOQUEADO) {
+			throw new UsuarioBloqueadoException("La cuenta está bloqueada");
+		}
+
+		// si todo es correcto le doy un token al usuario
 		String token = jwtService.generateToken(usuario.getEmail());
 		return new LoginResult(token, jwtProperties.getExpirationMs());
 	}
 
 	public record LoginResult(String accessToken, long expiresInMs) {
 	}
+
 }

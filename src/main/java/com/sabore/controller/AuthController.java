@@ -28,6 +28,7 @@ public class AuthController {
 		this.authService = authService;
 	}
 
+	// Endpoint para iniciar sesión
 	@PostMapping("/login")
 	@AutorizadoPara(publico = true)
 	@Operation(summary = "Iniciar sesión", description = "Devuelve un JWT cuyo subject es el email. Úsalo como Bearer en las rutas protegidas.")

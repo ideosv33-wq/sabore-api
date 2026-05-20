@@ -17,7 +17,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 @Schema(description = "Registro de cliente")
-public record CreateClienteRequest(
+public record NewClienteDTO(
 		@NotBlank @Email @Schema(example = "maria@example.com") String email,
 		@NotBlank @PasswordSegura @Schema(example = "Secret1!") String password,
 		@NotBlank @NombreAlfabetico @Schema(example = "María") String nombre,
