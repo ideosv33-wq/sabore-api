@@ -46,9 +46,10 @@ public class RegistrarUsuarioController {
     }
 
     @PostMapping(
-        value = "/clientes/imagen",
+        value = "/registrar-imagen",
         consumes = MediaType.MULTIPART_FORM_DATA_VALUE
     )
+
     @AutorizadoPara(publico = false)
     public ResponseEntity<Void> uploadImagen(
         @io.swagger.v3.oas.annotations.Parameter(
@@ -66,7 +67,7 @@ public class RegistrarUsuarioController {
         return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/registrar-local")
+    /*@PostMapping("/registrar-local")
     @AutorizadoPara(publico = true)
     @Operation(summary = "Registrar un local", description = "Registra un nuevo local")
     public ResponseEntity<Void> createLocal(@Valid @RequestBody NewLocalDTO request) {
@@ -74,6 +75,6 @@ public class RegistrarUsuarioController {
 
         // OK handshake
         return ResponseEntity.noContent().build();
-    }
+    }*/
 
 }
