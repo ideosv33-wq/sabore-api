@@ -36,10 +36,10 @@ Sin header `Authorization`. Tras el registro o la solicitud de local, usar `POST
 | Método | Ruta | Descripción |
 |--------|------|-------------|
 | `POST` | `/login` | Devuelve `{ accessToken, tokenType="Bearer", expiresIn (ms) }`. |
-| `POST` | `/clientes` | Registro de cliente (contraseña con hash BCrypt; no se devuelve). |
+| `POST` | `/registrar` | Registro de cliente ([`RegistrarUsuarioController`](../src/main/java/com/sabore/controller/RegistrarUsuarioController.java)): JSON; `204 No Content`; no devuelve JWT. |
 | `POST` | `/locales/solicitudes` | Alta de local ([`SolicitudLocalController`](../src/main/java/com/sabore/controller/SolicitudLocalController.java)): `multipart` con part `datos` (JSON) + `imagenes` (1–30 fotos de **producto**, no avatar; JPG/JPEG/PNG; máx. 10 MB c/u). Crea cuenta `LOCAL` bloqueada operativamente; contraseña temporal por email (stub en dev: log). |
 
-Validaciones en `POST /clientes`:
+Validaciones en `POST /registrar` (body JSON):
 
 - `email`: `@Email`, único.
 - `password`: 8–32 caracteres con número, mayúscula y símbolo (`@PasswordSegura`).
@@ -77,6 +77,30 @@ JWT de una cuenta con rol `LOCAL`. Cuenta y avatar bajo `/locales/yo`; imágenes
 | `GET` | `/locales/yo/solicitud` | Estado de la solicitud de alta (permitido aunque esté bloqueado). |
 | `GET` | `/locales/solicitudes/{id}/imagenes/{orden}` | Imagen de producto de **su** solicitud ([`FotoSolicitudLocalController`](../src/main/java/com/sabore/controller/FotoSolicitudLocalController.java); no es avatar). |
 
+#### Menú de platos (CU-L2)
+
+JWT de rol `LOCAL`. Alta, actualización y eliminación exigen `EstadoLocal=HABILITADO`; listado, detalle e imagen solo requieren cuenta `LOCAL` válida. Controlador: [`PlatoController`](../src/main/java/com/sabore/controller/PlatoController.java).
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| `POST` | `/locales/yo/platos/validar` | Valida `datos` e `imagen` sin persistir. `multipart`: part `datos` (JSON) + `imagen` (opcional). `200 OK` vacío. |
+| `POST` | `/locales/yo/platos` | Alta de plato. `multipart`: part `datos` (JSON) + `imagen` (opcional). `201 Created` + [`PlatoResponse`](../src/main/java/com/sabore/dto/plato/PlatoResponse.java). |
+| `GET` | `/locales/yo/platos` | Lista el menú del local. Query opcional: `estaDisponible` (`true` / `false`). |
+| `GET` | `/locales/yo/platos/{id}` | Detalle de un plato del menú propio. |
+| `PUT` | `/locales/yo/platos/{id}` | Actualización parcial. `multipart`: part `datos` (JSON, campos opcionales) + `imagen` (opcional). |
+| `DELETE` | `/locales/yo/platos/{id}` | Elimina el plato y su imagen en disco. `204 No Content`. |
+| `GET` | `/locales/yo/platos/{id}/imagen` | Descarga la imagen del plato (JPG/PNG). `404` si el plato no tiene imagen. |
+
+Validaciones en `datos` de alta (`NewPlatoDTO`):
+
+- `nombre`: obligatorio, alfanumérico 3–150 (`@TextoAlfanumerico`).
+- `descripcion`: obligatorio, máx. 150 caracteres.
+- `precio`: obligatorio, número positivo.
+- `estaDisponible`: opcional; por defecto `true` si se omite.
+- `imagen`: JPG/JPEG/PNG, máx. 10 MB (opcional).
+
+Validaciones en `datos` de actualización (`UpdatePlatoDTO`): todos los campos opcionales; mismas reglas de formato cuando se envían.
+
 ### Rol ADMINISTRADOR
 
 JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar con `usuarios` vacía se crea id=1 con `APP_ADMIN_EMAIL` (default `admin@sabore.com`) y `APP_ADMIN_INITIAL_PASSWORD` (default `sabore`) — [`AdministradorInitializer`](../src/main/java/com/sabore/service/AdministradorInitializer.java).
@@ -98,7 +122,7 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 Registro y login de cliente:
 
 ```bash
-curl -s -X POST http://localhost:8080/clientes \
+curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:8080/registrar \
   -H 'Content-Type: application/json' \
   -d '{
     "email": "maria@example.com",
@@ -121,6 +145,25 @@ TOKEN=$(curl -s -X POST http://localhost:8080/login \
   -d '{"email":"maria@example.com","password":"Secret1!"}' | jq -r '.accessToken')
 
 curl -s http://localhost:8080/clientes/yo -H "Authorization: Bearer $TOKEN"
+```
+
+Crear plato (local autenticado y habilitado; reemplaza `TOKEN` y rutas de imagen):
+
+```bash
+# datos JSON en archivo temporal
+cat > /tmp/plato-datos.json <<'EOF'
+{
+  "nombre": "Pizza muzzarella",
+  "descripcion": "Masa fina con mozzarella",
+  "precio": 450.0,
+  "estaDisponible": true
+}
+EOF
+
+curl -s -X POST http://localhost:8080/locales/yo/platos \
+  -H "Authorization: Bearer $TOKEN" \
+  -F 'datos=@/tmp/plato-datos.json;type=application/json' \
+  -F 'imagen=@/ruta/local/plato.jpg;type=image/jpeg'
 ```
 
 Cambiar contraseña del administrador inicial:
@@ -153,8 +196,8 @@ Content-Type: `application/problem+json`. Códigos habituales:
 | 400    | Validación de cuerpo o imagen inválida (`Validación fallida`, `Imagen inválida`). |
 | 401    | JWT ausente, inválido o credenciales incorrectas (`Credenciales inválidas`).  |
 | 403    | Recurso de otro rol o usuario, cuenta `BLOQUEADO` al login, o local no habilitado (`Local no habilitado`). |
-| 404    | Usuario, cliente, local o solicitud no encontrado.                            |
-| 409    | `email`, `ci` o `rut` duplicados; solicitud ya resuelta.                      |
+| 404    | Usuario, cliente, local, solicitud o plato no encontrado.                     |
+| 409    | `email`, `ci` o `rut` duplicados; solicitud ya resuelta; nombre de plato duplicado en el mismo local. |
 
 Validación 400 incluye objeto `errors` por campo:
 

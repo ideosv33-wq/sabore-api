@@ -29,6 +29,8 @@ import com.sabore.exception.ImagenesSolicitudInvalidaException;
 import com.sabore.exception.SolicitudNotFoundException;
 import com.sabore.exception.SolicitudYaResueltaException;
 import com.sabore.exception.LocalNoHabilitadoException;
+import com.sabore.exception.PlatoNombreDuplicadoException;
+import com.sabore.exception.PlatoNotFoundException;
 import com.sabore.exception.RutYaExisteException;
 import com.sabore.exception.UsuarioNotFoundException;
 
@@ -96,6 +98,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
 		pd.setTitle("Local no habilitado");
 		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(pd);
+	}
+
+	@ExceptionHandler(PlatoNotFoundException.class)
+	ResponseEntity<ProblemDetail> handlePlatoNotFound(PlatoNotFoundException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+		pd.setTitle("Plato no encontrado");
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+	}
+
+	@ExceptionHandler(PlatoNombreDuplicadoException.class)
+	ResponseEntity<ProblemDetail> handlePlatoNombreDuplicado(PlatoNombreDuplicadoException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		pd.setTitle("Nombre de plato duplicado");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
 	}
 
 	@ExceptionHandler(InvalidCredentialsException.class)

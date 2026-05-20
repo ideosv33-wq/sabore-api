@@ -46,4 +46,13 @@ class OpenApiDocumentationTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.paths['/clientes/yo'].get['x-roles'][0]").value("CLIENTE"));
 	}
+
+	@Test
+	void apiDocs_createPlatoOperation_datosPartUsesJsonMediaType() throws Exception {
+		mockMvc.perform(get("/v3/api-docs"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath(
+								"$.paths['/locales/yo/platos'].post.requestBody.content['multipart/form-data'].schema.properties.datos.contentMediaType")
+						.value("application/json"));
+	}
 }
