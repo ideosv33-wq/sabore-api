@@ -1,0 +1,50 @@
+# Despliegue a producción (DigitalOcean Droplet vía SSH).
+# Requiere secretos: SSH_HOST, SSH_USER, SSH_PRIVATE_KEY; opcional SSH_KNOWN_HOSTS.
+# Documentación: docs/infra/digitalocean-droplet.md
+
+name: Deploy API (prod)
+
+on:
+  push:
+    branches: [prod]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Ejecutar tests
+        run: ./mvnw -B -ntp test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Desplegar en Droplet (SSH)
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          fingerprint: ${{ secrets.SSH_KNOWN_HOSTS }}
+          script_stop: true
+          script: |
+            set -euo pipefail
+            cd /opt/sabore/sabore-api
+            git fetch origin
+            git checkout prod
+            git pull origin prod
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d --build
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod ps

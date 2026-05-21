@@ -43,4 +43,6 @@ docker compose down -v                            # parar y borrar volumen BD
 ## Documentación
 
 - Índice completo: [`docs/README.md`](docs/README.md)
+- Deploy MVP (VPS, HTTPS): [`docs/infra/README.md`](docs/infra/README.md)
+- Deploy prod DigitalOcean Droplet (SysAdmin): [`docs/infra/digitalocean-droplet.md`](docs/infra/digitalocean-droplet.md)
 - Para agentes de IA: [`AGENTS.md`](AGENTS.md)

@@ -63,8 +63,8 @@ Todas vienen de [`.env`](../.env.example). Las que llegan al runtime de la app:
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Inicialización del contenedor `sabore-db`.       |
 | `SPRING_DATASOURCE_URL`           | JDBC de la app. En Compose: `jdbc:postgresql://sabore-db:5432/sabore`. |
 | `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | Credenciales JDBC.                              |
-| `SPRING_JPA_HIBERNATE_DDL_AUTO`   | `update` por defecto; en prod `validate`.                            |
-| `SPRING_PROFILES_ACTIVE`          | `prod` activa [`application-prod.properties`](../src/main/resources/application-prod.properties) (DDL `validate`, SpringDoc off). |
+| `SPRING_JPA_HIBERNATE_DDL_AUTO`   | `update` por defecto y en perfil `prod`.                             |
+| `SPRING_PROFILES_ACTIVE`          | `prod` activa [`application-prod.properties`](../src/main/resources/application-prod.properties) (DDL `update`, OpenAPI + Swagger UI on). |
 | `JWT_SECRET`                      | Secreto HS256 (no vacío). En prod: `openssl rand -hex 32`.            |
 | `APP_CORS_ALLOWED_ORIGINS`        | CSV de orígenes navegador para CORS.                                  |
 | `APP_STORAGE_IMAGES_DIRECTORY`    | Ruta de uploads. Default `/data/uploads/images` (volumen `sabore-app-uploads`). |
@@ -101,7 +101,18 @@ En **producción** usa `pg_upgrade` o restaura desde backup; nunca `down -v` con
 
 ## Producción (resumen)
 
-- `SPRING_PROFILES_ACTIVE=prod`, `ddl-auto=validate`, SpringDoc deshabilitado.
+El día a día en local **no cambia** (`docker compose up`, `docker-compose.dev.yml`, `./mvnw spring-boot:run`). Para un VPS con solo la API expuesta por HTTPS:
+
+1. Copiá [`.env.prod.example`](../.env.prod.example) a `.env.prod` en el servidor (no versionado).
+2. Seguí el runbook en [`docs/infra/runbook-despliegue.md`](infra/runbook-despliegue.md).
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d --build
+```
+
+El override [`docker-compose.prod.yml`](../docker-compose.prod.yml) añade **Caddy** (puertos 80/443), quita la publicación de `5432` y `8080` en el host y define `restart` y límites de memoria. Índice completo: [`docs/infra/README.md`](infra/README.md).
+
+- `SPRING_PROFILES_ACTIVE=prod`, `ddl-auto=update`, `/openapi.json` y Swagger UI habilitados (ver [infra](infra/README.md)).
 - Imagen ejecutada como usuario `spring` (uid 1001).
-- Secretos vía gestor externo, no en `.env` versionado.
+- Secretos en `.env.prod`, no en git.
 - Backups del volumen `sabore-db-data` antes de actualizar versión mayor de PG.

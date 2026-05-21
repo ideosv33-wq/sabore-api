@@ -1,0 +1,49 @@
+# Copia de referencia del override en la raíz (../../../docker-compose.prod.yml).
+
+# Override de producción para docker-compose.yml (opt-in).
+# Uso: docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d --build
+
+services:
+  sabore-db:
+    ports: !reset []
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  sabore-app:
+    ports: !reset []
+    env_file: !reset [.env.prod]
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  sabore-proxy:
+    container_name: sabore-proxy
+    image: caddy:2-alpine
+    restart: unless-stopped
+    networks:
+      - sabore
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+    volumes:
+      - ./docs/infra/templates/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      sabore-db:
+        condition: service_healthy
+      sabore-app:
+        condition: service_started
+
+volumes:
+  caddy_data:
+    name: sabore-caddy-data
+  caddy_config:
+    name: sabore-caddy-config

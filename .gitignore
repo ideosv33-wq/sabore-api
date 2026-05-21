@@ -2,6 +2,7 @@ target/
 
 # Entorno local (secretos); mantener .env.example en el repo
 .env
+.env.prod
 
 # Uploads e artefactos locales de desarrollo (véase docs/development.md)
 .local/
@@ -43,5 +44,5 @@ build/
 !.cursor/rules/
 
 
-### Windows ####
-*.Identifier
+### Windows (metadatos NTFS / WSL: archivo:Zone.Identifier) ###
+*:Zone.Identifier
