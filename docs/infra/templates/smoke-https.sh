@@ -6,10 +6,10 @@
 
 set -euo pipefail
 
-API_DOMAIN="${API_DOMAIN:-__DO_API_DOMAIN__}"
+API_DOMAIN="${API_DOMAIN:-__HST_API_DOMAIN__}"
 BASE="https://${API_DOMAIN}"
 
-if [[ "${API_DOMAIN}" == "__DO_API_DOMAIN__" ]]; then
+if [[ "${API_DOMAIN}" == "__HST_API_DOMAIN__" ]]; then
 	echo "Definí API_DOMAIN (ej. export API_DOMAIN=api.ejemplo.com) antes de ejecutar." >&2
 	exit 1
 fi

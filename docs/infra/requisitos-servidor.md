@@ -1,76 +1,49 @@
 # Requisitos del servidor (MVP)
 
-Despliegue pensado para **un solo VPS** con Docker Compose (app + BD + proxy en el mismo host). Proveedor agnóstico (Hetzner, DigitalOcean, Linode, AWS EC2, etc.).
+Un **VPS KVM Hostinger** con Docker Compose: `sabore-app` + `sabore-db` + `sabore-proxy` (Caddy). Guía: [hostinger-vps.md](hostinger-vps.md).
 
-### DigitalOcean Droplet
+## Planes Hostinger KVM
 
-En DO, planes típicos (placeholders en [digitalocean-droplet.md](digitalocean-droplet.md)):
+Precios USD orientativos (promo con pago adelantado; ver hPanel para renovación).
 
-| Uso | Size slug sugerido | RAM |
-|-----|-------------------|-----|
-| Mínimo ajustado | `__DO_DROPLET_SIZE__` → `s-2vcpu-4gb` | 4 GB |
-| Recomendado MVP | `s-2vcpu-8gb` | 8 GB |
+| Plan | vCPU | RAM | Disco | Promo ≈/mes | Renovación ≈/mes | Prod Sabore |
+|------|------|-----|-------|---------------|------------------|-------------|
+| KVM 1 | 1 | 4 GB | 50 GB NVMe | $6.49 | $11.99 | Mínimo (heap JVM acotado) |
+| KVM 2 | 2 | 8 GB | 100 GB NVMe | $8.99 | $14.99 | **Recomendado** |
+| KVM 4+ | 4+ | 16+ GB | 200+ GB | — | — | Tráfico alto |
 
-Guía SysAdmin: [digitalocean-droplet.md](digitalocean-droplet.md).
+**No usar** planes con menos de 4 GB RAM para la pila completa.
 
-## Hardware recomendado
+Dominio `.com`: a menudo 1 año incluido con VPS anual; un dominio basta para `api.` y futuro `app.`. DNS en hPanel.
 
-| Recurso | Recomendado (MVP) | Mínimo ajustado |
-|---------|-------------------|-----------------|
-| vCPU | 2–4 | 2 |
-| RAM | **8 GB** | 4 GB (con límites estrictos abajo) |
-| Disco | **40–80 GB SSD** | 20 GB SSD |
-| Red | 100 Mbps o más | Suficiente para API REST + uploads |
+## Hardware (resumen)
 
-### Por qué 8 GB RAM
+| Recurso | Recomendado | Mínimo |
+|---------|-------------|--------|
+| vCPU | 2 | 1 |
+| RAM | 8 GB | 4 GB |
+| Disco | 80–100 GB NVMe | 50 GB |
 
-- **PostgreSQL:** ~512 MB–1 GB en reposo; más con conexiones y caché.
-- **JVM (Spring Boot):** ~300–600 MB en reposo; picos bajo carga o uploads multipart grandes (hasta **310 MB** por petición según [`application.properties`](../../src/main/resources/application.properties)).
-- **Caddy:** impacto bajo.
-- **SO + Docker:** ~1 GB de margen.
+### RAM en la práctica
 
-En **4 GB**, definí límites en Compose y heap JVM explícito (ver abajo).
+- Postgres ~0,5–1 GB; JVM ~0,3–0,6 GB reposo, picos multipart hasta **310 MB**/request ([`application.properties`](../../src/main/resources/application.properties)).
+- Límites Compose: app 2G, db 1G, proxy ~256M ([`docker-compose.prod.yml`](../../docker-compose.prod.yml)).
 
-## Software en el host
-
-- Linux amd64 o arm64 (imágenes Alpine compatibles).
-- **Docker Engine** 24+ y **Compose plugin** v2.
-- `git` para clonar el repositorio en el servidor (MVP con build en el host).
-- Opcional: `ufw` o firewall del proveedor.
-
-## Límites sugeridos en contenedores
-
-Valores documentados en [`docker-compose.prod.yml`](../../docker-compose.prod.yml) (sección `deploy.resources`):
-
-| Servicio | Límite memoria sugerido |
-|----------|-------------------------|
-| `sabore-app` | 2 GB |
-| `sabore-db` | 1 GB |
-| `sabore-proxy` | 256 MB |
-
-### JVM en host de 4 GB
-
-Añadí en `.env.prod` (opcional, documentado en [variables-entorno.md](variables-entorno.md)):
+En **KVM 1** (4 GB host), en `.env.prod`:
 
 ```bash
 JAVA_TOOL_OPTIONS=-Xms256m -Xmx768m
 ```
 
-Ajustá según monitoreo; evita OOM del kernel cuando lleguen requests multipart grandes.
+## Software
+
+- Ubuntu 24.04, Docker Engine 24+, Compose v2, `git`.
+- Firewall hPanel + UFW ([`templates/hostinger-firewall.md`](templates/hostinger-firewall.md)).
 
 ## Disco
 
-Reservá espacio para:
+Reservar: imágenes Docker (~1 GB), `sabore-db-data`, `sabore-app-uploads` (hasta 10 MB/archivo), certificados Caddy.
 
-- Imágenes Docker (~1 GB tras build).
-- Volumen `sabore-db-data` (crece con usuarios y datos).
-- Volumen `sabore-app-uploads` (fotos; hasta 10 MB por archivo en reglas actuales).
-- Certificados y logs de Caddy.
+## Escalado (post-MVP)
 
-## Cuándo escalar (fuera del MVP)
-
-- Separar PostgreSQL a un servicio gestionado o segundo VPS.
-- Registry de imágenes + despliegue sin `docker build` en producción.
-- Almacenamiento compartido (S3/NFS) si hay varias réplicas de `sabore-app`.
-
-Roadmap en [operaciones.md](operaciones.md#fase-2-post-mvp).
+Ver [operaciones.md](operaciones.md#fase-2-post-mvp): imagen en registry, Flyway, BD en otro VPS, etc.

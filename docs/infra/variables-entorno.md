@@ -20,8 +20,8 @@ Plantilla versionada: [`.env.prod.example`](../../.env.prod.example) (raíz) y c
 | `SPRING_DATASOURCE_URL` | `jdbc:postgresql://sabore-db:5432/sabore` |
 | `SPRING_DATASOURCE_USERNAME` | Igual que `POSTGRES_USER` si compartís rol |
 | `SPRING_DATASOURCE_PASSWORD` | Igual que `POSTGRES_PASSWORD` |
-| `APP_CORS_ALLOWED_ORIGINS` | CSV de orígenes exactos del front en prod (p. ej. `https://app.tudominio.com`) |
-| `APP_CORS_ALLOWED_ORIGIN_PATTERNS` | Opcional; patrones CORS con `*`. En prod el perfil ya trae `localhost:8081` y LAN (ver `application-prod.properties`) |
+| `APP_CORS_ALLOWED_ORIGINS` | CSV del front en prod cuando exista (p. ej. `https://app.tudominio.com` → `__HST_FRONT_ORIGIN__`) |
+| `APP_CORS_ALLOWED_ORIGIN_PATTERNS` | Opcional; en prod los patrones por defecto ya cubren devs en `:8081` (ver abajo) |
 | `API_DOMAIN` | Hostname público sin esquema, p. ej. `api.tudominio.com` (Caddy) |
 
 ## Recomendadas
@@ -43,6 +43,15 @@ Plantilla versionada: [`.env.prod.example`](../../.env.prod.example) (raíz) y c
 
 - Nunca commitear `.env.prod`.
 - No pegar secretos en tickets, logs ni capturas de pantalla de `docker compose config` en canales públicos.
+
+## CORS en producción
+
+| Origen | Configuración |
+|--------|----------------|
+| Devs (Expo Web, `http://localhost:8081`, LAN `:8081`) | Patrones en [`application-prod.properties`](../../src/main/resources/application-prod.properties); no listar cada IP en `.env.prod` |
+| Front prod (futuro) | `APP_CORS_ALLOWED_ORIGINS` en `.env.prod` |
+
+No usar `exp://` en CORS. Detalle: [seguridad-red.md](seguridad-red.md).
 
 ## Interpolación en Compose
 

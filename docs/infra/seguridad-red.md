@@ -23,7 +23,7 @@ flowchart LR
 
 ## Firewall del host
 
-Usá el script comentado [`templates/ufw-rules.sh`](templates/ufw-rules.sh) o reglas equivalentes en el panel del proveedor:
+Firewall **hPanel** ([`templates/hostinger-firewall.md`](templates/hostinger-firewall.md)) y en el host [`templates/ufw-rules.sh`](templates/ufw-rules.sh):
 
 | Puerto | Protocolo | Origen | Uso |
 |--------|-----------|--------|-----|

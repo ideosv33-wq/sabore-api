@@ -1,6 +1,6 @@
-# Despliegue a producción (DigitalOcean Droplet vía SSH).
+# Despliegue a producción (Hostinger VPS vía SSH).
 # Requiere secretos: SSH_HOST, SSH_USER, SSH_PRIVATE_KEY; opcional SSH_KNOWN_HOSTS.
-# Documentación: docs/infra/digitalocean-droplet.md
+# Documentación: docs/infra/hostinger-vps.md
 
 name: Deploy API (prod)
 
@@ -32,7 +32,7 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - name: Desplegar en Droplet (SSH)
+      - name: Desplegar en VPS Hostinger (SSH)
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}

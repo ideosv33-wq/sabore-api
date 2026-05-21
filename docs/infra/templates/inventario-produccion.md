@@ -1,80 +1,69 @@
 # Inventario de producción (plantilla)
 
-Copiá esta ficha a un wiki interno o ticket y reemplazá cada `__DO_*__` cuando el SysAdmin provisione DigitalOcean. **No** commitear secretos reales en el repositorio.
+Copiá a wiki/ticket y reemplazá `__HST_*__` al provisionar Hostinger. **No** commitear secretos.
 
-## Cuenta y proyecto DigitalOcean
-
-| Campo | Valor |
-|-------|--------|
-| Cuenta / equipo DO | __DO_ACCOUNT_NAME__ |
-| Proyecto DO | __DO_PROJECT_NAME__ |
-| SysAdmin responsable | __DO_SYSADMIN_CONTACT__ |
-| Contacto desarrollo | __DO_DEV_CONTACT__ |
-
-## Droplet
+## Cuenta Hostinger
 
 | Campo | Valor |
 |-------|--------|
-| Nombre (`__DO_DROPLET_NAME__`) | __DO_DROPLET_NAME__ |
-| Región (`__DO_REGION__`) | __DO_REGION__ |
-| Plan / size slug (`__DO_DROPLET_SIZE__`) | __DO_DROPLET_SIZE__ |
-| IPv4 pública (`__DO_DROPLET_IPV4__`) | __DO_DROPLET_IPV4__ |
-| SO | Ubuntu 24.04 LTS (amd64) |
-| Fecha de creación | __DO_DROPLET_CREATED_AT__ |
-| Cloud Firewall asociado | __DO_CLOUD_FIREWALL_NAME__ |
+| Cuenta | __HST_ACCOUNT_NAME__ |
+| SysAdmin | __HST_SYSADMIN_CONTACT__ |
+| Desarrollo | __HST_DEV_CONTACT__ |
 
-## DNS y dominios
+## VPS KVM
 
 | Campo | Valor |
 |-------|--------|
-| Dominio API (`__DO_API_DOMAIN__`) | __DO_API_DOMAIN__ |
-| Proveedor DNS | __DO_DNS_PROVIDER__ |
-| Registro A → IP | Confirmado: [ ] sí / [ ] no |
-| Origen CORS front (`__DO_FRONT_ORIGIN__`) | __DO_FRONT_ORIGIN__ |
+| Nombre (`__HST_VPS_NAME__`) | __HST_VPS_NAME__ |
+| Datacenter (`__HST_DATACENTER__`) | __HST_DATACENTER__ |
+| Plan (`__HST_VPS_PLAN__`) | __HST_VPS_PLAN__ |
+| IPv4 (`__HST_VPS_IPV4__`) | __HST_VPS_IPV4__ |
+| SO | Ubuntu 24.04 LTS |
+| Creado | __HST_VPS_CREATED_AT__ |
 
-## Servidor (bootstrap)
-
-| Campo | Valor |
-|-------|--------|
-| Ruta del repo (`__DO_SERVER_PATH__`) | __DO_SERVER_PATH__ |
-| Usuario SSH deploy (`__DO_SSH_USER__`) | __DO_SSH_USER__ |
-| Clave SSH (nombre local) | __DO_SSH_KEY_NAME__ |
-| Fingerprint host (`ssh-keyscan`) | __DO_SSH_HOST_FINGERPRINT__ |
-| Rama desplegada | `prod` |
-| Repositorio (`__DO_GITHUB_REPO__`) | __DO_GITHUB_REPO__ |
-
-## Backups
+## DNS
 
 | Campo | Valor |
 |-------|--------|
-| Ruta backups (`__DO_BACKUP_PATH__`) | __DO_BACKUP_PATH__ |
-| Cron BD configurado | [ ] sí / [ ] no |
-| Cron uploads configurado | [ ] sí / [ ] no |
+| `__HST_API_DOMAIN__` | __HST_API_DOMAIN__ |
+| A → IP | [ ] confirmado |
+| `__HST_FRONT_ORIGIN__` (CORS futuro) | __HST_FRONT_ORIGIN__ |
 
-## Despliegue actual
+## Servidor
 
 | Campo | Valor |
 |-------|--------|
-| Commit / tag en servidor | __DO_DEPLOYED_COMMIT__ |
-| Fecha último deploy | __DO_LAST_DEPLOY_AT__ |
-| Método (manual / GitHub Actions) | __DO_DEPLOY_METHOD__ |
+| Repo (`__HST_SERVER_PATH__`) | __HST_SERVER_PATH__ |
+| SSH (`__HST_SSH_USER__`) | __HST_SSH_USER__ |
+| Clave local | __HST_SSH_KEY_NAME__ |
+| Fingerprint | __HST_SSH_HOST_FINGERPRINT__ |
+| Rama | `prod` |
+| Repo GitHub | __HST_GITHUB_REPO__ |
 
-## GitHub Actions (CI/CD SSH)
+## Backups / deploy
 
-| Secret | Configurado |
-|--------|-------------|
-| `SSH_HOST` (= `__DO_DROPLET_IPV4__`) | [ ] |
-| `SSH_USER` (= `__DO_SSH_USER__`) | [ ] |
+| Campo | Valor |
+|-------|--------|
+| `__HST_BACKUP_PATH__` | __HST_BACKUP_PATH__ |
+| Cron BD | [ ] |
+| Último commit | __HST_DEPLOYED_COMMIT__ |
+| Último deploy | __HST_LAST_DEPLOY_AT__ |
+| Método | __HST_DEPLOY_METHOD__ |
+
+## GitHub Actions
+
+| Secret | OK |
+|--------|-----|
+| `SSH_HOST` | [ ] |
+| `SSH_USER` | [ ] |
 | `SSH_PRIVATE_KEY` | [ ] |
-| `SSH_KNOWN_HOSTS` (recomendado) | [ ] |
+| `SSH_KNOWN_HOSTS` | [ ] |
 
-## Checklist post-provisión
+## Checklist
 
-- [ ] Droplet creado y accesible por SSH
-- [ ] Cloud Firewall aplicado (22, 80, 443; sin 5432/8080)
-- [ ] DNS de `__DO_API_DOMAIN__` apunta a `__DO_DROPLET_IPV4__`
-- [ ] `.env.prod` en servidor (`chmod 600`), sin subir a git
-- [ ] Pila Compose prod levantada (Caddy + API + Postgres)
-- [ ] Smoke HTTPS OK ([`smoke-https.sh`](smoke-https.sh))
-- [ ] Puertos 5432 y 8080 no accesibles desde Internet
-- [ ] Secretos GitHub configurados para workflow `deploy-prod.yml`
+- [ ] VPS + SSH + firewall (22, 80, 443)
+- [ ] DNS `__HST_API_DOMAIN__` → `__HST_VPS_IPV4__`
+- [ ] `.env.prod` (`chmod 600`)
+- [ ] Compose prod arriba
+- [ ] Smoke [`smoke-https.sh`](smoke-https.sh)
+- [ ] 5432/8080 cerrados desde Internet

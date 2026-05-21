@@ -110,38 +110,32 @@ Workflow: [`.github/workflows/deploy-prod.yml`](../../.github/workflows/deploy-p
 | Paso | Qué hace |
 |------|----------|
 | `test` | `./mvnw test` (JDK 25) |
-| `deploy` | SSH al Droplet: `git pull` en rama `prod` + `docker compose ... up -d --build` |
+| `deploy` | SSH al VPS Hostinger: `git pull` en `prod` + `compose up -d --build` |
 
-Ruta en el servidor (ajustar si cambió `__DO_SERVER_PATH__`): `/opt/sabore/sabore-api`.
+Ruta por defecto: `__HST_SERVER_PATH__` (`/opt/sabore/sabore-api`).
 
 ### Secretos en GitHub (Settings → Secrets → Actions)
 
 | Secret | Contenido |
 |--------|-----------|
-| `SSH_HOST` | IPv4 del Droplet (`__DO_DROPLET_IPV4__`) |
-| `SSH_USER` | Usuario deploy (`__DO_SSH_USER__`) |
-| `SSH_PRIVATE_KEY` | Clave privada PEM (usuario con grupo `docker`) |
-| `SSH_KNOWN_HOSTS` | Opcional; fingerprint SHA256 del host para `appleboy/ssh-action` |
+| `SSH_HOST` | `__HST_VPS_IPV4__` |
+| `SSH_USER` | `__HST_SSH_USER__` |
+| `SSH_PRIVATE_KEY` | Clave PEM (usuario en grupo `docker`) |
+| `SSH_KNOWN_HOSTS` | Opcional; salida de `ssh-keyscan -H __HST_VPS_IPV4__` |
 
-Fingerprint (ejemplo):
+El workflow **no** crea `.env.prod`; debe existir en el servidor antes del primer deploy automático.
 
-```bash
-ssh-keygen -lf <(ssh-keyscan -H __DO_DROPLET_IPV4__ 2>/dev/null) | awk '{print $2}'
-```
-
-El workflow **no** crea `.env.prod` en el servidor; debe existir antes del primer deploy automático.
-
-Guía completa: [digitalocean-droplet.md](digitalocean-droplet.md) · inventario: [templates/inventario-produccion.md](templates/inventario-produccion.md).
+Guía: [hostinger-vps.md](hostinger-vps.md) · [inventario-produccion.md](templates/inventario-produccion.md).
 
 ## Fase 2 (post-MVP)
 
 Mejoras planificadas fuera del alcance actual del repo:
 
-1. **CI/CD (imagen):** publicar la imagen en GHCR; el Droplet hace `pull` en lugar de `build` en cada deploy (hoy: build en el host vía SSH).
+1. **CI/CD (imagen):** publicar imagen en registry; el VPS hace `pull` en lugar de `build` en cada deploy (hoy: build en el host vía SSH).
 2. **Flyway/Liquibase:** migraciones versionadas; eliminar bootstrap con `update`.
 3. **Actuator:** `/actuator/health` solo en red interna o detrás de auth.
 4. **Monitoreo:** Uptime Kuma, alertas de disco, agregación de logs.
-5. **BD gestionada:** RDS/Neon/etc. y Compose solo con `sabore-app` + proxy.
+5. **BD separada:** segundo VPS o servicio gestionado; Compose solo con `sabore-app` + proxy.
 
 ## Incidentes frecuentes
 

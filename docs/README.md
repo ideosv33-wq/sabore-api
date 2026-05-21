@@ -9,4 +9,4 @@
 | [Docker](docker.md)               | Pila Compose, imagen multi-etapa, volúmenes, red, PG 18 y troubleshooting.                         |
 | [Convenciones](conventions.md)    | Arquitectura por módulo, naming es/en, cabecera de archivos `.java`, plantilla para nuevos módulos.|
 | [Infraestructura y deploy MVP](infra/README.md) | VPS, HTTPS (Caddy), firewall, variables prod, runbook y operaciones. No afecta el flujo dev local. |
-| [DigitalOcean Droplet (SysAdmin)](infra/digitalocean-droplet.md) | Deploy prod en DO: inventario `__DO_*__`, CI/CD SSH, pila Compose completa. |
+| [Hostinger VPS (SysAdmin)](infra/hostinger-vps.md) | Deploy prod: inventario `__HST_*__`, CI/CD SSH, pila Compose. |

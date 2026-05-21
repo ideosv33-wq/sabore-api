@@ -104,7 +104,7 @@ En **producción** usa `pg_upgrade` o restaura desde backup; nunca `down -v` con
 El día a día en local **no cambia** (`docker compose up`, `docker-compose.dev.yml`, `./mvnw spring-boot:run`). Para un VPS con solo la API expuesta por HTTPS:
 
 1. Copiá [`.env.prod.example`](../.env.prod.example) a `.env.prod` en el servidor (no versionado).
-2. Seguí el runbook en [`docs/infra/runbook-despliegue.md`](infra/runbook-despliegue.md).
+2. Seguí [hostinger-vps.md](infra/hostinger-vps.md) y el [runbook](infra/runbook-despliegue.md).
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d --build

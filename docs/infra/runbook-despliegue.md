@@ -1,12 +1,11 @@
 # Runbook de despliegue MVP
 
-Pasos ordenados para el primer despliegue en un VPS Linux. Ajustá nombres de dominio y rutas según tu proveedor.
+Pasos técnicos en el **VPS Hostinger** (Ubuntu 24.04). Provision y DNS: [hostinger-vps.md](hostinger-vps.md).
 
-## 1. Provisionar el servidor
+## 1. Servidor
 
-- SO: Ubuntu 22.04/24.04 LTS o Debian 12 (amd64).
-- Tamaño: ver [requisitos-servidor.md](requisitos-servidor.md) (recomendado 2 vCPU, 8 GB RAM, 40 GB SSD).
-- Abrir en el panel del proveedor solo SSH (22) desde tu IP si es posible.
+- Plan KVM: [requisitos-servidor.md](requisitos-servidor.md) (KVM 2 recomendado).
+- Firewall: [templates/hostinger-firewall.md](templates/hostinger-firewall.md) + UFW.
 
 ## 2. Instalar Docker
 
