@@ -28,6 +28,14 @@ public class ImagenArchivoSupport {
 		this.storageProperties = storageProperties;
 	}
 
+	/** Valida formato y tamaño solo si el archivo está presente (p. ej. imagen opcional de plato). */
+	public void validateOptionalImage(MultipartFile file) {
+		if (file == null || file.isEmpty()) {
+			return;
+		}
+		validateImageFile(file);
+	}
+
 	void validateImageFile(MultipartFile file) {
 		if (file == null || file.isEmpty()) {
 			throw new ImagenInvalidaException("La imagen es obligatoria");
