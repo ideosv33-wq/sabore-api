@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.sabore.service.AuthService;
 import com.sabore.dto.auth.LoginRequest;
 import com.sabore.dto.auth.LoginResponseCliente;
+import com.sabore.dto.auth.LoginResponseLocal;
 import com.sabore.config.openapi.AutorizadoPara;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -34,14 +35,13 @@ public class AuthController {
     @AutorizadoPara(publico = true)
     @Operation(summary = "Iniciar sesión", description = "Devuelve un JWT cuyo subject es el email junto con los datos de perfil públicos.")
     public LoginResponseCliente login(@Valid @RequestBody LoginRequest request) {
-        var result = authService.login(request.email(), request.password());
-        
-        // Pass the clean ClienteResponse DTO straight into the response constructor
-        return new LoginResponseCliente(
-            result.accessToken(), 
-            "Bearer", 
-            result.expiresInMs(), 
-            result.usuario()
-        );
+        return authService.login(request.email(), request.password());
+    }
+
+    @PostMapping("/login-local")
+    @AutorizadoPara(publico = true)
+    @Operation(summary = "Iniciar sesión con local", description = "Devuelve un JWT cuyo subject es el email junto con los datos de perfil públicos.")
+    public LoginResponseLocal loginLocal(@Valid @RequestBody LoginRequest request) {
+        return authService.loginLocal(request.email(), request.password());
     }
 }
