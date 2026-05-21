@@ -6,9 +6,10 @@ La aplicación escucha por defecto en `localhost:8080`.
 
 ## OpenAPI / Swagger UI
 
-- **Swagger UI:** <http://localhost:8080/swagger-ui.html>
-- **OpenAPI JSON:** <http://localhost:8080/v3/api-docs>
-- En producción ambos están deshabilitados ([`application-prod.properties`](../src/main/resources/application-prod.properties)).
+- **Swagger UI:** <http://localhost:8080/swagger-ui.html> (desarrollo) · `https://<API_DOMAIN>/swagger-ui.html` (deploy con perfil `prod`)
+- **OpenAPI JSON (contrato público):** <http://localhost:8080/openapi.json> · `https://<API_DOMAIN>/openapi.json` en deploy
+- **Ruta interna SpringDoc** (Swagger UI): `/internal/openapi-spec` — no es la URL del contrato; ver [`OpenApiJsonController`](../src/main/java/com/sabore/config/OpenApiJsonController.java)
+- Con `SPRING_PROFILES_ACTIVE=prod` ambos permanecen habilitados ([`application-prod.properties`](../src/main/resources/application-prod.properties)); al cerrar prod estricta, pasarlos a `false`.
 
 En Swagger UI, cada operación muestra al inicio de la descripción la línea **Roles autorizados** (p. ej. `CLIENTE`, `ADMINISTRADOR` o `Público (sin JWT)`). El JSON OpenAPI incluye la misma información en la extensión `x-roles` por operación. Los controladores declaran el rol con `@AutorizadoPara` ([convención](conventions.md#openapi-roles)).
 

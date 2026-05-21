@@ -1,5 +1,5 @@
 /*
- * Test de integración que comprueba que /v3/api-docs expone el esquema de seguridad Bearer JWT.
+ * Test de integración que comprueba que /openapi.json expone el esquema de seguridad Bearer JWT.
  */
 package com.sabore.config;
 
@@ -22,9 +22,16 @@ class OpenApiDocumentationTest {
 	private MockMvc mockMvc;
 
 	@Test
+	void internalOpenApiSpecPath_servesOpenApiForSwaggerUi() throws Exception {
+		mockMvc.perform(get("/internal/openapi-spec"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.openapi").exists());
+	}
+
+	@Test
 	void apiDocs_withoutAuth_returnsOpenApiJsonWithSecurityScheme() throws Exception {
 		String scheme = "['" + OpenApiConfig.BEARER_JWT_SCHEME + "']";
-		mockMvc.perform(get("/v3/api-docs"))
+		mockMvc.perform(get("/openapi.json"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.openapi").exists())
 				.andExpect(jsonPath("$.components.securitySchemes" + scheme).exists())
@@ -34,25 +41,25 @@ class OpenApiDocumentationTest {
 
 	@Test
 	void apiDocs_loginOperation_exposesAuthorizedRoles() throws Exception {
-		mockMvc.perform(get("/v3/api-docs"))
+		mockMvc.perform(get("/openapi.json"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.paths['/login'].post['x-roles'][0]").value("PUBLICO"))
 				.andExpect(jsonPath("$.paths['/login'].post.description").value(containsString("Roles autorizados")));
 	}
 
 	@Test
-	void apiDocs_clienteYoOperation_exposesClienteRole() throws Exception {
-		mockMvc.perform(get("/v3/api-docs"))
+	void apiDocs_registrarClienteOperation_exposesPublicRole() throws Exception {
+		mockMvc.perform(get("/openapi.json"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.paths['/clientes/yo'].get['x-roles'][0]").value("CLIENTE"));
+				.andExpect(jsonPath("$.paths['/registrar-cliente'].post['x-roles'][0]").value("PUBLICO"));
 	}
 
 	@Test
 	void apiDocs_createPlatoOperation_datosPartUsesJsonMediaType() throws Exception {
-		mockMvc.perform(get("/v3/api-docs"))
+		mockMvc.perform(get("/openapi.json"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath(
-								"$.paths['/locales/yo/platos'].post.requestBody.content['multipart/form-data'].schema.properties.datos.contentMediaType")
+								"$.paths['/locales/yo/platos'].post.requestBody.content['multipart/form-data'].encoding.datos.contentType")
 						.value("application/json"));
 	}
 }

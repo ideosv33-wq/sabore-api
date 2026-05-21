@@ -1,0 +1,12 @@
+# Dominio público de la API (variable de entorno en sabore-proxy).
+# En .env.prod: API_DOMAIN=api.tudominio.com
+{$API_DOMAIN} {
+	encode gzip
+
+	# Alineado con spring.servlet.multipart.max-request-size (310MB)
+	request_body {
+		max_size 310MB
+	}
+
+	reverse_proxy sabore-app:8080
+}

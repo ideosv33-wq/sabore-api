@@ -60,7 +60,7 @@ Mismo comando que CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
   Tipos válidos: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `chore`, `ci`, `build` (ver [`.gitmessage`](../.gitmessage)).
 
 - **Antes de abrir PR:** `./mvnw -B -ntp test` debe pasar. Cualquier cambio de endpoint exige actualizar [`api.md`](api.md) en el mismo PR.
-- CI corre `./mvnw -B -ntp test` en cada PR a `main` ([`ci.yml`](../.github/workflows/ci.yml)). PRs con tests rojos no se mergean.
+- CI corre `./mvnw -B -ntp package` en cada PR a `main` ([`ci.yml`](../.github/workflows/ci.yml); incluye tests y genera `target/app.jar`). PRs con CI rojo no se mergean.
 
 ## Secreto JWT
 

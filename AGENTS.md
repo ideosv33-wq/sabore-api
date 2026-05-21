@@ -47,7 +47,7 @@ Detalle de capas, naming y proceso para añadir funcionalidad en [`docs/conventi
 
 ## Seguridad
 
-- Nunca subir `.env` (plantilla: [`.env.example`](.env.example)). Producción: `JWT_SECRET` fuerte, `SPRING_PROFILES_ACTIVE=prod` ([`application-prod.properties`](src/main/resources/application-prod.properties): `ddl-auto=validate`, SpringDoc off).
+- Nunca subir `.env` (plantilla: [`.env.example`](.env.example)). Producción: `JWT_SECRET` fuerte, `SPRING_PROFILES_ACTIVE=prod` ([`application-prod.properties`](src/main/resources/application-prod.properties): `ddl-auto=update`, OpenAPI/Swagger UI on).
 - Contraseñas con BCrypt; no devolver hashes en JSON.
 
 ## Comandos (cheat sheet)
@@ -60,7 +60,7 @@ docker compose -f docker-compose.dev.yml up -d    # solo Postgres
 docker compose up --build                         # API + BD completos
 ```
 
-Mismo comando de tests que CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Tests no requieren Postgres ([`src/test/resources/application.properties`](src/test/resources/application.properties)).
+CI en [`ci.yml`](.github/workflows/ci.yml): `./mvnw -B -ntp package` (tests + JAR). Local: `./mvnw -B -ntp test` o `package`. Tests no requieren Postgres ([`src/test/resources/application.properties`](src/test/resources/application.properties)).
 
 ## Índice de referencia
 
