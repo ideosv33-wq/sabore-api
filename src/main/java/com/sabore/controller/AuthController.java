@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.sabore.service.AuthService;
 import com.sabore.dto.auth.LoginRequest;
-import com.sabore.dto.auth.LoginResponse;
+import com.sabore.dto.auth.LoginResponseCliente;
 import com.sabore.config.openapi.AutorizadoPara;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -33,11 +33,11 @@ public class AuthController {
     @PostMapping("/login")
     @AutorizadoPara(publico = true)
     @Operation(summary = "Iniciar sesión", description = "Devuelve un JWT cuyo subject es el email junto con los datos de perfil públicos.")
-    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
+    public LoginResponseCliente login(@Valid @RequestBody LoginRequest request) {
         var result = authService.login(request.email(), request.password());
         
         // Pass the clean ClienteResponse DTO straight into the response constructor
-        return new LoginResponse(
+        return new LoginResponseCliente(
             result.accessToken(), 
             "Bearer", 
             result.expiresInMs(), 

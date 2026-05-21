@@ -7,7 +7,7 @@ import com.sabore.dto.cliente.ClienteResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @Schema(description = "Respuesta de inicio de sesión exitosa con token y perfil")
-public record LoginResponse(
+public record LoginResponseCliente(
         @Schema(description = "Valor del token Bearer") String accessToken,
         @Schema(description = "Siempre Bearer en esta API", example = "Bearer") String tokenType,
         @Schema(description = "Tiempo hasta la caducidad en milisegundos") long expiresIn,
