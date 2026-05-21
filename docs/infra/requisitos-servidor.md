@@ -27,7 +27,7 @@ Dominio `.com`: a menudo 1 año incluido con VPS anual; un dominio basta para `a
 ### RAM en la práctica
 
 - Postgres ~0,5–1 GB; JVM ~0,3–0,6 GB reposo, picos multipart hasta **310 MB**/request ([`application.properties`](../../src/main/resources/application.properties)).
-- Límites Compose: app 2G, db 1G, proxy ~256M ([`docker-compose.prod.yml`](../../docker-compose.prod.yml)).
+- Límites Compose: app 2G, db 1G, proxy ~256M ([`docker-compose.prod.yml`](templates/docker-compose.prod.yml)).
 
 En **KVM 1** (4 GB host), en `.env.prod`:
 

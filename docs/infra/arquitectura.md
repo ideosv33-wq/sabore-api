@@ -22,7 +22,7 @@ En producción **solo** `sabore-proxy` publica puertos en el host (`80`, `443`).
 | `sabore-app` | Build [`Dockerfile`](../../Dockerfile) | API REST Java 25 / Spring Boot 4 |
 | `sabore-db` | `postgres:18-alpine` | Persistencia relacional |
 
-Definición base: [`docker-compose.yml`](../../docker-compose.yml). Ajustes de prod: [`docker-compose.prod.yml`](../../docker-compose.prod.yml).
+Definición base: [`docker-compose.yml`](../../docker-compose.yml). Ajustes de prod: [`docker-compose.prod.yml`](templates/docker-compose.prod.yml).
 
 ## Red
 

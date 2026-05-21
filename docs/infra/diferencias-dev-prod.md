@@ -9,16 +9,16 @@ Esta tabla evita mezclar comandos del día a día con el despliegue MVP.
 | Solo Postgres para `./mvnw spring-boot:run` | `docker compose -f docker-compose.dev.yml up -d` | No usar en el VPS |
 | Pila API + BD local | `docker compose up --build` | No usar en el VPS |
 | API en host + BD en Docker | `.env` + `export JWT_SECRET=...` + `./mvnw spring-boot:run` | No usar en el VPS |
-| Pila prod con HTTPS | — | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d --build` |
-| Parar prod | — | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod down` |
-| Logs prod | — | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod logs -f sabore-app` |
+| Pila prod con HTTPS | — | `docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod up -d --build` |
+| Parar prod | — | `docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod down` |
+| Logs prod | — | `docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod logs -f sabore-app` |
 
 ## Archivos de entorno
 
 | Archivo | Uso |
 |---------|-----|
 | `.env` | Desarrollo; copiado de [`.env.example`](../../.env.example) |
-| `.env.prod` | Servidor; copiado de [`.env.prod.example`](../../.env.prod.example) |
+| `.env.prod` | Servidor; copiado de [`.env.prod.example`](templates/.env.prod.example) |
 
 Ambos están en `.gitignore`.
 

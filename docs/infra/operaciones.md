@@ -5,7 +5,7 @@ Tareas recurrentes en el servidor de producción. Comandos asumen directorio del
 Prefijo Compose usado en esta guía:
 
 ```bash
-DC="docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod"
+DC="docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod"
 ```
 
 ## Logs
@@ -36,7 +36,7 @@ $DC exec -T sabore-db pg_dump -U sabore_db sabore | gzip > "/opt/sabore/backups/
 Cron diario (ejemplo, como root o usuario con acceso a Docker):
 
 ```cron
-0 3 * * * cd /opt/sabore/sabore-api && docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod exec -T sabore-db pg_dump -U sabore_db sabore | gzip > /opt/sabore/backups/sabore-$(date +\%Y\%m\%d).sql.gz
+0 3 * * * cd /opt/sabore/sabore-api && docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod exec -T sabore-db pg_dump -U sabore_db sabore | gzip > /opt/sabore/backups/sabore-$(date +\%Y\%m\%d).sql.gz
 ```
 
 Retención: borrar archivos más viejos de 30 días con `find`.
@@ -105,12 +105,14 @@ Caddy renueva automáticamente. Si el certificado falla:
 
 ## Deploy vía GitHub Actions (SSH)
 
-Workflow: [`.github/workflows/deploy-prod.yml`](../../.github/workflows/deploy-prod.yml). Se dispara con **push a `prod`** o **workflow_dispatch**.
+Plantilla (no activa en el repo): [`templates/deploy-prod.yml`](templates/deploy-prod.yml). Copiar a `.github/workflows/deploy-prod.yml` para habilitar. Cuando esté activo, se dispara con **push a `prod`** o **workflow_dispatch**.
 
 | Paso | Qué hace |
 |------|----------|
-| `test` | `./mvnw test` (JDK 25) |
+| `test` | `./mvnw -B -ntp test` (JDK 25) |
 | `deploy` | SSH al VPS Hostinger: `git pull` en `prod` + `compose up -d --build` |
+
+CI en `main` ([`ci.yml`](../../.github/workflows/ci.yml)): job `verify` con `./mvnw -B -ntp package`.
 
 Ruta por defecto: `__HST_SERVER_PATH__` (`/opt/sabore/sabore-api`).
 

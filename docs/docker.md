@@ -103,14 +103,14 @@ En **producción** usa `pg_upgrade` o restaura desde backup; nunca `down -v` con
 
 El día a día en local **no cambia** (`docker compose up`, `docker-compose.dev.yml`, `./mvnw spring-boot:run`). Para un VPS con solo la API expuesta por HTTPS:
 
-1. Copiá [`.env.prod.example`](../.env.prod.example) a `.env.prod` en el servidor (no versionado).
+1. Copiá [`.env.prod.example`](infra/templates/.env.prod.example) a `.env.prod` en la raíz del servidor (no versionado).
 2. Seguí [hostinger-vps.md](infra/hostinger-vps.md) y el [runbook](infra/runbook-despliegue.md).
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d --build
+docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
-El override [`docker-compose.prod.yml`](../docker-compose.prod.yml) añade **Caddy** (puertos 80/443), quita la publicación de `5432` y `8080` en el host y define `restart` y límites de memoria. Índice completo: [`docs/infra/README.md`](infra/README.md).
+El override [`docker-compose.prod.yml`](infra/templates/docker-compose.prod.yml) añade **Caddy** (puertos 80/443), quita la publicación de `5432` y `8080` en el host y define `restart` y límites de memoria. Índice completo: [`docs/infra/README.md`](infra/README.md).
 
 - `SPRING_PROFILES_ACTIVE=prod`, `ddl-auto=update`, `/openapi.json` y Swagger UI habilitados (ver [infra](infra/README.md)).
 - Imagen ejecutada como usuario `spring` (uid 1001).

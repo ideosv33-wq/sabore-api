@@ -60,7 +60,7 @@ docker compose -f docker-compose.dev.yml up -d    # solo Postgres
 docker compose up --build                         # API + BD completos
 ```
 
-Mismo comando de tests que CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Tests no requieren Postgres ([`src/test/resources/application.properties`](src/test/resources/application.properties)).
+CI en [`ci.yml`](.github/workflows/ci.yml): `./mvnw -B -ntp package` (tests + JAR). Local: `./mvnw -B -ntp test` o `package`. Tests no requieren Postgres ([`src/test/resources/application.properties`](src/test/resources/application.properties)).
 
 ## Índice de referencia
 

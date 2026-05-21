@@ -11,7 +11,7 @@ Despliegue en **Hostinger VPS KVM**: API por HTTPS (Caddy), PostgreSQL y JVM sin
 | Primer deploy en el VPS | [runbook-despliegue.md](runbook-despliegue.md) |
 | Inventario | [templates/inventario-produccion.md](templates/inventario-produccion.md) |
 
-CI/CD: [`.github/workflows/deploy-prod.yml`](../../.github/workflows/deploy-prod.yml) (push a `prod`).
+CI en `main`: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml). Deploy automático: plantilla [templates/deploy-prod.yml](templates/deploy-prod.yml) (copiar a `.github/workflows/` cuando esté listo).
 
 ## Índice
 
@@ -37,23 +37,24 @@ CI/CD: [`.github/workflows/deploy-prod.yml`](../../.github/workflows/deploy-prod
 | [inventario-produccion.md](templates/inventario-produccion.md) | Ficha `__HST_*__` |
 | [smoke-https.sh](templates/smoke-https.sh) | Post-deploy |
 | [ssh-config.example](templates/ssh-config.example) | SSH local |
+| [deploy-prod.yml](templates/deploy-prod.yml) | Workflow Actions (plantilla; no activo) |
+| [docker-compose.prod.yml](templates/docker-compose.prod.yml) | Override Compose prod (Caddy, sin puertos BD/API) |
+| [.env.prod.example](templates/.env.prod.example) | Variables prod → copiar a `.env.prod` en el servidor |
 | [Caddyfile](templates/Caddyfile) | Proxy HTTPS |
-
-Override Compose (raíz): [`docker-compose.prod.yml`](../../docker-compose.prod.yml).
 
 ## Checklist pre-producción
 
 - [ ] VPS KVM 2 (o KVM 1 con `JAVA_TOOL_OPTIONS`)
 - [ ] DNS **A** de `API_DOMAIN` → IP del VPS
-- [ ] `.env.prod` desde [`.env.prod.example`](../../.env.prod.example) (`chmod 600`)
+- [ ] `.env.prod` desde [`.env.prod.example`](templates/.env.prod.example) (`chmod 600`)
 - [ ] `JWT_SECRET`, `SPRING_PROFILES_ACTIVE=prod`
 - [ ] `APP_CORS_ALLOWED_ORIGINS` con dominio futuro del front; devs `:8081` vía perfil prod
 - [ ] Firewall: 22, 80, 443; sin 5432/8080 públicos
-- [ ] Secretos GitHub `SSH_*` para `deploy-prod.yml`
+- [ ] (Opcional) Secretos GitHub `SSH_*` y copiar [deploy-prod.yml](templates/deploy-prod.yml) a `.github/workflows/` para CI/CD
 - [ ] Smoke HTTPS
 
 ## Arranque prod
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d --build
+docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod up -d --build
 ```

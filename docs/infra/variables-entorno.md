@@ -3,10 +3,10 @@
 Referencia para el archivo **`.env.prod`** usado con:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
+docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod up -d
 ```
 
-Plantilla versionada: [`.env.prod.example`](../../.env.prod.example) (raíz) y copia en [`templates/.env.prod.example`](templates/.env.prod.example).
+Plantilla versionada: [`.env.prod.example`](templates/.env.prod.example) (copiar a `.env.prod` en la raíz del repo en el servidor).
 
 ## Obligatorias en producción
 
@@ -55,7 +55,7 @@ No usar `exp://` en CORS. Detalle: [seguridad-red.md](seguridad-red.md).
 
 ## Interpolación en Compose
 
-`API_DOMAIN` y credenciales `POSTGRES_*` se usan en `docker-compose.prod.yml` y en el `Caddyfile` (`{$API_DOMAIN}`). Compose sustituye variables del `--env-file` al generar la configuración.
+`API_DOMAIN` y credenciales `POSTGRES_*` se usan en [`docker-compose.prod.yml`](templates/docker-compose.prod.yml) y en el [`Caddyfile`](templates/Caddyfile) (`{$API_DOMAIN}`). Compose sustituye variables del `--env-file` al generar la configuración.
 
 ## Desarrollo vs producción
 

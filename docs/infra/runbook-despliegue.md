@@ -47,7 +47,7 @@ git checkout main   # o un tag de release
 ## 5. Configurar entorno
 
 ```bash
-cp .env.prod.example .env.prod
+cp docs/infra/templates/.env.prod.example .env.prod
 chmod 600 .env.prod
 nano .env.prod   # o vim: rellenar secretos y API_DOMAIN
 ```
@@ -67,7 +67,7 @@ sudo bash docs/infra/templates/ufw-rules.sh
 ## 7. Levantar la pila
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d --build
+docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
 Primera ejecución: el build de `sabore-app` puede tardar varios minutos (Maven dentro de Docker).
@@ -75,9 +75,9 @@ Primera ejecución: el build de `sabore-app` puede tardar varios minutos (Maven 
 ## 8. Verificar contenedores
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod ps
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod logs sabore-proxy
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod logs sabore-app
+docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod ps
+docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod logs sabore-proxy
+docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod logs sabore-app
 ```
 
 Estado esperado: `sabore-db` healthy, `sabore-app` running, `sabore-proxy` running.
@@ -132,7 +132,7 @@ Ambos deben fallar o quedar filtrados.
 cd /opt/sabore/sabore-api
 git fetch origin
 git checkout main && git pull
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d --build
+docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
 Sin `down -v`. Ver [operaciones.md](operaciones.md) si hay cambios de esquema.
@@ -141,5 +141,5 @@ Sin `down -v`. Ver [operaciones.md](operaciones.md) si hay cambios de esquema.
 
 ```bash
 git checkout <commit-anterior>
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d --build
+docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod up -d --build
 ```

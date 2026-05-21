@@ -43,7 +43,7 @@ curl -sI "https://api.tudominio.com/login" -X OPTIONS  # debe responder vía Cad
 
 ## Docker Compose en prod
 
-El override [`docker-compose.prod.yml`](../../docker-compose.prod.yml):
+El override [`docker-compose.prod.yml`](templates/docker-compose.prod.yml):
 
 - Quita `ports` de `sabore-db` y `sabore-app` (`!reset []`).
 - Publica solo `80` y `443` en `sabore-proxy`.

@@ -22,7 +22,7 @@
 3. Verificá tablas:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod \
+docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod \
   exec sabore-db psql -U sabore_db -d sabore -c '\dt'
 ```
 
@@ -43,7 +43,7 @@ Si preferís copiar datos de un entorno local:
 docker compose exec sabore-db pg_dump -U sabore_db sabore > sabore-backup.sql
 
 # En VPS (pila prod levantada)
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod exec -T sabore-db \
+docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod exec -T sabore-db \
   psql -U sabore_db -d sabore < sabore-backup.sql
 ```
 

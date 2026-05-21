@@ -64,7 +64,7 @@ sudo mkdir -p /opt/sabore && sudo chown __HST_SSH_USER__:__HST_SSH_USER__ /opt/s
 cd /opt/sabore
 git clone https://github.com/__HST_GITHUB_REPO__.git sabore-api
 cd sabore-api && git checkout prod 2>/dev/null || git checkout -b prod origin/prod
-cp .env.prod.example .env.prod && chmod 600 .env.prod
+cp docs/infra/templates/.env.prod.example .env.prod && chmod 600 .env.prod
 ```
 
 | Variable | Valor |
@@ -82,7 +82,7 @@ Detalle: [variables-entorno.md](variables-entorno.md).
 
 ```bash
 cd __HST_SERVER_PATH__
-docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d --build
+docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
 Smoke (laptop, tras DNS):
@@ -94,14 +94,16 @@ bash docs/infra/templates/smoke-https.sh
 
 ## 6. CI/CD (GitHub Actions)
 
-Workflow: [`.github/workflows/deploy-prod.yml`](../../.github/workflows/deploy-prod.yml).
+Deploy automático **no está habilitado** en el repositorio. Plantilla: [`templates/deploy-prod.yml`](templates/deploy-prod.yml) — copiar a `.github/workflows/deploy-prod.yml` cuando el VPS y los secretos estén listos.
 
-| Evento | Acción |
+| Evento (con workflow activo) | Acción |
 |--------|--------|
 | Push a `prod` | Tests + SSH + `git pull` + `compose up -d --build` |
 | `workflow_dispatch` | Igual, manual |
 
-Secretos (Settings → Actions):
+Hasta entonces, deploy manual en el VPS (ver [sysadmin-guia-rapida.md](sysadmin-guia-rapida.md)).
+
+Secretos (Settings → Actions), antes de activar el workflow:
 
 | Secret | Valor |
 |--------|--------|

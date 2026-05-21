@@ -15,7 +15,7 @@ Sabore API en **Hostinger VPS**. Detalle: [hostinger-vps.md](hostinger-vps.md).
 
 ```bash
 cd __HST_SERVER_PATH__
-DC="docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod"
+DC="docker compose -f docker-compose.yml -f docs/infra/templates/docker-compose.prod.yml --env-file .env.prod"
 ```
 
 ```bash
@@ -25,9 +25,9 @@ $DC logs -f sabore-proxy
 git fetch origin && git checkout prod && git pull && $DC up -d --build
 ```
 
-## Deploy GitHub
+## Deploy GitHub (opcional)
 
-Push a `prod` o **Actions → Deploy API (prod)**. Secretos: `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, opcional `SSH_KNOWN_HOSTS`. Ver [operaciones.md](operaciones.md#deploy-vía-github-actions-ssh).
+El workflow de deploy **no corre** hasta copiar [templates/deploy-prod.yml](templates/deploy-prod.yml) a `.github/workflows/`. Entonces: push a `prod` o **Actions → Deploy API (prod)** con secretos `SSH_*`. Ver [operaciones.md](operaciones.md#deploy-vía-github-actions-ssh).
 
 ## Smoke
 
