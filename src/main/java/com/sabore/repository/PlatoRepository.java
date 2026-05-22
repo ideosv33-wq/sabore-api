@@ -15,13 +15,37 @@ import com.sabore.model.Plato;
 
 public interface PlatoRepository extends JpaRepository<Plato, Long> {
 
-	List<Plato> findByLocalIdOrderByNombreAsc(Long localId);
+	@Query(
+			"""
+			SELECT DISTINCT p FROM Plato p
+			LEFT JOIN FETCH p.categorias
+			LEFT JOIN FETCH p.promociones
+			WHERE p.local.id = :localId
+			ORDER BY p.nombre ASC
+			""")
+	List<Plato> findByLocalIdOrderByNombreAsc(@Param("localId") Long localId);
 
-	List<Plato> findByLocalIdAndEstaDisponibleOrderByNombreAsc(Long localId, boolean estaDisponible);
+	@Query(
+			"""
+			SELECT DISTINCT p FROM Plato p
+			LEFT JOIN FETCH p.categorias
+			LEFT JOIN FETCH p.promociones
+			WHERE p.local.id = :localId AND p.estaDisponible = :estaDisponible
+			ORDER BY p.nombre ASC
+			""")
+	List<Plato> findByLocalIdAndEstaDisponibleOrderByNombreAsc(
+			@Param("localId") Long localId, @Param("estaDisponible") boolean estaDisponible);
 
 	Optional<Plato> findByIdAndLocalId(Long id, Long localId);
 
-	@Query("SELECT p FROM Plato p JOIN FETCH p.local WHERE p.id = :id AND p.local.id = :localId")
+	@Query(
+			"""
+			SELECT DISTINCT p FROM Plato p
+			JOIN FETCH p.local
+			LEFT JOIN FETCH p.categorias
+			LEFT JOIN FETCH p.promociones
+			WHERE p.id = :id AND p.local.id = :localId
+			""")
 	Optional<Plato> findByIdAndLocalIdWithLocal(@Param("id") Long id, @Param("localId") Long localId);
 
 	boolean existsByLocalIdAndNombreIgnoreCase(Long localId, String nombre);

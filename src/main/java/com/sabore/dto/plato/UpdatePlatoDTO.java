@@ -3,6 +3,8 @@
  */
 package com.sabore.dto.plato;
 
+import java.util.List;
+
 import com.sabore.validation.TextoAlfanumerico;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -21,5 +23,9 @@ public record UpdatePlatoDTO(
 				@Schema(example = "450.0")
 				Float precio,
 		@Schema(example = "true")
-				Boolean estaDisponible) {
+				Boolean estaDisponible,
+		@Schema(description = "Reemplaza categorías si se envía (mínimo 1 id; validado en servicio)")
+				List<Long> categoriaIds,
+		@Schema(description = "Reemplaza promociones si se envía (lista vacía quita todas)")
+				List<Long> promocionIds) {
 }

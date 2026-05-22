@@ -30,16 +30,19 @@ public class JacksonConfig {
 	 * Bean explícito: Spring Boot 4 no siempre registra {@code ObjectMapper}, pero
 	 * los manejadores JSON de seguridad lo necesitan inyectado.
 	 */
-	@Bean
-	@Primary
-	public JsonMapper objectMapper() {
-		SimpleModule dateModule = new SimpleModule();
+	private static SimpleModule saboreDateModule() {
+		SimpleModule dateModule = new SimpleModule("SaboreApiDates");
 		dateModule.addSerializer(LocalDate.class, new LocalDateSerializer(FECHA_API));
 		dateModule.addDeserializer(LocalDate.class, new LocalDateDeserializer(FECHA_API));
 		dateModule.addSerializer(Instant.class, new InstantApiSerializer());
+		return dateModule;
+	}
 
+	@Bean
+	@Primary
+	public JsonMapper objectMapper() {
 		return JsonMapper.builder()
-				.addModule(dateModule)
+				.addModule(saboreDateModule())
 				.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
 				.build();
 	}

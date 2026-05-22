@@ -4,7 +4,9 @@
 package com.sabore.service;
 
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -15,30 +17,42 @@ import com.sabore.dto.plato.FilterPlatoDTO;
 import com.sabore.dto.plato.NewPlatoDTO;
 import com.sabore.dto.plato.PlatoResponse;
 import com.sabore.dto.plato.UpdatePlatoDTO;
+import com.sabore.exception.CategoriaNotFoundException;
 import com.sabore.exception.LocalNoHabilitadoException;
 import com.sabore.exception.PlatoNombreDuplicadoException;
 import com.sabore.exception.PlatoNotFoundException;
+import com.sabore.exception.PromocionNotFoundException;
 import com.sabore.exception.UsuarioNotFoundException;
+import com.sabore.model.Categoria;
 import com.sabore.model.Local;
 import com.sabore.model.Plato;
+import com.sabore.model.Promocion;
 import com.sabore.model.enums.EstadoLocal;
 import com.sabore.model.enums.Rol;
+import com.sabore.repository.CategoriaRepository;
 import com.sabore.repository.LocalRepository;
 import com.sabore.repository.PlatoRepository;
+import com.sabore.repository.PromocionRepository;
 
 @Service
 public class PlatoService {
 
 	private final PlatoRepository platoRepository;
 	private final LocalRepository localRepository;
+	private final CategoriaRepository categoriaRepository;
+	private final PromocionRepository promocionRepository;
 	private final AlmacenamientoImagenPlatoService almacenamientoImagenPlatoService;
 
 	public PlatoService(
 			PlatoRepository platoRepository,
 			LocalRepository localRepository,
+			CategoriaRepository categoriaRepository,
+			PromocionRepository promocionRepository,
 			AlmacenamientoImagenPlatoService almacenamientoImagenPlatoService) {
 		this.platoRepository = platoRepository;
 		this.localRepository = localRepository;
+		this.categoriaRepository = categoriaRepository;
+		this.promocionRepository = promocionRepository;
 		this.almacenamientoImagenPlatoService = almacenamientoImagenPlatoService;
 	}
 
@@ -61,13 +75,17 @@ public class PlatoService {
 		plato.setEstaDisponible(request.estaDisponible() == null || request.estaDisponible());
 		plato = platoRepository.save(plato);
 
+		plato.setCategorias(resolveCategorias(request.categoriaIds()));
+		plato.setPromociones(resolvePromocionesOpcional(local.getId(), request.promocionIds()));
+		plato = platoRepository.save(plato);
+
 		if (imagen != null && !imagen.isEmpty()) {
 			String ruta = almacenamientoImagenPlatoService.storeImagenPlato(local.getId(), plato.getId(), imagen);
 			plato.setRutaImagen(ruta);
 			plato = platoRepository.save(plato);
 		}
 
-		return PlatoResponse.from(plato);
+		return reloadPlatoResponse(local.getId(), plato.getId());
 	}
 
 	@Transactional(readOnly = true)
@@ -119,14 +137,23 @@ public class PlatoService {
 		if (request.estaDisponible() != null) {
 			plato.setEstaDisponible(request.estaDisponible());
 		}
+		if (request.categoriaIds() != null) {
+			if (request.categoriaIds().isEmpty()) {
+				throw new CategoriaNotFoundException("Debe indicar al menos una categoría");
+			}
+			plato.setCategorias(resolveCategorias(request.categoriaIds()));
+		}
+		if (request.promocionIds() != null) {
+			plato.setPromociones(resolvePromocionesOpcional(local.getId(), request.promocionIds()));
+		}
 		if (imagen != null && !imagen.isEmpty()) {
 			almacenamientoImagenPlatoService.deleteImagenIfExists(plato.getRutaImagen());
 			String ruta = almacenamientoImagenPlatoService.storeImagenPlato(local.getId(), plato.getId(), imagen);
 			plato.setRutaImagen(ruta);
 		}
 
-		plato = platoRepository.save(plato);
-		return PlatoResponse.from(plato);
+		platoRepository.save(plato);
+		return reloadPlatoResponse(local.getId(), plato.getId());
 	}
 
 	@Transactional
@@ -154,6 +181,37 @@ public class PlatoService {
 		return new PathHolder(
 				almacenamientoImagenPlatoService.readImagenPlato(plato.getRutaImagen()),
 				plato.getRutaImagen());
+	}
+
+	private PlatoResponse reloadPlatoResponse(Long localId, Long platoId) {
+		Plato plato = platoRepository
+				.findByIdAndLocalIdWithLocal(platoId, localId)
+				.orElseThrow(() -> new PlatoNotFoundException("Plato no encontrado: " + platoId));
+		return PlatoResponse.from(plato);
+	}
+
+	private Set<Categoria> resolveCategorias(List<Long> ids) {
+		if (ids == null || ids.isEmpty()) {
+			throw new CategoriaNotFoundException("Debe seleccionar al menos una categoría");
+		}
+		Set<Long> uniqueIds = new HashSet<>(ids);
+		if (categoriaRepository.countByIdIn(uniqueIds) != uniqueIds.size()) {
+			throw new CategoriaNotFoundException("Una o más categorías no existen");
+		}
+		return new HashSet<>(categoriaRepository.findAllById(uniqueIds));
+	}
+
+	private Set<Promocion> resolvePromocionesOpcional(Long localId, List<Long> ids) {
+		if (ids == null || ids.isEmpty()) {
+			return Set.of();
+		}
+		Set<Long> uniqueIds = new HashSet<>(ids);
+		List<Promocion> promociones = promocionRepository.findByIdInAndLocalId(uniqueIds, localId);
+		if (promociones.size() != uniqueIds.size()) {
+			throw new PromocionNotFoundException(
+					"Una o más promociones no existen o no pertenecen a este local");
+		}
+		return new HashSet<>(promociones);
 	}
 
 	private void assertNombreDisponible(Long localId, String nombre, Long platoIdExcluido) {

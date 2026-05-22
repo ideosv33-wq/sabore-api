@@ -1,7 +1,10 @@
 /*
- * Plato de comida ofrecido por un local: nombre, descripción, precio, disponibilidad e imagen opcional.
+ * Plato de comida ofrecido por un local: nombre, descripción, precio, disponibilidad, imagen y relaciones.
  */
 package com.sabore.model;
+
+import java.util.HashSet;
+import java.util.Set;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -10,6 +13,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
@@ -43,6 +48,20 @@ public class Plato {
 
 	@Column(name = "ruta_imagen", length = 500)
 	private String rutaImagen;
+
+	@ManyToMany(fetch = FetchType.LAZY)
+	@JoinTable(
+			name = "plato_categorias",
+			joinColumns = @JoinColumn(name = "plato_id"),
+			inverseJoinColumns = @JoinColumn(name = "categoria_id"))
+	private Set<Categoria> categorias = new HashSet<>();
+
+	@ManyToMany(fetch = FetchType.LAZY)
+	@JoinTable(
+			name = "plato_promociones",
+			joinColumns = @JoinColumn(name = "plato_id"),
+			inverseJoinColumns = @JoinColumn(name = "promocion_id"))
+	private Set<Promocion> promociones = new HashSet<>();
 
 	protected Plato() {
 	}
@@ -100,5 +119,21 @@ public class Plato {
 
 	public void setRutaImagen(String rutaImagen) {
 		this.rutaImagen = rutaImagen;
+	}
+
+	public Set<Categoria> getCategorias() {
+		return categorias;
+	}
+
+	public void setCategorias(Set<Categoria> categorias) {
+		this.categorias = categorias != null ? new HashSet<>(categorias) : new HashSet<>();
+	}
+
+	public Set<Promocion> getPromociones() {
+		return promociones;
+	}
+
+	public void setPromociones(Set<Promocion> promociones) {
+		this.promociones = promociones != null ? new HashSet<>(promociones) : new HashSet<>();
 	}
 }

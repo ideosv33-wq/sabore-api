@@ -3,7 +3,14 @@
  */
 package com.sabore.dto.plato;
 
+import java.util.Comparator;
+import java.util.List;
+
+import com.sabore.dto.categoria.CategoriaResponse;
+import com.sabore.dto.promocion.PromocionResumenDTO;
+import com.sabore.model.Categoria;
 import com.sabore.model.Plato;
+import com.sabore.model.Promocion;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -16,7 +23,9 @@ public record PlatoResponse(
 		float precio,
 		boolean estaDisponible,
 		String rutaImagen,
-		String imagenUrl) {
+		String imagenUrl,
+		List<CategoriaResponse> categorias,
+		List<PromocionResumenDTO> promociones) {
 
 	public static PlatoResponse from(Plato plato) {
 		return from(plato, null);
@@ -28,6 +37,14 @@ public record PlatoResponse(
 		if (resolvedUrl == null && path != null && !path.isBlank()) {
 			resolvedUrl = "/locales/yo/platos/" + plato.getId() + "/imagen";
 		}
+		List<CategoriaResponse> categoriasDto = plato.getCategorias().stream()
+				.sorted(Comparator.comparing(Categoria::getNombre))
+				.map(CategoriaResponse::from)
+				.toList();
+		List<PromocionResumenDTO> promocionesDto = plato.getPromociones().stream()
+				.sorted(Comparator.comparing(Promocion::getFechaInicio).thenComparing(Promocion::getId))
+				.map(PromocionResumenDTO::from)
+				.toList();
 		return new PlatoResponse(
 				plato.getId(),
 				plato.getLocal().getId(),
@@ -36,6 +53,8 @@ public record PlatoResponse(
 				plato.getPrecio(),
 				plato.isEstaDisponible(),
 				path,
-				resolvedUrl);
+				resolvedUrl,
+				categoriasDto,
+				promocionesDto);
 	}
 }

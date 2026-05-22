@@ -1,5 +1,5 @@
 /*
- * Configuración de Spring Security: cadena de filtros stateless, CORS, rutas públicas y protección JWT en /usuarios/**.
+ * Configuración de Spring Security: cadena de filtros stateless, CORS, rutas públicas y protección JWT en rutas autenticadas.
  */
 package com.sabore.config.security;
 
@@ -55,7 +55,7 @@ public class SecurityConfig {
 						.permitAll()
 						.requestMatchers(HttpMethod.POST, "/locales/solicitudes")
 						.permitAll()
-						.requestMatchers("/clientes/**", "/locales/**", "/administradores/**")
+						.requestMatchers("/clientes/**", "/locales/**", "/administradores/**", "/categorias", "/categorias/**")
 						.authenticated()
 						.anyRequest()
 						.permitAll())

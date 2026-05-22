@@ -18,7 +18,7 @@ En Swagger UI, cada operación muestra al inicio de la descripción la línea **
 - JWT **HS256** firmado con `JWT_SECRET` / `app.jwt.secret`. Subject = email.
 - Header obligatorio en rutas protegidas: `Authorization: Bearer <accessToken>`.
 - Rutas públicas: ver tabla [Endpoints públicos](#endpoints-publicos). `OPTIONS /**` (CORS) también es público.
-- Rutas protegidas (JWT): `/clientes/**`, `/locales/**`, `/administradores/**` ([`SecurityConfig`](../src/main/java/com/sabore/config/security/SecurityConfig.java)).
+- Rutas protegidas (JWT): `/clientes/**`, `/locales/**`, `/administradores/**`, `/categorias`, `/categorias/**` ([`SecurityConfig`](../src/main/java/com/sabore/config/security/SecurityConfig.java)).
 - Cada rol usa solo su prefijo `/{rol}/yo` para cuenta y avatar; la autorización fina es en servicio (email del JWT + tipo de cuenta).
 - CORS configurable con `APP_CORS_ALLOWED_ORIGINS` (CSV).
 
@@ -77,6 +77,40 @@ JWT de una cuenta con rol `LOCAL`. Cuenta y avatar bajo `/locales/yo`; imágenes
 | `GET` | `/locales/yo/foto` | Descargar avatar propio (permitido aunque esté bloqueado). |
 | `GET` | `/locales/yo/solicitud` | Estado de la solicitud de alta (permitido aunque esté bloqueado). |
 | `GET` | `/locales/solicitudes/{id}/imagenes/{orden}` | Imagen de producto de **su** solicitud ([`FotoSolicitudLocalController`](../src/main/java/com/sabore/controller/FotoSolicitudLocalController.java); no es avatar). |
+| `GET` | `/categorias` | Catálogo global de categorías ordenado por nombre ([`CategoriaController`](../src/main/java/com/sabore/controller/CategoriaController.java)). Requiere cuenta `LOCAL` válida. Al arrancar, [`CategoriaInitializer`](../src/main/java/com/sabore/service/CategoriaInitializer.java) crea las categorías base si la tabla está vacía (sin endpoint de alta). |
+
+Catálogo inicial (BD vacía; ids **1–6** en este orden):
+
+| id | nombre |
+|----|--------|
+| 1 | Carnes |
+| 2 | Pastas |
+| 3 | Pizzas |
+| 4 | Hamburguesas |
+| 5 | Ensaladas |
+| 6 | Postres |
+
+#### Promociones del local
+
+JWT de rol `LOCAL`. Alta, actualización y eliminación exigen `EstadoLocal=HABILITADO`; listado y detalle solo requieren cuenta `LOCAL` válida. Una promoción **no exige** platos asociados al crearse. Controlador: [`PromocionController`](../src/main/java/com/sabore/controller/PromocionController.java).
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| `POST` | `/locales/yo/promociones` | Alta de promoción. `201 Created` + [`PromocionResponse`](../src/main/java/com/sabore/dto/promocion/PromocionResponse.java). Body JSON. |
+| `GET` | `/locales/yo/promociones` | Lista promociones del local (orden: `fechaInicio` descendente). |
+| `GET` | `/locales/yo/promociones/{id}` | Detalle de una promoción propia. |
+| `PUT` | `/locales/yo/promociones/{id}` | Actualización parcial. Body JSON. |
+| `DELETE` | `/locales/yo/promociones/{id}` | Elimina la promoción. `204 No Content`. |
+
+Validaciones en alta (`NewPromocionDTO`):
+
+- `fechaInicio` / `fechaFin`: obligatorias (`LocalDate`, JSON `dd/MM/yyyy`); en servicio `fechaFin >= fechaInicio`.
+- `diaAplica`: **opcional**; enum `DiaSemana` (`LUNES` … `DOMINGO`). Si se omite o es `null`, la promoción aplica **todos los días** dentro del rango de fechas. En BD ya creada, aplicar una vez [`scripts/sql/promociones-dia-aplica-nullable.sql`](../scripts/sql/promociones-dia-aplica-nullable.sql) (`ddl-auto=update` no quita `NOT NULL` solo).
+- `porcentajeDescuento`: obligatorio, entero **1–100**.
+
+Validaciones en actualización (`UpdatePromocionDTO`): todos los campos opcionales; mismas reglas de formato y fechas al enviarse.
+
+- `diaAplica`: omitir la propiedad para no cambiar el día; enviar `"MARTES"` (u otro valor) para un solo día; enviar `null` para pasar a **todos los días**.
 
 #### Menú de platos (CU-L2)
 
@@ -98,9 +132,20 @@ Validaciones en `datos` de alta (`NewPlatoDTO`):
 - `descripcion`: obligatorio, máx. 150 caracteres.
 - `precio`: obligatorio, número positivo.
 - `estaDisponible`: opcional; por defecto `true` si se omite.
+- `categoriaIds`: obligatorio, lista no vacía; ids de categorías **globales** existentes en BD.
+- `promocionIds`: opcional; ids de promociones del **mismo local** (0..*). Si se omite o es `[]`, el plato queda sin promociones.
 - `imagen`: JPG/JPEG/PNG, máx. 10 MB (opcional).
 
 Validaciones en `datos` de actualización (`UpdatePlatoDTO`): todos los campos opcionales; mismas reglas de formato cuando se envían.
+
+**Categorías y promociones en platos** ([`PlatoResponse`](../src/main/java/com/sabore/dto/plato/PlatoResponse.java)):
+
+- `GET` (lista y detalle) devuelve `categorias` y `promociones` (resumen con `id`, fechas, `diaAplica` — `null` = todos los días —, `porcentajeDescuento`).
+- Si en `PUT` se envía `categoriaIds`, **reemplaza** todas las categorías (mínimo 1 id; validado en servicio).
+- Si en `PUT` se envía `promocionIds`, **reemplaza** todas las asociaciones con promociones del local (`[]` quita todas; si se omite el campo, no cambia el vínculo).
+- Para **quitar** una promoción de un plato o **añadir** otra sin tocar el resto del menú, el cliente debe enviar la lista completa deseada (p. ej. leer el plato con `GET`, ajustar ids y `PUT`).
+
+Relación N:M: tabla `plato_promociones`. La promoción sigue existiendo al desasociarla del plato; solo se borra el enlace.
 
 ### Rol ADMINISTRADOR
 
@@ -148,16 +193,34 @@ TOKEN=$(curl -s -X POST http://localhost:8080/login \
 curl -s http://localhost:8080/clientes/yo -H "Authorization: Bearer $TOKEN"
 ```
 
-Crear plato (local autenticado y habilitado; reemplaza `TOKEN` y rutas de imagen):
+Listar categorías globales (local autenticado; se cargan al arrancar la API si la tabla estaba vacía):
 
 ```bash
-# datos JSON en archivo temporal
+curl -s http://localhost:8080/categorias -H "Authorization: Bearer $TOKEN"
+```
+
+Crear promoción y asociarla a un plato (mismo `TOKEN` de local habilitado):
+
+```bash
+curl -s -X POST http://localhost:8080/locales/yo/promociones \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "fechaInicio": "01/06/2026",
+    "fechaFin": "30/06/2026",
+    "diaAplica": "VIERNES",
+    "porcentajeDescuento": 15
+  }'
+
+# Alta de plato con categorías obligatorias y promociones opcionales
 cat > /tmp/plato-datos.json <<'EOF'
 {
   "nombre": "Pizza muzzarella",
   "descripcion": "Masa fina con mozzarella",
   "precio": 450.0,
-  "estaDisponible": true
+  "estaDisponible": true,
+  "categoriaIds": [1, 2],
+  "promocionIds": [1]
 }
 EOF
 
@@ -165,6 +228,15 @@ curl -s -X POST http://localhost:8080/locales/yo/platos \
   -H "Authorization: Bearer $TOKEN" \
   -F 'datos=@/tmp/plato-datos.json;type=application/json' \
   -F 'imagen=@/ruta/local/plato.jpg;type=image/jpeg'
+
+# Quitar promoción 2 del plato 4 y dejar solo la 1 (reemplazo de lista)
+cat > /tmp/plato-update.json <<'EOF'
+{ "promocionIds": [1] }
+EOF
+
+curl -s -X PUT http://localhost:8080/locales/yo/platos/4 \
+  -H "Authorization: Bearer $TOKEN" \
+  -F 'datos=@/tmp/plato-update.json;type=application/json'
 ```
 
 Cambiar contraseña del administrador inicial:
@@ -194,10 +266,10 @@ Content-Type: `application/problem+json`. Códigos habituales:
 
 | Status | Caso                                                                          |
 |--------|-------------------------------------------------------------------------------|
-| 400    | Validación de cuerpo o imagen inválida (`Validación fallida`, `Imagen inválida`). |
+| 400    | Validación de cuerpo o imagen inválida (`Validación fallida`, `Imagen inválida`); fechas de promoción inválidas (`Fechas de promoción inválidas`). |
 | 401    | JWT ausente, inválido o credenciales incorrectas (`Credenciales inválidas`).  |
 | 403    | Recurso de otro rol o usuario, cuenta `BLOQUEADO` al login, o local no habilitado (`Local no habilitado`). |
-| 404    | Usuario, cliente, local, solicitud o plato no encontrado.                     |
+| 404    | Usuario, cliente, local, solicitud, plato, categoría o promoción no encontrado. |
 | 409    | `email`, `ci` o `rut` duplicados; solicitud ya resuelta; nombre de plato duplicado en el mismo local. |
 
 Validación 400 incluye objeto `errors` por campo:

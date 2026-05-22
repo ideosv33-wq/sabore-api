@@ -14,6 +14,7 @@
 | Nuevas entidades o columnas en el código | Añade tablas/columnas que falten |
 | Columnas eliminadas del código | **No** las borra de PostgreSQL (Hibernate no hace drop automático en `update`) |
 | Cambios de tipo incompatibles | Puede **fallar** el arranque; requiere script SQL manual |
+| Quitar `NOT NULL` de una columna existente | **No** lo hace solo; ejecutar script SQL (p. ej. [`promociones-dia-aplica-nullable.sql`](../../scripts/sql/promociones-dia-aplica-nullable.sql)) |
 
 ## Primer despliegue
 

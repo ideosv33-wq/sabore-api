@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -20,18 +21,21 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-import com.sabore.exception.InvalidCredentialsException;
-import com.sabore.exception.UsuarioBloqueadoException;
+import com.sabore.exception.CategoriaNotFoundException;
 import com.sabore.exception.CiYaExisteException;
 import com.sabore.exception.EmailYaExisteException;
 import com.sabore.exception.ImagenInvalidaException;
 import com.sabore.exception.ImagenesSolicitudInvalidaException;
-import com.sabore.exception.SolicitudNotFoundException;
-import com.sabore.exception.SolicitudYaResueltaException;
+import com.sabore.exception.InvalidCredentialsException;
 import com.sabore.exception.LocalNoHabilitadoException;
 import com.sabore.exception.PlatoNombreDuplicadoException;
 import com.sabore.exception.PlatoNotFoundException;
+import com.sabore.exception.PromocionFechasInvalidasException;
+import com.sabore.exception.PromocionNotFoundException;
 import com.sabore.exception.RutYaExisteException;
+import com.sabore.exception.SolicitudNotFoundException;
+import com.sabore.exception.SolicitudYaResueltaException;
+import com.sabore.exception.UsuarioBloqueadoException;
 import com.sabore.exception.UsuarioNotFoundException;
 
 @RestControllerAdvice
@@ -114,6 +118,27 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
 	}
 
+	@ExceptionHandler(CategoriaNotFoundException.class)
+	ResponseEntity<ProblemDetail> handleCategoriaNotFound(CategoriaNotFoundException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+		pd.setTitle("Categoría no encontrada");
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+	}
+
+	@ExceptionHandler(PromocionNotFoundException.class)
+	ResponseEntity<ProblemDetail> handlePromocionNotFound(PromocionNotFoundException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+		pd.setTitle("Promoción no encontrada");
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+	}
+
+	@ExceptionHandler(PromocionFechasInvalidasException.class)
+	ResponseEntity<ProblemDetail> handlePromocionFechasInvalidas(PromocionFechasInvalidasException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+		pd.setTitle("Fechas de promoción inválidas");
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
+	}
+
 	@ExceptionHandler(InvalidCredentialsException.class)
 	ResponseEntity<ProblemDetail> handleInvalidCredentials(InvalidCredentialsException ex) {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
@@ -145,6 +170,27 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				"Se ha violado una restricción de datos (p. ej. clave duplicada).");
 		pd.setTitle("Conflicto");
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleHttpMessageNotReadable(
+			HttpMessageNotReadableException ex,
+			HttpHeaders headers,
+			HttpStatusCode status,
+			WebRequest request) {
+
+		String detail =
+				"No se pudo leer el cuerpo JSON. Las fechas deben usar el formato dd/MM/yyyy (p. ej. 01/06/2026).";
+		Throwable cause = ex.getMostSpecificCause();
+		if (cause != null && cause.getMessage() != null && !cause.getMessage().isBlank()) {
+			detail = detail + " Detalle: " + cause.getMessage();
+		}
+
+		ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
+		problemDetail.setTitle("Cuerpo de solicitud inválido");
+		problemDetail.setProperty("formatoFecha", "dd/MM/yyyy");
+
+		return handleExceptionInternal(ex, problemDetail, headers, status, request);
 	}
 
 	@Override
