@@ -47,7 +47,7 @@ public class SolicitudImagen {
 		return solicitud;
 	}
 
-	void setSolicitud(Solicitud solicitud) {
+	public void setSolicitud(Solicitud solicitud) {
 		this.solicitud = solicitud;
 	}
 
