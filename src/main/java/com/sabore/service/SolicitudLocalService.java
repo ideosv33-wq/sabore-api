@@ -54,7 +54,7 @@ public class SolicitudLocalService {
                 .findByEmail(email)
                 .orElseThrow(() -> new UsuarioNotFoundException(
                     "Local no encontrado: " + email));
-        boolean yaExiste = solicitudRepository.existsByLocalAndEstado(local, Estado.PENDIENTE);
+        
 
 
         Solicitud solicitud = new Solicitud(local, datos.descripcion().trim());
