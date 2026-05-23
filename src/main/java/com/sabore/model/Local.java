@@ -163,6 +163,10 @@ public class Local extends Usuario {
 		return estaDisponible;
 	}
 
+	public void setEstaDisponible(DisponibilidadLocal estaDisponible) {
+		this.estaDisponible = estaDisponible;
+	}
+
 	public EstadoLocal getEstaHabilitado() {
 		return estaHabilitado;
 	}
