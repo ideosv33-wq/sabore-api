@@ -29,6 +29,6 @@ jobs:
 
       - name: Tests y empaquetado (target/app.jar)
         env:
-          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
-          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_USERNAME: ${{ vars.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ vars.MAIL_PASSWORD }}
         run: ./mvnw -B -ntp package
