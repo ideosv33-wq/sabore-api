@@ -28,4 +28,7 @@ jobs:
           cache: maven
 
       - name: Tests y empaquetado (target/app.jar)
+        env:
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
         run: ./mvnw -B -ntp package
