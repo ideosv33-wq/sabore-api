@@ -67,17 +67,22 @@ JWT de una cuenta con rol `CLIENTE`. Cuenta y avatar solo bajo `/clientes/yo`.
 
 ### Rol LOCAL
 
-JWT de una cuenta con rol `LOCAL`. Cuenta y avatar bajo `/locales/yo`; imágenes de producto de la solicitud bajo `/locales/solicitudes/{id}/imagenes/{orden}`.
+JWT de una cuenta con rol `LOCAL`. Perfil y disponibilidad operativa bajo `/locales/yo` ([`LocalController`](../src/main/java/com/sabore/controller/LocalController.java)); menú y promociones en subrutas `/locales/yo/platos` y `/locales/yo/promociones`.
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `GET` | `/locales/yo` | Perfil del local autenticado. |
-| `PUT` | `/locales/yo` | Actualización parcial. Requiere `EstadoLocal=HABILITADO`. No modifica `email`, `rut` ni `razonSocial`. |
-| `PUT` | `/locales/yo/foto` | Subir avatar. Requiere local habilitado operativamente. |
-| `GET` | `/locales/yo/foto` | Descargar avatar propio (permitido aunque esté bloqueado). |
-| `GET` | `/locales/yo/solicitud` | Estado de la solicitud de alta (permitido aunque esté bloqueado). |
-| `GET` | `/locales/solicitudes/{id}/imagenes/{orden}` | Imagen de producto de **su** solicitud ([`FotoSolicitudLocalController`](../src/main/java/com/sabore/controller/FotoSolicitudLocalController.java); no es avatar). |
+| `GET` | `/locales/yo` | Perfil del local autenticado. `200 OK` + [`LocalResponse`](../src/main/java/com/sabore/dto/local/LocalResponse.java) (incluye `estaDisponible`). Solo requiere cuenta `LOCAL` válida. |
+| `PUT` | `/locales/yo/disponibilidad/activar` | Marca el local como disponible para pedidos (`estaDisponible=DISPONIBLE`). Sin body. Requiere `EstadoLocal=HABILITADO`. **Idempotente** si ya estaba disponible. |
+| `PUT` | `/locales/yo/disponibilidad/cerrar` | Marca el local como no disponible (`estaDisponible=NO_DISPONIBLE`). Mismas reglas e idempotencia que activar. |
 | `GET` | `/categorias` | Catálogo global de categorías ordenado por nombre ([`CategoriaController`](../src/main/java/com/sabore/controller/CategoriaController.java)). Requiere cuenta `LOCAL` válida. Al arrancar, [`CategoriaInitializer`](../src/main/java/com/sabore/service/CategoriaInitializer.java) crea las categorías base si la tabla está vacía (sin endpoint de alta). |
+
+#### Disponibilidad operativa (CU-L3)
+
+- `estaDisponible` en respuesta: enum `DISPONIBLE` \| `NO_DISPONIBLE` ([`DisponibilidadLocal`](../src/main/java/com/sabore/model/enums/DisponibilidadLocal.java)). Distinto de `estaHabilitado` (aprobación administrativa del local) y de `estaDisponible` en platos (boolean del menú).
+- Locales nuevos: valor por defecto `NO_DISPONIBLE` hasta que el local active.
+- Activar o cerrar con `estaHabilitado=BLOQUEADO` → `403` (`Local no habilitado`).
+- Repetir activar o cerrar cuando ya está en ese estado → `200 OK` con el mismo `LocalResponse` (sin error).
+- El texto de confirmación del caso de uso lo muestra el **frontend**; la API solo devuelve el perfil actualizado.
 
 Catálogo inicial (BD vacía; ids **1–6** en este orden):
 
@@ -197,6 +202,18 @@ Listar categorías globales (local autenticado; se cargan al arrancar la API si 
 
 ```bash
 curl -s http://localhost:8080/categorias -H "Authorization: Bearer $TOKEN"
+```
+
+Perfil y disponibilidad operativa del local (CU-L3; `TOKEN` de cuenta con rol `LOCAL` y `EstadoLocal=HABILITADO` para activar/cerrar):
+
+```bash
+curl -s http://localhost:8080/locales/yo -H "Authorization: Bearer $TOKEN"
+
+curl -s -X PUT http://localhost:8080/locales/yo/disponibilidad/activar \
+  -H "Authorization: Bearer $TOKEN"
+
+curl -s -X PUT http://localhost:8080/locales/yo/disponibilidad/cerrar \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 Crear promoción y asociarla a un plato (mismo `TOKEN` de local habilitado):
