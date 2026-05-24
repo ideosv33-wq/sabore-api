@@ -40,7 +40,7 @@ public class Cliente extends Usuario {
 	@Column(name = "fecha_nacimiento", nullable = false)
 	private LocalDate fechaNacimiento;
 
-	@Column(name = "codigo_verificacion", nullable = false, length = 8)
+	@Column(name = "codigo_verificacion", nullable = true, length = 8)
 	private String codigoVerificacion;
 
 	@Column(name = "verificado", nullable = false)
@@ -57,14 +57,15 @@ public class Cliente extends Usuario {
 			Long ci,
 			Direccion direccion,
 			LocalDate fechaNacimiento,
-			String codigoVerificacion) {
+			Boolean verificado) {
 		super(email, passwordHash, Rol.CLIENTE);
 		this.nombre = nombre;
 		this.apellido = apellido;
 		this.ci = ci;
 		this.direccion = direccion;
 		this.fechaNacimiento = fechaNacimiento;
-		this.codigoVerificacion = codigoVerificacion;
+		this.codigoVerificacion = "123";
+		this.verificado = verificado;
 	}
 
 	public String getNombre() {
@@ -113,6 +114,10 @@ public class Cliente extends Usuario {
 
 	public String getCodigoVerificacion() {
 		return codigoVerificacion;
+	}
+
+	public void setVerificado(boolean isVerificado){
+		this.verificado = isVerificado;
 	}
 
 	public boolean isVerificado() {

@@ -45,6 +45,12 @@
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
 			<version>${springdoc.version}</version>
 		</dependency>
+		<!-- API DE MAILING -->
+		<dependency>
+			<groupId>com.mailjet</groupId>
+			<artifactId>mailjet-client</artifactId>
+			<version>6.0.0</version>
+		</dependency>
 		<!-- Reinicio rápido en desarrollo (excluido del JAR de producción por spring-boot-maven-plugin). -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

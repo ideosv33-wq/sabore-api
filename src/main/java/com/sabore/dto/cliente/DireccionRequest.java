@@ -16,7 +16,7 @@ public record DireccionRequest(
 		@NotBlank @Schema(example = "Centro") String localidad,
 		@NotBlank @Schema(example = "18 de Julio") String calle,
 		@NotNull @Schema(example = "1234") Integer numero,
-		@NotNull @Schema(example = "501") Integer apto) {
+		@Schema(example = "501") Integer apto) {
 
 	public Direccion toDireccion() {
 		return new Direccion(departamento, localidad.trim(), calle.trim(), numero, apto);
