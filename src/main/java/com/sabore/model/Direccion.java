@@ -26,13 +26,13 @@ public class Direccion {
 	@Column(name = "numero", nullable = false)
 	private int numero;
 
-	@Column(name = "apto", nullable = false)
-	private int apto;
+	@Column(name = "apto", nullable = true)
+	private Integer apto;
 
 	protected Direccion() {
 	}
 
-	public Direccion(Departamento departamento, String localidad, String calle, int numero, int apto) {
+	public Direccion(Departamento departamento, String localidad, String calle, int numero, Integer apto) {
 		this.departamento = departamento;
 		this.localidad = localidad;
 		this.calle = calle;
@@ -56,7 +56,7 @@ public class Direccion {
 		return numero;
 	}
 
-	public int getApto() {
+	public Integer getApto() {
 		return apto;
 	}
 
@@ -76,7 +76,7 @@ public class Direccion {
 		this.numero = numero;
 	}
 
-	public void setApto(int apto) {
+	public void setApto(Integer apto) {
 		this.apto = apto;
 	}
 }

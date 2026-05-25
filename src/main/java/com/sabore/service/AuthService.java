@@ -4,14 +4,17 @@
  */
 package com.sabore.service;
 
+import com.sabore.dto.auth.ActivacionResponse;
+import com.sabore.dto.auth.VerificarUsuarioDTO;
+import com.sabore.exception.*;
+import com.sabore.model.Cliente;
+import com.sabore.model.CodigoVerificacion;
+import com.sabore.repository.CodigoActivacionRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.sabore.exception.InvalidCredentialsException;
-import com.sabore.exception.UsuarioBloqueadoException;
 import com.sabore.config.JwtProperties;
-import com.sabore.service.JwtService;
 import com.sabore.model.enums.EstadoUsuario;
 import com.sabore.repository.UsuarioRepository;
 import com.sabore.repository.ClienteRepository;
@@ -30,6 +33,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
+    private final CodigoActivacionRepository codigoActivacionRepository;
 
     public AuthService(
             UsuarioRepository usuarioRepository,
@@ -37,13 +41,15 @@ public class AuthService {
             LocalRepository localRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
-            JwtProperties jwtProperties) {
+            JwtProperties jwtProperties,
+            CodigoActivacionRepository codigoActivacionRepository) {
         this.usuarioRepository = usuarioRepository;
         this.clienteRepository = clienteRepository;
         this.localRepository = localRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.jwtProperties = jwtProperties;
+        this.codigoActivacionRepository = codigoActivacionRepository;
     }
 
     @Transactional(readOnly = true)
@@ -54,6 +60,10 @@ public class AuthService {
 
         if (!passwordEncoder.matches(rawPassword, usuario.getPasswordHash())) {
             throw new InvalidCredentialsException("Email o contraseña incorrectos");
+        }
+
+        if(!usuario.isVerificado()) {
+            throw new UsuarioNoVerificadoException("Cuenta no verificada");
         }
 
         if (usuario.getEstado() == EstadoUsuario.BLOQUEADO) {
@@ -96,5 +106,31 @@ public class AuthService {
                 jwtProperties.getExpirationMs(),
                 localResponse
         );
+    }
+
+    @Transactional
+    public ActivacionResponse verificarUsuario(VerificarUsuarioDTO request){
+
+        CodigoVerificacion codigo = codigoActivacionRepository.findById(request.codigo()).
+                orElseThrow(() -> new CodigoInvalidoException("Código no valido"));
+
+        if(codigo.estaExpirado()){
+            throw new CodigoExpiradoException("El código esta expirado");
+        }else {
+            Cliente cliente = (Cliente) codigo.getUsuario();
+            cliente.setVerificado(true);
+        }
+        codigoActivacionRepository.delete(codigo);
+
+        String token = jwtService.generateToken(request.email());
+        long expirationMs = jwtProperties.getExpirationMs();
+
+
+        return new ActivacionResponse(
+                token,
+                "Bearer",
+                expirationMs
+        );
+
     }
 }

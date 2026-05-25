@@ -13,6 +13,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import com.sabore.repository.UsuarioRepository;
+import com.sabore.repository.CodigoActivacionRepository;
 
 import com.sabore.model.enums.EstadoSolicitud;
 
@@ -22,13 +24,19 @@ class NotificacionServiceTest {
 	private static final String MAIL_FROM = "noreply@sabore.com";
 
 	@Mock
+	private UsuarioRepository usuarioRepository;
+	
+	@Mock
+	private CodigoActivacionRepository codigoActivacionRepository;
+	
+	@Mock
 	private JavaMailSender mailSender;
 
 	private NotificacionService notificacionService;
 
 	@BeforeEach
 	void setUp() {
-		notificacionService = new NotificacionService(mailSender, MAIL_FROM);
+		notificacionService = new NotificacionService(mailSender, usuarioRepository, codigoActivacionRepository, MAIL_FROM);
 	}
 
 	@Test
