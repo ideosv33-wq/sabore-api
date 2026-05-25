@@ -7,6 +7,7 @@ package com.sabore.controller;
 import com.mailjet.client.errors.MailjetException;
 import com.sabore.dto.auth.*;
 import com.sabore.dto.registro.RegistroResponse;
+import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.service.NotificacionService;
 import jakarta.mail.MessagingException;
 import jakarta.validation.constraints.Email;
@@ -61,6 +62,8 @@ public class AuthController {
         }catch(MessagingException e){
             e.printStackTrace();
             return new ResponseEntity<>("Error al enviar el mail", HttpStatus.INTERNAL_SERVER_ERROR);
+        }catch(UsuarioNotFoundException e){
+            return new ResponseEntity<>("Usuario no encontrado", HttpStatus.NOT_FOUND);
         }
     }
     //Endpoint activar cuenta
