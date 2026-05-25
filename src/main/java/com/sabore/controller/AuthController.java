@@ -19,7 +19,6 @@ import jakarta.validation.Valid;
 
 
 @RestController
-@RequestMapping("/auth")
 @Tag(name = "Auth", description = "Inicio de sesión JWT")
 @SecurityRequirements
 public class AuthController {
