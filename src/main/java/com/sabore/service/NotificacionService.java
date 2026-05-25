@@ -1,60 +1,58 @@
-/*
-  Servicio de aplicación del módulo notificación.
-  Genera códigos asociados a un Usuario y los envía por mail al destinatario recibido.
- */
-
-package com.sabore.service;
-
-
-import com.sabore.exception.ClienteYaVerificadoException;
-import com.sabore.model.Cliente;
-import jakarta.mail.MessagingException;
-import jakarta.mail.internet.MimeMessage;
-import jakarta.transaction.Transactional;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
-import com.sabore.exception.UsuarioNotFoundException;
-import com.sabore.model.CodigoVerificacion;
-import com.sabore.model.Usuario;
-import com.sabore.repository.CodigoActivacionRepository;
-import com.sabore.repository.UsuarioRepository;
-import org.springframework.mail.javamail.MimeMessageHelper;
-import org.springframework.stereotype.Service;
-
 @Service
 public class NotificacionService {
 
-    @Autowired
-    private JavaMailSender mailSender;
+    private static final Logger log = LoggerFactory.getLogger(NotificacionService.class);
+
+    private final JavaMailSender mailSender;
     private final UsuarioRepository usuarioRepository;
     private final CodigoActivacionRepository codigoActivacionRepository;
+    private final String mailFrom;
 
-    public NotificacionService(UsuarioRepository usuarioRepository, CodigoActivacionRepository codigoActivacionRepository) {
+    public NotificacionService(
+            JavaMailSender mailSender,
+            UsuarioRepository usuarioRepository,
+            CodigoActivacionRepository codigoActivacionRepository,
+            @Value("${spring.mail.username}") String mailFrom) {
+        this.mailSender = mailSender;
         this.usuarioRepository = usuarioRepository;
         this.codigoActivacionRepository = codigoActivacionRepository;
+        this.mailFrom = mailFrom;
     }
+
+    // ── Locales ──────────────────────────────────────────────
 
     public void notifyCreacionSolicitud(String email) {
         SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(mailFrom);
         message.setTo(email);
         message.setSubject("Tu solicitud de habilitación está en revisión - Sabore");
-        message.setText("Hola,\n\nGracias por registrarte en Sabore. Hemos recibido tu solicitud de habilitación de local correctamente.\n\nNuestro equipo está revisando tu información y te notificaremos a la brevedad una vez que tu local sea aprobado.\n\nMientras tanto, si tenés alguna consulta podés responder a este correo.\n\n¡Bienvenido a Sabore!\n\nEl equipo de Sabore");
-
-        mailSender.send(message);
+        message.setText("Hola,\n\nGracias por registrarte en Sabore...\n\nEl equipo de Sabore");
+        sendSafely(message, email);
     }
+
+    public void notifyResolucionSolicitud(String emailDestino, EstadoSolicitud resolucion) {
+        if (resolucion == EstadoSolicitud.APROBADO) {
+            sendResolucionSafely(emailDestino,
+                "Tu local fue aprobado - Sabore",
+                "Hola,\n\nTu solicitud fue aprobada...\n\nEl equipo de Sabore");
+        } else if (resolucion == EstadoSolicitud.RECHAZADO) {
+            sendResolucionSafely(emailDestino,
+                "Resolución de tu solicitud - Sabore",
+                "Hola,\n\nLamentamos informarte que tu solicitud no fue aprobada...\n\nEl equipo de Sabore");
+        }
+    }
+
+    // ── Clientes ─────────────────────────────────────────────
 
     @Transactional
     public void enviarMailVerificacion(String emailDestino) throws MessagingException {
-
         Usuario user = usuarioRepository.findByEmail(emailDestino)
                 .orElseThrow(() -> new UsuarioNotFoundException("Usuario no encontrado"));
 
-        if (!(user instanceof Cliente)) {
+        if (!(user instanceof Cliente cliente)) {
             throw new IllegalArgumentException("Cliente no encontrado: " + emailDestino);
         }
-
-        if ( ((Cliente) user).isVerificado()) {
+        if (cliente.isVerificado()) {
             throw new ClienteYaVerificadoException("El cliente ya está verificado");
         }
 
@@ -67,17 +65,35 @@ public class NotificacionService {
 
         MimeMessage message = mailSender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-
+        helper.setFrom(mailFrom);
         helper.setTo(emailDestino);
-        helper.setSubject("Código de verificación");
+        helper.setSubject("Código de verificación - Sabore");
         helper.setText(htmlCodigoVerificacion(nuevoCodigo.getCodigo()), true);
 
         mailSender.send(message);
     }
 
-    // ------------ Funciones Auxiliares -----------------
+    // ── Helpers privados ──────────────────────────────────────
+
+    private void sendResolucionSafely(String emailDestino, String subject, String text) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(mailFrom);
+        message.setTo(emailDestino);
+        message.setSubject(subject);
+        message.setText(text);
+        sendSafely(message, emailDestino);
+    }
+
+    private void sendSafely(SimpleMailMessage message, String destino) {
+        try {
+            mailSender.send(message);
+        } catch (Exception ex) {
+            log.warn("No se pudo enviar el correo a {}: {}", destino, ex.getMessage());
+        }
+    }
+
     private String htmlCodigoVerificacion(String codigo) {
-        return "<div style='background:#f4f4f4;padding:2rem 1rem;font-family:Arial,sans-serif;'>" +
+          return "<div style='background:#f4f4f4;padding:2rem 1rem;font-family:Arial,sans-serif;'>" +
                 "<div style='max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #ddd;'>" +
                 "<div style='background:#1a5c3a;padding:2rem 1.5rem;text-align:center;'>" +
                 "<img src='' alt='Sabore' style='width:80px;height:80px;border-radius:50%;object-fit:contain;'/>" +
@@ -92,5 +108,4 @@ public class NotificacionService {
                 "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>" +
                 "</div></div>";
     }
-
 }
