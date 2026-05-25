@@ -5,10 +5,10 @@
 package com.sabore.service;
 
 import com.sabore.dto.auth.ActivacionResponse;
-import com.sabore.dto.auth.ActivarUsuarioDTO;
+import com.sabore.dto.auth.VerificarUsuarioDTO;
 import com.sabore.exception.*;
 import com.sabore.model.Cliente;
-import com.sabore.model.CodigoActivacion;
+import com.sabore.model.CodigoVerificacion;
 import com.sabore.repository.CodigoActivacionRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -109,10 +109,10 @@ public class AuthService {
     }
 
     @Transactional
-    public ActivacionResponse ActivarUsuario(ActivarUsuarioDTO request){
+    public ActivacionResponse verificarUsuario(VerificarUsuarioDTO request){
 
-        CodigoActivacion codigo = codigoActivacionRepository.findById(request.codigo()).
-                orElseThrow(() -> new CodigoInvalidoException("Código inválido"));
+        CodigoVerificacion codigo = codigoActivacionRepository.findById(request.codigo()).
+                orElseThrow(() -> new CodigoInvalidoException("Código no valido"));
 
         if(codigo.estaExpirado()){
             throw new CodigoExpiradoException("El código esta expirado");

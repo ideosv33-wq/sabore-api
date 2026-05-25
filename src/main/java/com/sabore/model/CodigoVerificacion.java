@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import jakarta.persistence.Entity;
 
 @Entity
-public class CodigoActivacion {
+public class CodigoVerificacion {
 
     @Id
     String token;
@@ -18,7 +18,7 @@ public class CodigoActivacion {
     @ManyToOne
     Usuario usuario;
 
-    public CodigoActivacion(){
+    public CodigoVerificacion(){
         this.token = String.format("%06d", new SecureRandom().nextInt(999999));
         this.expiracion = LocalDateTime.now().plusMinutes(15);
     }

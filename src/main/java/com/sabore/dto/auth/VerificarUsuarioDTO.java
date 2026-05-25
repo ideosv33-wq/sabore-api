@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 
 @Schema(description = "Codigo para activar tu cuenta.")
-public record ActivarUsuarioDTO(
+public record VerificarUsuarioDTO(
         @Schema(example = "maria@example.com") @NotBlank @Email String email,
         @Schema(example = "123456") @NotBlank String codigo) {
 

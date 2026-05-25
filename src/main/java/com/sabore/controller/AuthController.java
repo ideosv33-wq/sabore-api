@@ -4,15 +4,10 @@
  */
 package com.sabore.controller;
 
-import com.mailjet.client.errors.MailjetException;
 import com.sabore.dto.auth.*;
-import com.sabore.dto.registro.RegistroResponse;
-import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.service.NotificacionService;
 import jakarta.mail.MessagingException;
 import jakarta.validation.constraints.Email;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import com.sabore.service.AuthService;
@@ -52,25 +47,17 @@ public class AuthController {
         return authService.loginLocal(request.email(), request.password());
     }
 
-    @PostMapping("/mail-activacion")
+    @PostMapping("/mail-verificacion")
     @AutorizadoPara(publico = true)
-    @Operation(summary = "Enviar mail con codigo de activación", description = "Genera codigo de un solo uso, asociado a un email de un usuario registrado, y lo envía a su dirección de correo.")
-    public ResponseEntity<String> enviarMailActivacion(@RequestParam @Email String emailDestino){
-        try{
-            notificacionService.enviarMailActivacion(emailDestino);
-            return new ResponseEntity<>("Código enviado", HttpStatus.OK);
-        }catch(MessagingException e){
-            e.printStackTrace();
-            return new ResponseEntity<>("Error al enviar el mail", HttpStatus.INTERNAL_SERVER_ERROR);
-        }catch(UsuarioNotFoundException e){
-            return new ResponseEntity<>("Usuario no encontrado", HttpStatus.NOT_FOUND);
-        }
+    @Operation(summary = "Enviar mail con codigo de verificación", description = "Genera codigo de un solo uso, asociado a un email de un usuario registrado, y lo envía a su dirección de correo.")
+    public void enviarMailVerificacion(@RequestParam @Email String emailDestino) throws MessagingException {
+        notificacionService.enviarMailVerificacion(emailDestino);
     }
     //Endpoint activar cuenta
-    @PostMapping("/activar-usuario")
+    @PostMapping("/verificar-usuario")
     @AutorizadoPara(publico = true)
-    @Operation(summary = "Activar usuario por código de activación", description = "Recibe el codigo ingresado por el usuario y lo valida, si es correcto activa su cuenta y lo elimina")
-    public ActivacionResponse activarUsuario(@Valid @RequestBody ActivarUsuarioDTO request){
-        return authService.ActivarUsuario(request);
+    @Operation(summary = "Activar usuario por código de verificación", description = "Recibe el codigo ingresado por el usuario y lo valida, si es correcto verifica su cuenta y lo elimina")
+    public ActivacionResponse verificarUsuario(@Valid @RequestBody VerificarUsuarioDTO request){
+        return authService.verificarUsuario(request);
     }
 }

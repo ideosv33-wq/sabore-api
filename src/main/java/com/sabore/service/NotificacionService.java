@@ -6,13 +6,16 @@
 package com.sabore.service;
 
 
+import com.sabore.exception.ClienteYaVerificadoException;
+import com.sabore.model.Cliente;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
+import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import com.sabore.exception.UsuarioNotFoundException;
-import com.sabore.model.CodigoActivacion;
+import com.sabore.model.CodigoVerificacion;
 import com.sabore.model.Usuario;
 import com.sabore.repository.CodigoActivacionRepository;
 import com.sabore.repository.UsuarioRepository;
@@ -41,15 +44,24 @@ public class NotificacionService {
         mailSender.send(message);
     }
 
-    public void enviarMailActivacion(String emailDestino) throws MessagingException {
+    @Transactional
+    public void enviarMailVerificacion(String emailDestino) throws MessagingException {
 
         Usuario user = usuarioRepository.findByEmail(emailDestino)
                 .orElseThrow(() -> new UsuarioNotFoundException("Usuario no encontrado"));
 
+        if (!(user instanceof Cliente)) {
+            throw new IllegalArgumentException("Cliente no encontrado: " + emailDestino);
+        }
+
+        if ( ((Cliente) user).isVerificado()) {
+            throw new ClienteYaVerificadoException("El cliente ya está verificado");
+        }
+
         codigoActivacionRepository.findByUsuario(user)
                 .ifPresent(codigoActivacionRepository::delete);
 
-        CodigoActivacion nuevoCodigo = new CodigoActivacion();
+        CodigoVerificacion nuevoCodigo = new CodigoVerificacion();
         nuevoCodigo.setUsuario(user);
         codigoActivacionRepository.save(nuevoCodigo);
 
@@ -57,14 +69,14 @@ public class NotificacionService {
         MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
         helper.setTo(emailDestino);
-        helper.setSubject("Codigo de activación");
-        helper.setText(htmlACodigoActivacion(nuevoCodigo.getCodigo()), true);
+        helper.setSubject("Código de verificación");
+        helper.setText(htmlCodigoVerificacion(nuevoCodigo.getCodigo()), true);
 
         mailSender.send(message);
     }
 
     // ------------ Funciones Auxiliares -----------------
-    private String htmlACodigoActivacion(String codigo) {
+    private String htmlCodigoVerificacion(String codigo) {
         return "<div style='background:#f4f4f4;padding:2rem 1rem;font-family:Arial,sans-serif;'>" +
                 "<div style='max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #ddd;'>" +
                 "<div style='background:#1a5c3a;padding:2rem 1.5rem;text-align:center;'>" +
@@ -77,7 +89,7 @@ public class NotificacionService {
                 "<span style='font-size:28px;font-weight:700;letter-spacing:8px;color:#0F6E56;font-family:monospace;'>" + codigo + "</span>" +
                 "<p style='font-size:12px;color:#888;margin:6px 0 0;'>Este código expira en 15 minutos</p></div>" +
                 "<div style='background:#f9f9f9;border-top:1px solid #e0e0e0;padding:1rem 1.5rem;text-align:center;'>" +
-                "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no respondas.</p></div>" +
+                "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>" +
                 "</div></div>";
     }
 
