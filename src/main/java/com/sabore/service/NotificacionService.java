@@ -1,3 +1,29 @@
+/*
+  Servicio de aplicación del módulo notificación.
+  Genera códigos asociados a un Usuario y los envía por mail al destinatario recibido.
+ */
+
+package com.sabore.service;
+
+
+import com.sabore.exception.ClienteYaVerificadoException;
+import com.sabore.model.Cliente;
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
+import jakarta.transaction.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import com.sabore.exception.UsuarioNotFoundException;
+import com.sabore.model.CodigoVerificacion;
+import com.sabore.model.Usuario;
+import com.sabore.repository.CodigoActivacionRepository;
+import com.sabore.repository.UsuarioRepository;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.stereotype.Service;
+
+import com.sabore.model.enums.EstadoSolicitud;
+
 @Service
 public class NotificacionService {
 
