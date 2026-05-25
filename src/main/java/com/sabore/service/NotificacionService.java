@@ -11,6 +11,7 @@ import com.sabore.model.Cliente;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.transaction.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import com.sabore.exception.UsuarioNotFoundException;
@@ -24,12 +25,12 @@ import org.springframework.stereotype.Service;
 @Service
 public class NotificacionService {
 
-    private final JavaMailSender mailSender;
+    @Autowired
+    private JavaMailSender mailSender;
     private final UsuarioRepository usuarioRepository;
     private final CodigoActivacionRepository codigoActivacionRepository;
 
-    public NotificacionService(JavaMailSender mailSender, UsuarioRepository usuarioRepository, CodigoActivacionRepository codigoActivacionRepository) {
-        this.mailSender = mailSender;
+    public NotificacionService(UsuarioRepository usuarioRepository, CodigoActivacionRepository codigoActivacionRepository) {
         this.usuarioRepository = usuarioRepository;
         this.codigoActivacionRepository = codigoActivacionRepository;
     }
@@ -38,7 +39,7 @@ public class NotificacionService {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setTo(email);
         message.setSubject("Tu solicitud de habilitación está en revisión - Sabore");
-        message.setText("Hola,\n\nGracias por registrarte en Sabore. Hemos recibido tu solicitud de habilitación de local correctamente.\n\nNuestro equipo está revisando tu información y te notificaremos pronto sobre el estado de tu solicitud.\n\nSaludos,\nEquipo Sabore");
+        message.setText("Hola,\n\nGracias por registrarte en Sabore. Hemos recibido tu solicitud de habilitación de local correctamente.\n\nNuestro equipo está revisando tu información y te notificaremos a la brevedad una vez que tu local sea aprobado.\n\nMientras tanto, si tenés alguna consulta podés responder a este correo.\n\n¡Bienvenido a Sabore!\n\nEl equipo de Sabore");
 
         mailSender.send(message);
     }
