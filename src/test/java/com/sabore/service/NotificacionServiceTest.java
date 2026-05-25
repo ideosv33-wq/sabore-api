@@ -23,12 +23,21 @@ class NotificacionServiceTest {
 
 	@Mock
 	private JavaMailSender mailSender;
+	
+	@Mock
+	private UsuarioRepository usuarioRepository;
+	
+	@Mock
+	private CodigoActivacionRepository codigoActivacionRepository;
+	
+	@Mock
+	private JavaMailSender mailSender;
 
 	private NotificacionService notificacionService;
 
 	@BeforeEach
 	void setUp() {
-		notificacionService = new NotificacionService(mailSender, MAIL_FROM);
+		notificacionService = new NotificacionService(mailSender, usuarioRepository, codigoActivacionRepository, MAIL_FROM);
 	}
 
 	@Test
