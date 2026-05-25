@@ -9,12 +9,10 @@ import com.sabore.dto.auth.*;
 import com.sabore.dto.registro.RegistroResponse;
 import com.sabore.service.NotificacionService;
 import jakarta.mail.MessagingException;
+import jakarta.validation.constraints.Email;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import com.sabore.service.AuthService;
 import com.sabore.config.openapi.AutorizadoPara;
@@ -56,7 +54,7 @@ public class AuthController {
     @PostMapping("/mail-activacion")
     @AutorizadoPara(publico = true)
     @Operation(summary = "Enviar mail con codigo de activación", description = "Genera codigo de un solo uso, asociado a un email de un usuario registrado, y lo envía a su dirección de correo.")
-    public ResponseEntity<String> enviarMailActivacion(String emailDestino){
+    public ResponseEntity<String> enviarMailActivacion(@RequestParam @Email String emailDestino){
         try{
             notificacionService.enviarMailActivacion(emailDestino);
             return new ResponseEntity<>("Código enviado", HttpStatus.OK);
@@ -66,7 +64,7 @@ public class AuthController {
         }
     }
     //Endpoint activar cuenta
-    @PostMapping("/activacion")
+    @PostMapping("/activar-usuario")
     @AutorizadoPara(publico = true)
     @Operation(summary = "Activar usuario por código de activación", description = "Recibe el codigo ingresado por el usuario y lo valida, si es correcto activa su cuenta y lo elimina")
     public ActivacionResponse activarUsuario(@Valid @RequestBody ActivarUsuarioDTO request){

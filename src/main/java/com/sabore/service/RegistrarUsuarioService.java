@@ -87,7 +87,7 @@ public class RegistrarUsuarioService {
         usuarioRepository.save(cliente);
 
         return new RegistroResponse(
-            "Cuenta creada con exito, te enviamos un correo para activarla"
+            "Cuenta creada con exito"
         );
     }
 
