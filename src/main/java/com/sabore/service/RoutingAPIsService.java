@@ -1,6 +1,6 @@
 package com.sabore.service;
 
-import com.sabore.exception.ErrorConexionTomTom;
+import com.sabore.exception.SinConexionTomTomException;
 import com.sabore.model.Direccion;
 import com.sabore.exception.DireccionInvalidaException;
 
@@ -62,7 +62,7 @@ public class RoutingAPIsService {
         } catch (DireccionInvalidaException e) {
             throw e;
         } catch (IOException | InterruptedException e) {
-            throw new ErrorConexionTomTom("Error al contactar TomTom");
+            throw new SinConexionTomTomException("Error al contactar TomTom");
         }
     }
 
