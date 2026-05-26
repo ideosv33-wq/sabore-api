@@ -45,6 +45,7 @@ public class AdministradorInitializer implements ApplicationRunner {
 		}
 		String email = adminProperties.getEmail().trim().toLowerCase();
 		Administrador administrador = new Administrador(email, passwordEncoder.encode(adminProperties.getInitialPassword()));
+		administrador.setDebeCambiarContrasena(true);
 		administradorRepository.save(administrador);
 		log.info("Administrador inicial creado (id=1 esperado): {}", email);
 	}
