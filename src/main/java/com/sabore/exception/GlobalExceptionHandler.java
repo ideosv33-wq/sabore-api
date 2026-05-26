@@ -37,7 +37,8 @@ import com.sabore.exception.SolicitudNotFoundException;
 import com.sabore.exception.SolicitudYaResueltaException;
 import com.sabore.exception.UsuarioBloqueadoException;
 import com.sabore.exception.UsuarioNotFoundException;
-
+import com.sabore.exception.ClienteYaVerificadoException;
+import jakarta.mail.MessagingException;
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
@@ -176,6 +177,41 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				HttpStatus.CONFLICT,
 				"Se ha violado una restricción de datos (p. ej. clave duplicada).");
 		pd.setTitle("Conflicto");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+
+	@ExceptionHandler(ClienteYaVerificadoException.class)
+	ResponseEntity<ProblemDetail> handleClienteYaVerificado(ClienteYaVerificadoException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		pd.setTitle("Cliente ya se encuentra verificado");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+
+	@ExceptionHandler(MessagingException.class)
+	ResponseEntity<ProblemDetail> handleMessaging(MessagingException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Error al enviar el mail");
+		pd.setTitle("Error de correo");
+		return ResponseEntity.internalServerError().body(pd);
+	}
+
+	@ExceptionHandler(CodigoExpiradoException.class)
+	ResponseEntity<ProblemDetail> handleCodigoExpirado(CodigoExpiradoException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		pd.setTitle("El código esta expirado");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+
+	@ExceptionHandler(CodigoInvalidoException.class)
+	ResponseEntity<ProblemDetail> handleCodigoExpirado(CodigoInvalidoException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		pd.setTitle("El código no es valido");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+
+	@ExceptionHandler(UsuarioNoVerificadoException.class)
+	ResponseEntity<ProblemDetail> handleUsuarioNoVerificado(UsuarioNoVerificadoException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		pd.setTitle("El cliente no está verificado");
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
 	}
 

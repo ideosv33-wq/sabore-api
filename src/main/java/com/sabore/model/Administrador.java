@@ -6,6 +6,7 @@ package com.sabore.model;
 import com.sabore.model.Usuario;
 import com.sabore.model.enums.Rol;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.Table;
@@ -15,10 +16,21 @@ import jakarta.persistence.Table;
 @PrimaryKeyJoinColumn(name = "id")
 public class Administrador extends Usuario {
 
+	@Column(name = "debe_cambiar_contrasena", nullable = false, columnDefinition = "boolean not null default false")
+	private boolean debeCambiarContrasena = false;
+
 	protected Administrador() {
 	}
 
 	public Administrador(String email, String passwordHash) {
 		super(email, passwordHash, Rol.ADMINISTRADOR);
+	}
+
+	public boolean isDebeCambiarContrasena() {
+		return debeCambiarContrasena;
+	}
+
+	public void setDebeCambiarContrasena(boolean debeCambiarContrasena) {
+		this.debeCambiarContrasena = debeCambiarContrasena;
 	}
 }

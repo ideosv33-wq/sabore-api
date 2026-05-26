@@ -45,6 +45,7 @@
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
 			<version>${springdoc.version}</version>
 		</dependency>
+
 		<!-- Reinicio rápido en desarrollo (excluido del JAR de producción por spring-boot-maven-plugin). -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -62,6 +63,10 @@
 			<groupId>com.h2database</groupId>
 			<artifactId>h2</artifactId>
 			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-mail</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>io.jsonwebtoken</groupId>
@@ -114,5 +119,6 @@
 			</plugin>
 		</plugins>
 	</build>
+	
 
 </project>

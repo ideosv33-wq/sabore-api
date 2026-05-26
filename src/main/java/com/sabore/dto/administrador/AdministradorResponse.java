@@ -20,6 +20,8 @@ public record AdministradorResponse(
 		String fotoUrl,
 		EstadoUsuario estado,
 		Rol rol,
+		@Schema(description = "Si es true, el front debe solicitar cambio de contraseña tras el login")
+				boolean debeCambiarContrasena,
 		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "UTC") Instant creadoEn) {
 
 	public static AdministradorResponse from(Administrador administrador) {
@@ -32,6 +34,7 @@ public record AdministradorResponse(
 				fotoUrl,
 				administrador.getEstado(),
 				administrador.getRol(),
+				administrador.isDebeCambiarContrasena(),
 				administrador.getCreadoEn());
 	}
 }

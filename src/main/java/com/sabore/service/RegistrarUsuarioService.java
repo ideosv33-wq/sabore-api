@@ -35,6 +35,7 @@ public class RegistrarUsuarioService {
     private final JwtProperties jwtProperties;
     private final ImagenArchivoSupport imagenArchivoSupport;
     private final RoutingAPIsService routingAPIsService;
+    private final NotificacionService notificacionService;
 
     public RegistrarUsuarioService(
             PasswordEncoder passwordEncoder,
@@ -43,6 +44,7 @@ public class RegistrarUsuarioService {
             JwtService jwtService,
             JwtProperties jwtProperties,
             ImagenArchivoSupport imagenArchivoSupport,
+            NotificacionService notificacionService,
             RoutingAPIsService routingAPIsService
     ) {
         this.passwordEncoder = passwordEncoder;
@@ -51,11 +53,13 @@ public class RegistrarUsuarioService {
         this.jwtService = jwtService;
         this.jwtProperties = jwtProperties;
         this.imagenArchivoSupport = imagenArchivoSupport;
+        this.notificacionService = notificacionService;
         this.routingAPIsService = routingAPIsService;
     }
 
     @Transactional
     public RegistroResponse createCliente(NewClienteDTO request) {
+        //Genera usuario en verificado == false
 
         String normalizedEmail = request.email().trim().toLowerCase();
         String hashedPassword = passwordEncoder.encode(request.password());
@@ -84,19 +88,13 @@ public class RegistrarUsuarioService {
             request.ci(),
             direccionMapped,
             request.fechaNacimiento(),
-            String.valueOf(1) // hardcoded temporary code
+            false
         );
 
         usuarioRepository.save(cliente);
 
-        // Generate JWT directly
-        String token = jwtService.generateToken(normalizedEmail);
-        long expirationMs = jwtProperties.getExpirationMs();
-
         return new RegistroResponse(
-            token,
-            "Bearer",
-            expirationMs
+            "Cuenta creada con exito"
         );
     }
 
@@ -122,7 +120,7 @@ public class RegistrarUsuarioService {
 
         routingAPIsService.validarDireccion(direccionMapped);
 
-        Set<MetodoPago> metodosPagoSet = request.metodosDePago() != null 
+        Set<MetodoPago> metodosPagoSet = request.metodosDePago() != null
             ? new HashSet<>(request.metodosDePago()) 
             : new HashSet<>();
 
@@ -143,13 +141,11 @@ public class RegistrarUsuarioService {
         usuarioRepository.save(local);
 
         // Generate JWT directly
-        String token = jwtService.generateToken(normalizedEmail);
-        long expirationMs = jwtProperties.getExpirationMs();
+        /*String token = jwtService.generateToken(normalizedEmail);
+        long expirationMs = jwtProperties.getExpirationMs();*/
 
         return new RegistroResponse(
-            token,
-            "Bearer",
-            expirationMs
+            "Solicitud de registro creada con exito."
         );
     }
 
