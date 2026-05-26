@@ -32,13 +32,23 @@ Las tablas listan **todos los endpoints que cada actor puede usar con éxito**. 
 
 ### Endpoints públicos
 
-Sin header `Authorization`. Tras registrar cliente o local, usar `POST /login` para obtener el JWT.
+Sin header `Authorization`. Cada rol usa su propio login: cliente `POST /login`, local `POST /login-local`, administrador `POST /login-admin` ([`AuthController`](../src/main/java/com/sabore/controller/AuthController.java)).
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `POST` | `/login` | Devuelve `{ accessToken, tokenType="Bearer", expiresIn (ms) }`. |
+| `POST` | `/login` | Login **cliente** (`ClienteRepository`). `200 OK` + [`LoginResponseCliente`](../src/main/java/com/sabore/dto/auth/LoginResponseCliente.java). Requiere cuenta verificada. |
+| `POST` | `/login-local` | Login **local** (`LocalRepository`). `200 OK` + [`LoginResponseLocal`](../src/main/java/com/sabore/dto/auth/LoginResponseLocal.java). |
+| `POST` | `/login-admin` | Login **administrador** (`AdministradorRepository`). `200 OK` + [`LoginResponseAdministrador`](../src/main/java/com/sabore/dto/auth/LoginResponseAdministrador.java) con perfil [`AdministradorResponse`](../src/main/java/com/sabore/dto/administrador/AdministradorResponse.java) (incluye `debeCambiarContrasena`). |
 | `POST` | `/registrar-cliente` | Registro de cliente ([`RegistrarUsuarioController`](../src/main/java/com/sabore/controller/RegistrarUsuarioController.java)): JSON; `200 OK` + JWT en [`RegistroResponse`](../src/main/java/com/sabore/dto/registro/RegistroResponse.java). |
 | `POST` | `/registrar-local` | Registro de local ([`RegistrarUsuarioController`](../src/main/java/com/sabore/controller/RegistrarUsuarioController.java)): JSON; `200 OK` + JWT. Crea cuenta `LOCAL` con `EstadoLocal=BLOQUEADO` hasta aprobación administrativa. |
+| `POST` | `/mail-verificacion` | Envía código de verificación al email de un cliente registrado. |
+| `POST` | `/verificar-usuario` | Activa cuenta cliente con código de verificación; devuelve JWT. |
+
+Body común de login (`POST /login`, `/login-local`, `/login-admin`): [`LoginRequest`](../src/main/java/com/sabore/dto/auth/LoginRequest.java) — `email`, `password`.
+
+Errores de login: credenciales inválidas → `401`; cuenta `BLOQUEADO` → `403`; cliente no verificado en `/login` → excepción de dominio correspondiente.
+
+**Primer login del administrador:** el seed ([`AdministradorInitializer`](../src/main/java/com/sabore/service/AdministradorInitializer.java)) crea la cuenta con `debeCambiarContrasena=true`. La respuesta de `/login-admin` expone ese flag; el front debe solicitar cambio de contraseña. Tras `PUT /administradores/yo` el flag pasa a `false`. El JWT sigue siendo válido para CU-A1 aunque el flag sea `true` (sin bloqueo backend).
 
 Validaciones en `POST /registrar-cliente` (body JSON, [`NewClienteDTO`](../src/main/java/com/sabore/dto/cliente/NewClienteDTO.java)):
 
@@ -80,7 +90,7 @@ JWT de una cuenta con rol `LOCAL`. Perfil y disponibilidad operativa bajo `/loca
 
 #### Solicitud de habilitación del local
 
-Flujo típico: `POST /registrar-local` → `POST /login` → `POST /locales/solicitud` → revisión por administrador (CU-A1).
+Flujo típico: `POST /registrar-local` → `POST /login-local` → `POST /locales/solicitud` → revisión por administrador (CU-A1).
 
 Validaciones en `datos` de `POST /locales/solicitud`:
 
@@ -166,15 +176,11 @@ Relación N:M: tabla `plato_promociones`. La promoción sigue existiendo al desa
 
 ### Rol ADMINISTRADOR
 
-JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar con `usuarios` vacía se crea id=1 con `APP_ADMIN_EMAIL` (default `admin@sabore.com`) y `APP_ADMIN_INITIAL_PASSWORD` (default `sabore`) — [`AdministradorInitializer`](../src/main/java/com/sabore/service/AdministradorInitializer.java).
+JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar con `usuarios` vacía se crea id=1 con `APP_ADMIN_EMAIL` (default `admin@sabore.com`) y `APP_ADMIN_INITIAL_PASSWORD` (default `sabore`) — [`AdministradorInitializer`](../src/main/java/com/sabore/service/AdministradorInitializer.java). Login: `POST /login-admin`.
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `GET` | `/administradores/yo` | Perfil del administrador autenticado. |
-| `PUT` | `/administradores/yo` | Cambia su contraseña (`password`, mismas reglas que cliente). |
-| `PUT` | `/administradores/yo/foto` | Subir avatar. |
-| `GET` | `/administradores/yo/foto` | Descargar avatar propio. |
-| `GET` | `/clientes` | Lista todos los clientes (cualquier `estado`). |
+| `PUT` | `/administradores/yo` | Cambia contraseña del admin autenticado ([`AdministradorController`](../src/main/java/com/sabore/controller/AdministradorController.java)). Body JSON [`UpdateAdministradorRequest`](../src/main/java/com/sabore/dto/administrador/UpdateAdministradorRequest.java): `password` (`@PasswordSegura`). `200 OK` + [`AdministradorResponse`](../src/main/java/com/sabore/dto/administrador/AdministradorResponse.java); pone `debeCambiarContrasena=false`. |
 | `GET` | `/locales/solicitudes` | Lista solicitudes de habilitación ([`SolicitudAdministradorController`](../src/main/java/com/sabore/controller/SolicitudAdministradorController.java)); query `estado` (default `PENDIENTE`). `200 OK` + lista de [`SolicitudResumenResponse`](../src/main/java/com/sabore/dto/solicitud/SolicitudResumenResponse.java). |
 | `GET` | `/locales/solicitudes/{id}` | Detalle para revisión ([`SolicitudDetalleResponse`](../src/main/java/com/sabore/dto/solicitud/SolicitudDetalleResponse.java): datos del local, descripción, URLs de imágenes). |
 | `PUT` | `/locales/solicitudes/{id}/aprobar` | Aprueba solicitud en `PENDIENTE`: `estado=APROBADO`, `EstadoLocal=HABILITADO`. Sin body. `200 OK` + detalle actualizado. |
@@ -184,7 +190,8 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 #### Gestión de solicitudes de local (CU-A1)
 
 - Solo JWT de cuenta con rol `ADMINISTRADOR` (validación en servicio: email del JWT debe existir en tabla `administradores`).
-- Cuenta admin inicial: [`AdministradorInitializer`](../src/main/java/com/sabore/service/AdministradorInitializer.java) (`admin@sabore.com` / `sabore` por defecto si la BD está vacía).
+- Cuenta admin inicial: [`AdministradorInitializer`](../src/main/java/com/sabore/service/AdministradorInitializer.java) (`admin@sabore.com` / `sabore` por defecto si la BD está vacía; `debeCambiarContrasena=true` en el seed).
+- Email de cliente o local en `POST /login-admin` → `401` (no está en tabla `administradores`).
 - Tras aprobar o rechazar se notifica por correo al local ([`NotificacionService.notifyResolucionSolicitud`](../src/main/java/com/sabore/service/NotificacionService.java)); remitente `MAIL_USERNAME` / `spring.mail.username`.
 - Reintentar aprobar/rechazar una solicitud ya resuelta → `409` (`Solicitud ya resuelta`).
 - JWT de `LOCAL` o `CLIENTE` en estas rutas → `403` (`Prohibido`).
@@ -280,9 +287,15 @@ curl -s -X PUT http://localhost:8080/locales/yo/platos/4 \
 Login de administrador y gestión de solicitudes (CU-A1):
 
 ```bash
-ADMIN_TOKEN=$(curl -s -X POST http://localhost:8080/login \
+ADMIN_TOKEN=$(curl -s -X POST http://localhost:8080/login-admin \
   -H 'Content-Type: application/json' \
   -d '{"email":"admin@sabore.com","password":"sabore"}' | jq -r '.accessToken')
+
+# Si debeCambiarContrasena=true en la respuesta, cambiar contraseña antes de continuar en producción:
+curl -s -X PUT http://localhost:8080/administradores/yo \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"password":"Secret1!"}'
 
 curl -s "http://localhost:8080/locales/solicitudes?estado=PENDIENTE" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
@@ -326,7 +339,7 @@ curl -s -X POST http://localhost:8080/registrar-local \
     "precioKM": 25.5
   }'
 
-LOCAL_TOKEN=$(curl -s -X POST http://localhost:8080/login \
+LOCAL_TOKEN=$(curl -s -X POST http://localhost:8080/login-local \
   -H 'Content-Type: application/json' \
   -d '{"email":"pizzeria@example.com","password":"Secret1!"}' | jq -r '.accessToken')
 
@@ -340,10 +353,10 @@ curl -s -X POST http://localhost:8080/locales/solicitud \
   -F 'imagenes=@/ruta/local/producto.jpg;type=image/jpeg'
 ```
 
-Cambiar contraseña del administrador inicial:
+Cambiar contraseña del administrador autenticado (tras `POST /login-admin`):
 
 ```bash
-ADMIN_TOKEN=$(curl -s -X POST http://localhost:8080/login \
+ADMIN_TOKEN=$(curl -s -X POST http://localhost:8080/login-admin \
   -H 'Content-Type: application/json' \
   -d '{"email":"admin@sabore.com","password":"sabore"}' | jq -r '.accessToken')
 

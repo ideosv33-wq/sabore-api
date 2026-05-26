@@ -48,6 +48,13 @@ class OpenApiDocumentationTest {
 	}
 
 	@Test
+	void apiDocs_loginAdminOperation_exposesPublicRole() throws Exception {
+		mockMvc.perform(get("/openapi.json"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.paths['/login-admin'].post['x-roles'][0]").value("PUBLICO"));
+	}
+
+	@Test
 	void apiDocs_registrarClienteOperation_exposesPublicRole() throws Exception {
 		mockMvc.perform(get("/openapi.json"))
 				.andExpect(status().isOk())

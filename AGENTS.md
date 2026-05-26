@@ -18,7 +18,7 @@ El código se organiza **por capa técnica** bajo `com.sabore`. Los DTOs se agru
 com.sabore/
 ├── App.java
 ├── config/              # Properties, Jackson, OpenAPI; security/ (SecurityConfig, filtros)
-├── controller/          # Auth, RegistrarUsuario, Local, SolicitudLocal, SolicitudAdministrador, FotoSolicitudLocal, …
+├── controller/          # Auth (login, login-local, login-admin), RegistrarUsuario, Administrador, Local, SolicitudLocal, SolicitudAdministrador, FotoSolicitudLocal, …
 ├── service/             # Lógica de negocio, JwtService, almacenamiento en disco
 ├── repository/          # JpaRepository
 ├── model/               # @Entity, @Embeddable; enums/ (Rol, EstadoUsuario, …)

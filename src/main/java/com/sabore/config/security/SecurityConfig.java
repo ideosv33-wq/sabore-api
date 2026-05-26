@@ -49,7 +49,7 @@ public class SecurityConfig {
 				.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.OPTIONS, "/**")
 						.permitAll()
-						.requestMatchers(HttpMethod.POST, "/login")
+						.requestMatchers(HttpMethod.POST, "/login", "/login-local", "/login-admin")
 						.permitAll()
 						.requestMatchers(HttpMethod.POST, "/clientes")
 						.permitAll()

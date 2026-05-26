@@ -46,6 +46,15 @@ public class AuthController {
         return authService.loginLocal(request.email(), request.password());
     }
 
+    @PostMapping("/login-admin")
+    @AutorizadoPara(publico = true)
+    @Operation(
+            summary = "Iniciar sesión con administrador",
+            description = "Devuelve un JWT cuyo subject es el email junto con los datos de perfil públicos del administrador.")
+    public LoginResponseAdministrador loginAdmin(@Valid @RequestBody LoginRequest request) {
+        return authService.loginAdministrador(request.email(), request.password());
+    }
+
     @PostMapping("/mail-verificacion")
     @AutorizadoPara(publico = true)
     @Operation(summary = "Enviar mail con codigo de verificación", description = "Genera codigo de un solo uso, asociado a un email de un usuario registrado, y lo envía a su dirección de correo.")
