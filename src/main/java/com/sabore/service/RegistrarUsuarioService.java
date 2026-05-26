@@ -20,6 +20,7 @@ import com.sabore.dto.registro.RegistroResponse;
 import com.sabore.dto.cliente.NewClienteDTO;
 import com.sabore.dto.local.NewLocalDTO;
 import com.sabore.util.ImagenArchivoSupport;
+import com.sabore.service.RoutingAPIsService;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -33,6 +34,7 @@ public class RegistrarUsuarioService {
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
     private final ImagenArchivoSupport imagenArchivoSupport;
+    private final RoutingAPIsService routingAPIsService;
 
     public RegistrarUsuarioService(
             PasswordEncoder passwordEncoder,
@@ -40,7 +42,8 @@ public class RegistrarUsuarioService {
             ClienteRepository clienteRepository,
             JwtService jwtService,
             JwtProperties jwtProperties,
-            ImagenArchivoSupport imagenArchivoSupport
+            ImagenArchivoSupport imagenArchivoSupport,
+            RoutingAPIsService routingAPIsService
     ) {
         this.passwordEncoder = passwordEncoder;
         this.clienteRepository = clienteRepository;
@@ -48,6 +51,7 @@ public class RegistrarUsuarioService {
         this.jwtService = jwtService;
         this.jwtProperties = jwtProperties;
         this.imagenArchivoSupport = imagenArchivoSupport;
+        this.routingAPIsService = routingAPIsService;
     }
 
     @Transactional
@@ -69,6 +73,8 @@ public class RegistrarUsuarioService {
             request.direccion().numero(),
             request.direccion().apto()
         );
+
+        routingAPIsService.validarDireccion(direccionMapped);
 
         Cliente cliente = new Cliente(
             normalizedEmail,
@@ -113,6 +119,8 @@ public class RegistrarUsuarioService {
             request.direccion().numero(),
             request.direccion().apto()
         );
+
+        routingAPIsService.validarDireccion(direccionMapped);
 
         Set<MetodoPago> metodosPagoSet = request.metodosDePago() != null 
             ? new HashSet<>(request.metodosDePago()) 
