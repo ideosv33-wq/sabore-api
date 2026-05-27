@@ -56,6 +56,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
 	}
 
+	@ExceptionHandler(DireccionInvalidaException.class)
+	ResponseEntity<ProblemDetail> handleDireccionInvalida(DireccionInvalidaException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+		pd.setTitle("Dirección inválida");
+		return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(pd);
+	}
+
 	@ExceptionHandler(CiYaExisteException.class)
 	ResponseEntity<ProblemDetail> handleCiYaExiste(CiYaExisteException ex) {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

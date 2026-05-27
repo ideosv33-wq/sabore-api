@@ -8,6 +8,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.exception.EmailYaExisteException;
 import com.sabore.config.JwtProperties;
+import com.sabore.service.JwtService;
 import com.sabore.model.Cliente;
 import com.sabore.model.Local;
 import com.sabore.model.Direccion;
@@ -19,6 +20,7 @@ import com.sabore.dto.registro.RegistroResponse;
 import com.sabore.dto.cliente.NewClienteDTO;
 import com.sabore.dto.local.NewLocalDTO;
 import com.sabore.util.ImagenArchivoSupport;
+import com.sabore.service.RoutingAPIsService;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -32,6 +34,7 @@ public class RegistrarUsuarioService {
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
     private final ImagenArchivoSupport imagenArchivoSupport;
+    private final RoutingAPIsService routingAPIsService;
     private final NotificacionService notificacionService;
 
     public RegistrarUsuarioService(
@@ -41,7 +44,8 @@ public class RegistrarUsuarioService {
             JwtService jwtService,
             JwtProperties jwtProperties,
             ImagenArchivoSupport imagenArchivoSupport,
-            NotificacionService notificacionService
+            NotificacionService notificacionService,
+            RoutingAPIsService routingAPIsService
     ) {
         this.passwordEncoder = passwordEncoder;
         this.clienteRepository = clienteRepository;
@@ -50,6 +54,7 @@ public class RegistrarUsuarioService {
         this.jwtProperties = jwtProperties;
         this.imagenArchivoSupport = imagenArchivoSupport;
         this.notificacionService = notificacionService;
+        this.routingAPIsService = routingAPIsService;
     }
 
     @Transactional
@@ -72,6 +77,8 @@ public class RegistrarUsuarioService {
             request.direccion().numero(),
             request.direccion().apto()
         );
+
+        routingAPIsService.validarDireccion(direccionMapped);
 
         Cliente cliente = new Cliente(
             normalizedEmail,
@@ -111,7 +118,9 @@ public class RegistrarUsuarioService {
             request.direccion().apto()
         );
 
-        Set<MetodoPago> metodosPagoSet = request.metodosDePago() != null 
+        routingAPIsService.validarDireccion(direccionMapped);
+
+        Set<MetodoPago> metodosPagoSet = request.metodosDePago() != null
             ? new HashSet<>(request.metodosDePago()) 
             : new HashSet<>();
 
