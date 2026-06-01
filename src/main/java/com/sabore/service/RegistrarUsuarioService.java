@@ -58,7 +58,7 @@ public class RegistrarUsuarioService {
     }
 
     @Transactional
-    public RegistroResponse createCliente(NewClienteDTO request) {
+    public RegistroResponse createCliente(NewClienteDTO request, MultipartFile imagen) {
         //Genera usuario en verificado == false
 
         String normalizedEmail = request.email().trim().toLowerCase();
@@ -93,13 +93,17 @@ public class RegistrarUsuarioService {
 
         usuarioRepository.save(cliente);
 
+        if (imagen != null && !imagen.isEmpty()) {
+            uploadImagen(normalizedEmail, imagen);
+        }
+
         return new RegistroResponse(
             "Cuenta creada con exito"
         );
     }
 
     @Transactional
-    public RegistroResponse createLocal(NewLocalDTO request) {
+    public RegistroResponse createLocal(NewLocalDTO request, MultipartFile imagen) {
 
         String normalizedEmail = request.email().trim().toLowerCase();
         String hashedPassword = passwordEncoder.encode(request.password());
@@ -139,6 +143,10 @@ public class RegistrarUsuarioService {
         );
 
         usuarioRepository.save(local);
+
+        if (imagen != null && !imagen.isEmpty()) {
+            uploadImagen(normalizedEmail, imagen);
+        }
 
         // Generate JWT directly
         /*String token = jwtService.generateToken(normalizedEmail);
