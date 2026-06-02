@@ -3,11 +3,18 @@
  */
 package com.sabore.controller;
 
+import com.sabore.dto.local.FilterSimpleLocalDTO;
+import com.sabore.dto.local.SimpleLocalDTO;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.Parameters;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
 
 import com.sabore.config.openapi.AutorizadoPara;
 import com.sabore.dto.local.LocalResponse;
@@ -17,8 +24,10 @@ import com.sabore.service.LocalService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import java.util.List;
+
 @RestController
-@RequestMapping("/locales/yo")
+@RequestMapping("/locales")
 @Tag(name = "Local disponible o cerrado", description = "Perfil y disponibilidad operativa del local (CU-L3)")
 public class LocalController {
 
@@ -28,7 +37,7 @@ public class LocalController {
 		this.localService = localService;
 	}
 
-	@GetMapping
+	@GetMapping("/yo")
 	@AutorizadoPara(Rol.LOCAL)
 	@Operation(
 			summary = "Perfil del local",
@@ -37,7 +46,7 @@ public class LocalController {
 		return localService.getLocalProfileForOwner(authentication.getName());
 	}
 
-	@PutMapping("/disponibilidad/activar")
+	@PutMapping("/yo/disponibilidad/activar")
 	@AutorizadoPara(Rol.LOCAL)
 	@Operation(
 			summary = "Activar disponibilidad",
@@ -47,7 +56,7 @@ public class LocalController {
 		return localService.activateAvailabilityForOwner(authentication.getName());
 	}
 
-	@PutMapping("/disponibilidad/cerrar")
+	@PutMapping("/yo/disponibilidad/cerrar")
 	@AutorizadoPara(Rol.LOCAL)
 	@Operation(
 			summary = "Cerrar disponibilidad",

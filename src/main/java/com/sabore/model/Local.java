@@ -4,6 +4,7 @@
 package com.sabore.model;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import com.sabore.model.Usuario;
@@ -14,18 +15,7 @@ import com.sabore.model.enums.EstadoUsuario;
 import com.sabore.model.enums.MetodoPago;
 import com.sabore.model.enums.Rol;
 
-import jakarta.persistence.CollectionTable;
-import jakarta.persistence.Column;
-import jakarta.persistence.ElementCollection;
-import jakarta.persistence.Embedded;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.PrimaryKeyJoinColumn;
-import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.*;
 
 @Entity
 @Table(
@@ -66,8 +56,8 @@ public class Local extends Usuario {
 	@Column(name = "esta_habilitado", nullable = false, length = 20)
 	private EstadoLocal estaHabilitado = EstadoLocal.BLOQUEADO;
 
-	@Column(name = "calificacion", nullable = false)
-	private int calificacion = 0;
+	@Column(name = "promedioCalificacion", nullable = false)
+	private int promedioCalificacion = 0;
 
 	@Column(name = "comision", nullable = false)
 	private float comision = 0f;
@@ -77,6 +67,12 @@ public class Local extends Usuario {
 
 	@Column(name = "precio_km", nullable = false)
 	private float precioKM = 0f;
+
+	@OneToMany(mappedBy = "local")
+	private List<Calificacion> calificaciones;
+
+    @OneToMany(mappedBy = "local")
+    private List<Plato> platos;
 
 	protected Local() {
 	}
@@ -155,6 +151,14 @@ public class Local extends Usuario {
 		return metodosDePago;
 	}
 
+	public List<Calificacion> getCalificaciones() {
+		return calificaciones;
+	}
+
+	public void setCalificaciones(List<Calificacion> calificaciones) {
+		this.calificaciones = calificaciones;
+	}
+
 	public void setMetodosDePago(Set<MetodoPago> metodosDePago) {
 		this.metodosDePago = metodosDePago;
 	}
@@ -176,7 +180,7 @@ public class Local extends Usuario {
 	}
 
 	public int getCalificacion() {
-		return calificacion;
+		return promedioCalificacion;
 	}
 
 	public float getComision() {
@@ -198,4 +202,12 @@ public class Local extends Usuario {
 	public void setPrecioKM(float precioKM) {
 		this.precioKM = precioKM;
 	}
+
+    public List<Plato> getPlatos() {
+        return platos;
+    }
+
+    public void setPlatos(List<Plato> platos) {
+        this.platos = platos;
+    }
 }
