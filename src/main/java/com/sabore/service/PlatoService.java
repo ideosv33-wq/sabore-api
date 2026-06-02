@@ -6,17 +6,17 @@ package com.sabore.service;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
+import com.sabore.dto.plato.*;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.sabore.dto.plato.FilterPlatoDTO;
-import com.sabore.dto.plato.NewPlatoDTO;
-import com.sabore.dto.plato.PlatoResponse;
-import com.sabore.dto.plato.UpdatePlatoDTO;
 import com.sabore.exception.CategoriaNotFoundException;
 import com.sabore.exception.LocalNoHabilitadoException;
 import com.sabore.exception.PlatoNombreDuplicadoException;
@@ -244,4 +244,83 @@ public class PlatoService {
 
 	public record PathHolder(Path path, String rutaRelativa) {
 	}
+
+
+
+
+
+	// *** TODOS ***
+	@Transactional(readOnly = true)
+	public List<PlatoResponse> getByFilter(FilterPlatoClienteDTO filtro) {
+
+		// Base specification: only platos disponibles
+		Specification<Plato> spec =
+				(root, query, cb) -> cb.isTrue(root.get("estaDisponible"));
+
+		// Precio mínimo
+		if (filtro.minPrecio() != null) {
+			spec = spec.and((root, query, cb) ->
+					cb.greaterThanOrEqualTo(root.get("precio"), filtro.minPrecio().floatValue()));
+		}
+
+		// Precio máximo
+		if (filtro.maxCosto() != null) {
+			spec = spec.and((root, query, cb) ->
+					cb.lessThanOrEqualTo(root.get("precio"), filtro.maxCosto().floatValue()));
+		}
+
+		// Nombre contiene
+		if (filtro.nombre() != null && !filtro.nombre().isBlank()) {
+			spec = spec.and((root, query, cb) ->
+					cb.like(cb.lower(root.get("nombre")),
+							"%" + filtro.nombre().toLowerCase() + "%"));
+		}
+
+		// Categoría exacta
+		if (filtro.categoria() != null && !filtro.categoria().isBlank()) {
+			spec = spec.and((root, query, cb) ->
+					cb.equal(
+							cb.lower(root.join("categorias").get("nombre")),
+							filtro.categoria().toLowerCase()
+					));
+		}
+
+		// Orden por precio
+		Sort sort = Sort.by("precio");
+		if (filtro.ordenPrecio() != null) {
+			if (filtro.ordenPrecio().equalsIgnoreCase("desc")) {
+				sort = Sort.by(Sort.Direction.DESC, "precio");
+			} else {
+				sort = Sort.by(Sort.Direction.ASC, "precio");
+			}
+		}
+
+		// Ejecutar consulta
+		List<Plato> platos = platoRepository.findAll(spec, sort);
+
+		// Mapear a DTO de respuesta
+		return platos.stream()
+				.map(PlatoResponse::from)
+				.toList();
+	}
+
+
+
+	// *** TODOS ***
+	@Transactional(readOnly = true)
+	public PlatoResponse getById(Long idPlato) {
+
+		// Me aseguro de retornar un opcional
+        Optional<Plato> platoOptional = platoRepository.findById(idPlato);
+
+		// Me fijo si el opcional está vacio
+		if(platoOptional.isEmpty()) { throw  new PlatoNotFoundException("Ese plato no existe"); }
+
+		// Esto desempaqueta el plato de la db porque se que no esta vacio
+		Plato plato = platoOptional.get();
+
+        return PlatoResponse.from(plato);
+	}
+
+
 }
