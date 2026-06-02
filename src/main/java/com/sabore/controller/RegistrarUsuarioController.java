@@ -33,41 +33,75 @@ public class RegistrarUsuarioController {
     public RegistrarUsuarioController(RegistrarUsuarioService registrarUsuarioService) {
         this.registrarUsuarioService = registrarUsuarioService;
     }
-    
-    @PostMapping("/registrar-cliente")
-    @AutorizadoPara(publico = true)
-    @SecurityRequirements // Keeps this specific endpoint public in Swagger
-    @Operation(summary = "Registrar un cliente", description = "Registra un nuevo cliente")
-    public RegistroResponse createCliente(@Valid @RequestBody NewClienteDTO request) {
-        return registrarUsuarioService.createCliente(request);
-    }
 
-    @PostMapping(
-        value = "/registrar-imagen",
-        consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    @PostMapping(value = "/registrar-cliente", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @AutorizadoPara(publico = true)
+    @SecurityRequirements
+    @Operation(summary = "Registrar un cliente",
+            description = "Registra un nuevo cliente con imagen opcional"
     )
-    @AutorizadoPara(publico = false)
-    public ResponseEntity<Void> uploadImagen(
-        @io.swagger.v3.oas.annotations.Parameter(
-            description = "Archivo de imagen a subir",
-            required = true,
-            schema = @io.swagger.v3.oas.annotations.media.Schema(type = "string", format = "binary")
-        )
-        @RequestPart("imagen") MultipartFile imagen
-    ) {
-        registrarUsuarioService.uploadImagen(
-            SecurityContextHolder.getContext().getAuthentication().getName(),
-            imagen
-        );
+    public RegistroResponse createCliente(
+            @io.swagger.v3.oas.annotations.Parameter(
+                    content = @io.swagger.v3.oas.annotations.media.Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @io.swagger.v3.oas.annotations.media.Schema(
+                                    implementation = NewClienteDTO.class
+                            )
+                    )
+            )
+            @Valid
+            @RequestPart("datos")
+            NewClienteDTO request,
 
-        return ResponseEntity.noContent().build();
+            @io.swagger.v3.oas.annotations.Parameter(
+                    description = "Archivo de imagen opcional",
+                    content = @io.swagger.v3.oas.annotations.media.Content(
+                            mediaType = MediaType.APPLICATION_OCTET_STREAM_VALUE,
+                            schema = @io.swagger.v3.oas.annotations.media.Schema(
+                                    type = "string",
+                                    format = "binary"
+                            )
+                    )
+            )
+            @RequestPart(value = "imagen", required = false)
+            MultipartFile imagen
+    ) {
+        return registrarUsuarioService.createCliente(request, imagen);
     }
 
-    @PostMapping("/registrar-local")
+
+    @PostMapping(value = "/registrar-local", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @AutorizadoPara(publico = true)
-    @SecurityRequirements // Keeps this specific endpoint public in Swagger
-    @Operation(summary = "Registrar un local", description = "Registra un nuevo local")
-    public RegistroResponse createLocal(@Valid @RequestBody NewLocalDTO request) {
-        return registrarUsuarioService.createLocal(request);
+    @SecurityRequirements
+    @Operation(summary = "Registrar un local",
+            description = "Registra un nuevo local con imagen opcional"
+    )
+    public RegistroResponse createLocal(
+            @io.swagger.v3.oas.annotations.Parameter(
+                    content = @io.swagger.v3.oas.annotations.media.Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @io.swagger.v3.oas.annotations.media.Schema(
+                                    implementation = NewLocalDTO.class
+                            )
+                    )
+            )
+            @Valid
+            @RequestPart("datos")
+            NewLocalDTO request,
+
+            @io.swagger.v3.oas.annotations.Parameter(
+                    description = "Archivo de imagen opcional",
+                    content = @io.swagger.v3.oas.annotations.media.Content(
+                            mediaType = MediaType.APPLICATION_OCTET_STREAM_VALUE,
+                            schema = @io.swagger.v3.oas.annotations.media.Schema(
+                                    type = "string",
+                                    format = "binary"
+                            )
+                    )
+            )
+            @RequestPart(value = "imagen", required = false)
+            MultipartFile imagen
+    ) {
+        return registrarUsuarioService.createLocal(request, imagen);
     }
 }
