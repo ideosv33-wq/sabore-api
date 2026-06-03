@@ -6,6 +6,7 @@ package com.sabore.service;
 import com.sabore.exception.NoSeEncontraronLocalesException;
 import com.sabore.model.Cliente;
 import com.sabore.model.Usuario;
+import com.sabore.model.enums.LocalOrdenamiento;
 import com.sabore.repository.CategoriaRepository;
 import com.sabore.repository.UsuarioRepository;
 import org.springframework.data.domain.Page;
@@ -99,13 +100,18 @@ public class LocalService {
 			throw new RuntimeException("El cliente no tiene una dirección registrada");
 		}
 
-		Double countAvgValoraciones = localRepository.countAvgValoraciones();              // Promedio de valoraciones x local.
-		countAvgValoraciones = Math.max(countAvgValoraciones != null ? countAvgValoraciones : 1.0, 25.0);  // Si no hay valoraciones se pone valor predeterminado.
+		Double countAvgValoraciones = null;
+		Double avgPromedios = null;
 
-		Double avgPromedios = localRepository.avgDePromedios();			  // Promedio de valoroacion promedio de locales en sistema.
-		avgPromedios = avgPromedios != null ? avgPromedios : 3.0;         // Si no hay valoraciones se pone valor predeterminado.
+		if (filtro.getOrdenamiento() == LocalOrdenamiento.RECOMENDADOS) {
+			countAvgValoraciones = localRepository.countAvgValoraciones();              // Promedio de valoraciones x local.
+			countAvgValoraciones = Math.max(countAvgValoraciones != null ? countAvgValoraciones : 1.0, 25.0);  // Si no hay valoraciones se pone valor predeterminado.
 
-		Page<SimpleLocalDTO> locales = localRepository.getLocalesFiltro(filtro, cliente.getDireccion().getLon(),
+			avgPromedios = localRepository.avgDePromedios();			  // Promedio de valoroacion promedio de locales en sistema.
+			avgPromedios = avgPromedios != null ? avgPromedios : 3.0;         // Si no hay valoraciones se pone valor predeterminado.
+		}
+
+			Page<SimpleLocalDTO> locales = localRepository.getLocalesFiltro(filtro, cliente.getDireccion().getLon(),
 				cliente.getDireccion().getLat(), countAvgValoraciones, avgPromedios, pageable);
 
 		if(locales.isEmpty()){

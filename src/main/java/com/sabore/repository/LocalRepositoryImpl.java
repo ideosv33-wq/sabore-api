@@ -24,7 +24,7 @@
                 "SELECT new com.sabore.dto.local.SimpleLocalDTO(" +
                         "l.id, l.nombre, l.rangoKM, l.precioKM, l.estaDisponible, " +
                         "l.direccion.departamento, l.direccion.localidad, l.direccion.calle, " +
-                        "l.direccion.numero, l.direccion.apto, AVG(CAST(c.valor AS Double)), " +
+                        "l.direccion.numero, l.direccion.apto, AVG(CAST(c.valor AS Double)), COUNT(c.id), " +
                         "(6371 * acos(cos(radians(:lat)) * cos(radians(l.direccion.lat)) * cos(radians(l.direccion.lon) - radians(:lon)) + sin(radians(:lat)) * sin(radians(l.direccion.lat)))), " +
                         "  (CASE WHEN " +
                         "    (6371 * acos( " +
@@ -55,10 +55,10 @@
                 "ORDER BY (6371 * acos(cos(radians(:lat)) * cos(radians(l.direccion.lat)) * cos(radians(l.direccion.lon) - radians(:lon)) + sin(radians(:lat)) * sin(radians(l.direccion.lat)))) ASC";
 
         private static final String ORDER_VALORADOS =
-                "ORDER BY AVG(c.valor) DESC";
+                "ORDER BY AVG(c.valor) DESC NULLS LAST";
 
         private static final String ORDER_RECOMENDADOS =
-                "ORDER BY ((CAST(COUNT(c.id) AS Double) / NULLIF(COUNT(c.id) + CAST(:umbral AS Double), 0)) * AVG(c.valor) + " +
+                "ORDER BY CASE WHEN count(c.id) > 0 THEN 0 ELSE 1 END ASC, ((CAST(COUNT(c.id) AS Double) / NULLIF(COUNT(c.id) + CAST(:umbral AS Double), 0)) * AVG(c.valor) + " +
                         "(CAST(:umbral AS Double) / NULLIF(COUNT(c.id) + CAST(:umbral AS Double), 0)) * :mediaGlobal) * 0.75 + " +
                         "(1.0 / (1.0 + NULLIF(6371 * acos(cos(radians(:lat)) * cos(radians(l.direccion.lat)) * cos(radians(l.direccion.lon) - radians(:lon)) + sin(radians(:lat)) * sin(radians(l.direccion.lat))), 0))) * 0.25 DESC";
         @Override

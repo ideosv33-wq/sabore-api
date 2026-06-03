@@ -2,24 +2,31 @@ package com.sabore.dto.local;
 
 import com.sabore.model.enums.DisponibilidadLocal;
 import com.sabore.model.enums.LocalOrdenamiento;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
+@Schema(description = "Filtro para búsqueda de locales")
 public class FilterSimpleLocalDTO {
 
-    @Size(max = 20, message = "El nombre no puede superar los 20 caracteres")
+    @Schema(description = "Nombre del local o plato a buscar", example = "pizza")
     private String nombre = "";
 
-    @Valid
-    private List<@Positive(message = "El id de categoría debe ser positivo") Long> idCategorias;
+    @Schema(description = "IDs de categorías a filtrar")
+    private List<@Positive Long> idCategorias;
 
+    @Schema(description = "Criterio de ordenamiento", example = "RECOMENDADOS")
     private LocalOrdenamiento ordenamiento = LocalOrdenamiento.RECOMENDADOS;
 
+    @Schema(description = "Solo mostrar locales disponibles", example = "false")
     private boolean soloDisponibles = false;
-    private boolean dentroDeAlcance = false;
+
+    @Schema(description = "Solo mostrar locales dentro de su rango de entrega", example = "true")
+    private boolean dentroDeAlcance = true;
+
 
     public String getNombre() { return nombre; }
     public void setNombre(String nombre) { this.nombre = nombre != null ? nombre : ""; }

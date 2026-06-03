@@ -7,30 +7,16 @@ import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.sabore.dto.cliente.DireccionRequest;
-import com.sabore.model.Direccion;
 import com.sabore.model.enums.Departamento;
 import com.sabore.model.enums.DisponibilidadLocal;
-import com.sabore.model.enums.MetodoPago;
-import com.sabore.validation.ListaMetodosPago;
-import com.sabore.validation.PasswordSegura;
-import com.sabore.validation.RutDoceDigitos;
-import com.sabore.validation.SoloDigitos;
-import com.sabore.validation.TextoAlfanumerico;
 
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.Min;
 
-@JsonPropertyOrder({"id", "nombre", "disponible", "calificacion", "distanciaKM", "costoEnvio", "rangoKM", "precioKM", "categorias", "direccion"})
+@JsonPropertyOrder({"id", "nombre", "disponible", "calificacion", "cantCalificaciones", "distanciaKM", "costoEnvio", "rangoKM", "precioKM", "categorias", "direccion", "dentroAlcance"})
     public class SimpleLocalDTO {
         private Long id;
         private String nombre;
         private Integer rangoKM;
         private Float precioKM;
-        //private List<MetodoPago> metodosDePago;
         private DisponibilidadLocal disponible;
         private DireccionRequest direccion;
         private Double calificacion;
@@ -38,13 +24,15 @@ import jakarta.validation.constraints.Min;
         private Double costoEnvio;
         private List<String> categorias;
         private boolean dentroAlcance;
+        private Long cantCalificaciones;
 
-        public SimpleLocalDTO(Long id, String nombre,
-                              Integer rangoKM, Float precioKM,
-                              DisponibilidadLocal estaDisponible,
-                              Departamento departamento, String localidad,
-                              String calle, int numero, Integer apto,
-                              Double calificacion, Double distanciaKM, boolean dentroAlcance) {
+    public SimpleLocalDTO(Long id, String nombre,
+                          Integer rangoKM, Float precioKM,
+                          DisponibilidadLocal estaDisponible,
+                          Departamento departamento, String localidad,
+                          String calle, int numero, Integer apto,
+                          Double calificacion, Long cantCalificaciones, Double distanciaKM,
+                          boolean dentroAlcance) {
             this.id = id;
             this.nombre = nombre;
             this.rangoKM = rangoKM;
@@ -56,6 +44,7 @@ import jakarta.validation.constraints.Min;
             this.costoEnvio = Math.min(Math.max(distanciaKM, 1.0) * precioKM, 99.0);       //Math.max toma el mas grande de 2 numeros, fija precio minimo posible de envio en 1KM (precioKM).
                                                                                         //Se hardcodea 99 como tope maximo para costo envio (cambiarlo a una variable global o algo d eso)
             this.dentroAlcance = dentroAlcance;
+            this.cantCalificaciones = cantCalificaciones;
         }
         public Long getId() {
             return id;
@@ -109,20 +98,12 @@ import jakarta.validation.constraints.Min;
             return disponible;
         }
 
-        public void setDisponible(DisponibilidadLocal disponible) {
-            this.disponible = disponible;
-        }
-
         public Double getCalificacion() {
             return calificacion;
         }
 
         public void setCalificacion(Double calificacion) {
             this.calificacion = calificacion;
-        }
-
-        public DisponibilidadLocal getDisponible() {
-            return disponible;
         }
 
         public Double getDistanciaKM() {
@@ -147,5 +128,13 @@ import jakarta.validation.constraints.Min;
 
     public void setDentroAlcance(boolean dentroAlcance) {
         this.dentroAlcance = dentroAlcance;
+    }
+
+    public Long getCantCalificaciones() {
+        return cantCalificaciones;
+    }
+
+    public void setCantCalificaciones(Long cantCalificaciones) {
+        this.cantCalificaciones = cantCalificaciones;
     }
 }
