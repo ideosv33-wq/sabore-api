@@ -3,7 +3,6 @@
  */
 package com.sabore.model;
 
-import com.sabore.model.Usuario;
 import com.sabore.model.enums.Rol;
 
 import jakarta.persistence.Column;

@@ -214,6 +214,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		pd.setTitle("El cliente no está verificado");
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
 	}
+	@ExceptionHandler(NoSeEncontraronLocalesException.class)
+	ResponseEntity<ProblemDetail> handleNoSeEncontraronLocales(NoSeEncontraronLocalesException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+		pd.setTitle("No se encontraron locales");
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+	}
 
 	@Override
 	protected ResponseEntity<Object> handleHttpMessageNotReadable(

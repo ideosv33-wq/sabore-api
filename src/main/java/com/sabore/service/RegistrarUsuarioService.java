@@ -80,6 +80,11 @@ public class RegistrarUsuarioService {
 
         routingAPIsService.validarDireccion(direccionMapped);
 
+        RoutingAPIsService.Coordenada coordenada = routingAPIsService.geocodificar(direccionMapped);
+
+        direccionMapped.setLon(coordenada.lon());
+        direccionMapped.setLat(coordenada.lat());
+
         Cliente cliente = new Cliente(
             normalizedEmail,
             hashedPassword,
@@ -123,6 +128,11 @@ public class RegistrarUsuarioService {
         );
 
         routingAPIsService.validarDireccion(direccionMapped);
+
+        RoutingAPIsService.Coordenada coordenada = routingAPIsService.geocodificar(direccionMapped);
+
+        direccionMapped.setLon(coordenada.lon());
+        direccionMapped.setLat(coordenada.lat());
 
         Set<MetodoPago> metodosPagoSet = request.metodosDePago() != null
             ? new HashSet<>(request.metodosDePago()) 

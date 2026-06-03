@@ -29,10 +29,24 @@ public class Direccion {
 	@Column(name = "apto", nullable = true)
 	private Integer apto;
 
+	@Column(name = "lat", nullable = true)
+	private Double lat;
+
+	@Column(name = "lon", nullable = true)
+	private Double lon;
+
 	protected Direccion() {
 	}
 
 	public Direccion(Departamento departamento, String localidad, String calle, int numero, Integer apto) {
+		this.departamento = departamento;
+		this.localidad = localidad;
+		this.calle = calle;
+		this.numero = numero;
+		this.apto = apto;
+	}
+
+	public Direccion(Departamento departamento, String localidad, String calle, int numero, Integer apto, int lat, int lon) {
 		this.departamento = departamento;
 		this.localidad = localidad;
 		this.calle = calle;
@@ -78,5 +92,21 @@ public class Direccion {
 
 	public void setApto(Integer apto) {
 		this.apto = apto;
+	}
+
+	public Double getLat() {
+		return lat;
+	}
+
+	public void setLat(Double lat) {
+		this.lat = lat;
+	}
+
+	public Double getLon() {
+		return lon;
+	}
+
+	public void setLon(Double lon) {
+		this.lon = lon;
 	}
 }
