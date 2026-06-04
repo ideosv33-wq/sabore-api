@@ -15,6 +15,7 @@ import com.sabore.usuario.DireccionRequest;
     public class SimpleLocalDTO {
         private Long id;
         private String nombre;
+        private String fotoPath;
         private Integer rangoKM;
         private Float precioKM;
         private DisponibilidadLocal disponible;
@@ -26,7 +27,7 @@ import com.sabore.usuario.DireccionRequest;
         private boolean dentroAlcance;
         private Long cantCalificaciones;
 
-    public SimpleLocalDTO(Long id, String nombre,
+    public SimpleLocalDTO(Long id, String nombre, String fotoPath,
                           Integer rangoKM, Float precioKM,
                           DisponibilidadLocal estaDisponible,
                           Departamento departamento, String localidad,
@@ -136,5 +137,13 @@ import com.sabore.usuario.DireccionRequest;
 
     public void setCantCalificaciones(Long cantCalificaciones) {
         this.cantCalificaciones = cantCalificaciones;
+    }
+
+    public String getFotoPath() {
+        return fotoPath;
+    }
+
+    public void setFotoPath(String fotoPath) {
+        this.fotoPath = fotoPath;
     }
 }

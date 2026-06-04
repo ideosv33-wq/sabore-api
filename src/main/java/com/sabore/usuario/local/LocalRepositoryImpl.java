@@ -18,9 +18,9 @@
         @PersistenceContext
         private EntityManager em;
 
-        private static final String SELECT =
-                "SELECT new com.sabore.dto.local.SimpleLocalDTO(" +
-                        "l.id, l.nombre, l.rangoKM, l.precioKM, l.estaDisponible, " +
+        static final String SELECT =
+                "SELECT new com.sabore.usuario.local.SimpleLocalDTO(" +
+                        "l.id, l.nombre, u.fotoPath, l.rangoKM, l.precioKM, l.estaDisponible, " +
                         "l.direccion.departamento, l.direccion.localidad, l.direccion.calle, " +
                         "l.direccion.numero, l.direccion.apto, AVG(CAST(c.valor AS Double)), COUNT(c.id), " +
                         "(6371 * acos(cos(radians(:lat)) * cos(radians(l.direccion.lat)) * cos(radians(l.direccion.lon) - radians(:lon)) + sin(radians(:lat)) * sin(radians(l.direccion.lat)))), " +
@@ -32,22 +32,24 @@
                         "    )) <= l.rangoKM" +
                         "  THEN true ELSE false END)  ) ";
 
-        private static final String FROM     = "FROM Local l LEFT JOIN l.calificaciones c LEFT JOIN l.platos p LEFT JOIN p.categorias cat ";
-        private static final String WHERE =
+        private static final String FROM = "FROM Local l " +
+                "JOIN Usuario u ON u.id = l.id " +
+                "LEFT JOIN l.calificaciones c " +
+                "LEFT JOIN l.platos p " +
+                "LEFT JOIN p.categorias cat ";
+
+        static final String WHERE =
                 "WHERE l.estaHabilitado = :habilitado " +
                         "AND (:estaDisponible IS NULL OR l.estaDisponible = :estaDisponible) " +
                         "AND (6371 * acos(cos(radians(:lat)) * cos(radians(l.direccion.lat)) * cos(radians(l.direccion.lon) - radians(:lon)) + sin(radians(:lat)) * sin(radians(l.direccion.lat)))) " +
                         "<= (CASE WHEN :dentroDeAlcance = false THEN 15.0 ELSE l.rangoKM END) " +
                         "AND (" +
-                        "CAST(:nombre AS string) IS NULL OR CAST(:nombre AS string) = '' " +
-                        "OR LOWER(l.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%') " +
-                        "OR EXISTS (" +
-                            "SELECT 1 FROM Plato pl " +
-                            "WHERE pl MEMBER OF l.platos " +
-                            "AND LOWER(pl.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%')" +
-                            ")" +
+                        "    CAST(:nombre AS string) IS NULL OR CAST(:nombre AS string) = '' " +
+                        "    OR LOWER(l.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%') " +
+                        "    OR LOWER(p.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%') " +
+                        "    OR LOWER(cat.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%') " +
                         ") ";
-        private static final String GROUP_BY = "GROUP BY l.id, l.nombre, l.rangoKM, l.precioKM, l.estaDisponible, l.direccion.departamento, l.direccion.localidad, l.direccion.calle, l.direccion.numero, l.direccion.apto ";
+        private static final String GROUP_BY = "GROUP BY l.id, l.nombre, u.fotoPath, l.rangoKM, l.precioKM, l.estaDisponible, l.direccion.departamento, l.direccion.localidad, l.direccion.calle, l.direccion.numero, l.direccion.apto ";
 
         private static final String ORDER_CERCANOS =
                 "ORDER BY (6371 * acos(cos(radians(:lat)) * cos(radians(l.direccion.lat)) * cos(radians(l.direccion.lon) - radians(:lon)) + sin(radians(:lat)) * sin(radians(l.direccion.lat)))) ASC";
@@ -114,8 +116,9 @@
                             "AND (6371 * acos(cos(radians(:lat)) * cos(radians(l.direccion.lat)) * cos(radians(l.direccion.lon) - radians(:lon)) + sin(radians(:lat)) * sin(radians(l.direccion.lat)))) " +
                             "<= (CASE WHEN :dentroDeAlcance = false THEN 15.0 ELSE l.rangoKM END) " +
                             "AND (CAST(:nombre AS string) IS NULL OR CAST(:nombre AS string) = '' " +
-                            "OR l.nombre LIKE CONCAT('%', CAST(:nombre AS string), '%') " +
-                            "OR EXISTS (SELECT 1 FROM Plato pl WHERE pl MEMBER OF l.platos AND LOWER(pl.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%'))) ";
+                            "OR LOWER(l.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%') " +
+                            "OR LOWER(p.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%') " +
+                            "OR LOWER(cat.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%')) ";
 
             DisponibilidadLocal disponibilidadLocal = filtro.isSoloDisponibles() ? DisponibilidadLocal.DISPONIBLE : null;
 
