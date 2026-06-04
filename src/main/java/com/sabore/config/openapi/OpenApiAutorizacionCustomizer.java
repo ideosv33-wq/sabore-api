@@ -11,7 +11,7 @@ import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 
-import com.sabore.model.enums.Rol;
+import com.sabore.enums.Rol;
 import io.swagger.v3.oas.models.Operation;
 
 @Component

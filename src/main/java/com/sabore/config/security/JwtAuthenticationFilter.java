@@ -17,7 +17,7 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import com.sabore.service.JwtService;
+import com.sabore.auth.JwtService;
 import com.sabore.util.ProblemDetailHttpWriter;
 
 import jakarta.servlet.FilterChain;
