@@ -18,14 +18,14 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.sabore.model.Direccion;
-import com.sabore.model.Local;
-import com.sabore.model.enums.Departamento;
-import com.sabore.model.enums.DisponibilidadLocal;
-import com.sabore.model.enums.EstadoLocal;
-import com.sabore.model.enums.MetodoPago;
-import com.sabore.repository.LocalRepository;
-import com.sabore.service.JwtService;
+import com.sabore.usuario.Direccion;
+import com.sabore.usuario.local.Local;
+import com.sabore.enums.Departamento;
+import com.sabore.enums.DisponibilidadLocal;
+import com.sabore.enums.EstadoLocal;
+import com.sabore.enums.MetodoPago;
+import com.sabore.usuario.local.LocalRepository;
+import com.sabore.auth.JwtService;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest

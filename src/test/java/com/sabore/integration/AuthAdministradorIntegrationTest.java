@@ -26,15 +26,15 @@ import org.springframework.transaction.annotation.Transactional;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import com.sabore.model.Administrador;
-import com.sabore.model.Cliente;
-import com.sabore.model.Direccion;
-import com.sabore.model.enums.Departamento;
-import com.sabore.model.enums.EstadoUsuario;
-import com.sabore.repository.AdministradorRepository;
-import com.sabore.repository.ClienteRepository;
-import com.sabore.service.JwtService;
-import com.sabore.service.NotificacionService;
+import com.sabore.usuario.administrador.Administrador;
+import com.sabore.usuario.cliente.Cliente;
+import com.sabore.usuario.Direccion;
+import com.sabore.enums.Departamento;
+import com.sabore.enums.EstadoUsuario;
+import com.sabore.usuario.administrador.AdministradorRepository;
+import com.sabore.usuario.cliente.ClienteRepository;
+import com.sabore.auth.JwtService;
+import com.sabore.usuario.NotificacionService;
 
 @SpringBootTest
 @AutoConfigureMockMvc
