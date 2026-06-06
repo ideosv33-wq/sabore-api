@@ -10,31 +10,34 @@ Contexto magro para agentes de IA. Convenciones y arquitectura completa: [`docs/
 - **REST** con Problem Details (RFC 7807); fechas `dd/MM/yyyy`, timestamps `dd/MM/yyyy HH:mm:ss` (UTC); campos JSON en español camelCase.
 - **OpenAPI** vía SpringDoc; Swagger UI en `/swagger-ui.html`. Cada endpoint en `*Controller` lleva `@AutorizadoPara` (roles visibles en Swagger).
 
-## Arquitectura de código (capas globales)
+## Arquitectura de código (package-by-feature)
 
-El código se organiza **por capa técnica** bajo `com.sabore`. Los DTOs se agrupan por dominio en subpaquetes de `dto/`. Las **URLs REST** no siguen los paquetes Java (`/clientes`, `/login`, …).
+El código se organiza **por módulo de dominio** bajo `com.sabore` (entidad, repositorio, servicio, DTOs y controlador en el mismo paquete). Infraestructura transversal: `config/`, `exception/`, `validation/`, `util/`, `enums/`. Las **URLs REST** no siguen los paquetes Java (`/clientes`, `/login`, …).
 
 ```
 com.sabore/
 ├── App.java
+├── auth/                # JwtService, AuthController, login DTOs
 ├── config/              # Properties, Jackson, OpenAPI; security/ (SecurityConfig, filtros)
-├── controller/          # Auth (login, login-local, login-admin), RegistrarUsuario, Administrador, Local, SolicitudLocal, SolicitudAdministrador, FotoSolicitudLocal, …
-├── service/             # Lógica de negocio, JwtService, almacenamiento en disco
-├── repository/          # JpaRepository
-├── model/               # @Entity, @Embeddable; enums/ (Rol, EstadoUsuario, …)
-├── dto/                 # auth/, cliente/, administrador/, local/, solicitud/
+├── enums/               # Rol, EstadoUsuario, EstadoPedido, EstadoPago, MetodoPago, …
+├── pedido/              # CU-C4 Realizar pedido: Pedido, ItemPedido, PedidoService, PagoService (MP), PedidoController
+├── plato/               # Menú del local y consulta cliente
+├── promocion/           # Promociones del local
+├── solicitud/           # Solicitudes de habilitación (local + admin)
+├── usuario/             # Usuario base, NotificacionService, RoutingAPIsService; subpaquetes cliente/, local/, administrador/
+├── categoria/           # Catálogo global de categorías
+├── calificacion/        # Entidad Calificacion
 ├── exception/           # Excepciones de dominio + GlobalExceptionHandler
 ├── validation/          # Anotaciones Bean Validation y ConstraintValidator
 └── util/                # ImagenArchivoSupport, ProblemDetailHttpWriter, …
 ```
 
-| Capa | Código |
-|------|--------|
-| `controller` | [`src/main/java/com/sabore/controller/`](src/main/java/com/sabore/controller/) |
-| `service` | [`src/main/java/com/sabore/service/`](src/main/java/com/sabore/service/) |
-| `repository` | [`src/main/java/com/sabore/repository/`](src/main/java/com/sabore/repository/) |
-| `model` | [`src/main/java/com/sabore/model/`](src/main/java/com/sabore/model/) |
-| `dto` | [`src/main/java/com/sabore/dto/`](src/main/java/com/sabore/dto/) |
+| Módulo | Código |
+|--------|--------|
+| `pedido` | [`src/main/java/com/sabore/pedido/`](src/main/java/com/sabore/pedido/) |
+| `plato` | [`src/main/java/com/sabore/plato/`](src/main/java/com/sabore/plato/) |
+| `usuario` | [`src/main/java/com/sabore/usuario/`](src/main/java/com/sabore/usuario/) |
+| `enums` | [`src/main/java/com/sabore/enums/`](src/main/java/com/sabore/enums/) |
 
 Detalle de capas, naming y proceso para añadir funcionalidad en [`docs/conventions.md`](docs/conventions.md).
 
@@ -52,15 +55,21 @@ Detalle de capas, naming y proceso para añadir funcionalidad en [`docs/conventi
 
 ## Comandos (cheat sheet)
 
+Requiere **Java 25** en el host. Si no lo tenés, compilá y testeá con la misma imagen del [`Dockerfile`](Dockerfile):
+
 ```bash
-./mvnw -B -ntp test                               # tests (H2)
+./mvnw -B -ntp test                               # tests (H2) — host con JDK 25
 ./mvnw -B -ntp package -DskipTests                # JAR (igual que Docker)
 ./mvnw spring-boot:run                            # local con DevTools (requiere JWT_SECRET + Postgres)
 docker compose -f docker-compose.dev.yml up -d    # solo Postgres
 docker compose up --build                         # API + BD completos
+
+# Compilar / testear sin JDK 25 local (eclipse-temurin:25-jdk-alpine)
+docker run --rm -v "$PWD:/build" -v sabore-m2:/root/.m2 -w /build \
+  eclipse-temurin:25-jdk-alpine sh -c "chmod +x mvnw && ./mvnw -B -ntp test"
 ```
 
-CI en [`ci.yml`](.github/workflows/ci.yml): `./mvnw -B -ntp package` (tests + JAR). Local: `./mvnw -B -ntp test` o `package`. Tests no requieren Postgres ([`src/test/resources/application.properties`](src/test/resources/application.properties)).
+CI en [`ci.yml`](.github/workflows/ci.yml): `./mvnw -B -ntp package` (tests + JAR). Tests no requieren Postgres ([`src/test/resources/application.properties`](src/test/resources/application.properties)). Mercado Pago: `APP_MERCADOPAGO_ACCESS_TOKEN` en [`.env.example`](.env.example) → `app.mercadopago.access-token`.
 
 ## Índice de referencia
 

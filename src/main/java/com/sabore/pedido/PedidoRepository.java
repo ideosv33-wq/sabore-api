@@ -1,0 +1,40 @@
+/*
+ * Repositorio JPA de pedidos realizados por clientes a locales (CU-C4 Realizar pedido).
+ * Consultas acotadas al cliente autenticado, con carga de items para el mapeo a DTO.
+ */
+package com.sabore.pedido;
+
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import com.sabore.enums.EstadoPedido;
+
+public interface PedidoRepository extends JpaRepository<Pedido, Long> {
+
+	@Query(
+			"""
+			SELECT DISTINCT p FROM Pedido p
+			JOIN FETCH p.local
+			LEFT JOIN FETCH p.items i
+			LEFT JOIN FETCH i.plato
+			WHERE p.id = :id AND p.cliente.id = :clienteId
+			""")
+	Optional<Pedido> findByIdAndClienteId(@Param("id") Long id, @Param("clienteId") Long clienteId);
+
+	@Query(
+			"""
+			SELECT DISTINCT p FROM Pedido p
+			JOIN FETCH p.local
+			LEFT JOIN FETCH p.items i
+			LEFT JOIN FETCH i.plato
+			WHERE p.cliente.id = :clienteId
+				AND (:estadoPedido IS NULL OR p.estadoPedido = :estadoPedido)
+			ORDER BY p.fecha DESC
+			""")
+	List<Pedido> findByClienteIdAndEstadoPedido(
+			@Param("clienteId") Long clienteId, @Param("estadoPedido") EstadoPedido estadoPedido);
+}

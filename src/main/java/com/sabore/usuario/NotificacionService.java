@@ -52,6 +52,16 @@ public class NotificacionService {
         sendSafely(message, email);
     }
 
+    public void notifyNuevoPedido(String emailLocal, Long pedidoId) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(mailFrom);
+        message.setTo(emailLocal);
+        message.setSubject("Nuevo pedido recibido - Sabore");
+        message.setText("Hola,\n\nRecibiste un nuevo pedido (#" + pedidoId
+                + ") con el pago confirmado. Ingresá a Sabore para gestionarlo.\n\nEl equipo de Sabore");
+        sendSafely(message, emailLocal);
+    }
+
     public void notifyResolucionSolicitud(String emailDestino, EstadoSolicitud resolucion) {
         if (resolucion == EstadoSolicitud.APROBADO) {
             sendResolucionSafely(emailDestino,

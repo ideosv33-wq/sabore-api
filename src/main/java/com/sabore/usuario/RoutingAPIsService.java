@@ -2,6 +2,7 @@ package com.sabore.usuario;
 
 import com.sabore.exception.SinConexionTomTomException;
 import com.sabore.exception.DireccionInvalidaException;
+import com.sabore.exception.DireccionSinCoordenadasException;
 
 import java.io.IOException;
 import java.net.http.HttpRequest;
@@ -69,6 +70,40 @@ public class RoutingAPIsService {
         Coordenada origen  = geocodificar(direccionCliente);
         Coordenada destino = geocodificar(direccionLocal);
         return calcularRuta(origen, destino);
+    }
+
+    // ── Distancia lineal (haversine, sin TomTom) ──────────────────────────────
+
+    /*
+     * Distancia lineal en km entre dos direcciones usando las lat/lon ya
+     * persistidas (haversine sobre la Tierra como esfera de radio 6371 km).
+     * No llama a TomTom: misma fórmula embebida en LocalRepositoryImpl, pero
+     * en Java y reutilizable. Lanza DireccionSinCoordenadasException si alguna
+     * dirección no fue geocodificada.
+     */
+    public double distanciaLinealKm(Direccion origen, Direccion destino) {
+        if (origen == null || destino == null
+                || origen.getLat() == null || origen.getLon() == null
+                || destino.getLat() == null || destino.getLon() == null) {
+            throw new DireccionSinCoordenadasException(
+                    "La dirección no tiene coordenadas geocodificadas");
+        }
+
+        final double radioTierraKm = 6371.0;
+        double latOrigen  = Math.toRadians(origen.getLat());
+        double lonOrigen  = Math.toRadians(origen.getLon());
+        double latDestino = Math.toRadians(destino.getLat());
+        double lonDestino = Math.toRadians(destino.getLon());
+
+        double deltaLat = latDestino - latOrigen;
+        double deltaLon = lonDestino - lonOrigen;
+
+        double a = Math.sin(deltaLat / 2) * Math.sin(deltaLat / 2)
+                + Math.cos(latOrigen) * Math.cos(latDestino)
+                * Math.sin(deltaLon / 2) * Math.sin(deltaLon / 2);
+        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+        return radioTierraKm * c;
     }
 
     // ── Geocodificación ──────────────────────────────────────────────────────
