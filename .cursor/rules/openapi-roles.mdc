@@ -11,7 +11,7 @@ Cada handler HTTP en un `*Controller` **debe** llevar `@AutorizadoPara` (paquete
 ## Reglas
 
 - **Público** (sin JWT): `@AutorizadoPara(publico = true)` y `@SecurityRequirements` en el mismo método (o en la clase, como `AuthController`).
-- **Un rol**: `@AutorizadoPara(Rol.CLIENTE)` (u otro valor de `com.sabore.model.enums.Rol`).
+- **Un rol**: `@AutorizadoPara(Rol.CLIENTE)` (u otro valor de `com.sabore.enums.Rol`).
 - **Varios roles**: `@AutorizadoPara({ Rol.CLIENTE, Rol.ADMINISTRADOR })` — listar todos los que el servicio acepta.
 - La descripción de negocio va en `@Operation(description = "...")`; el customizer antepone automáticamente `**Roles autorizados:** ...` y rellena la extensión `x-roles` en `/openapi.json`.
 

@@ -9,21 +9,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.Set;
 import java.util.UUID;
 
+import com.sabore.usuario.local.LocalService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.sabore.dto.local.LocalResponse;
+import com.sabore.usuario.local.LocalResponse;
 import com.sabore.exception.LocalNoHabilitadoException;
 import com.sabore.exception.UsuarioNotFoundException;
-import com.sabore.model.Direccion;
-import com.sabore.model.Local;
-import com.sabore.model.enums.Departamento;
-import com.sabore.model.enums.DisponibilidadLocal;
-import com.sabore.model.enums.EstadoLocal;
-import com.sabore.model.enums.MetodoPago;
-import com.sabore.repository.LocalRepository;
+import com.sabore.usuario.Direccion;
+import com.sabore.usuario.local.Local;
+import com.sabore.enums.Departamento;
+import com.sabore.enums.DisponibilidadLocal;
+import com.sabore.enums.EstadoLocal;
+import com.sabore.enums.MetodoPago;
+import com.sabore.usuario.local.LocalRepository;
 
 @SpringBootTest
 @Transactional

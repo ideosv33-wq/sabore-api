@@ -7,13 +7,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
 
+import com.sabore.promocion.NewPromocionDTO;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 import org.springframework.boot.test.json.JacksonTester;
 
 import com.sabore.config.JacksonConfig;
-import com.sabore.model.enums.DiaSemana;
+import com.sabore.enums.DiaSemana;
 import org.springframework.context.annotation.Import;
 
 @JsonTest

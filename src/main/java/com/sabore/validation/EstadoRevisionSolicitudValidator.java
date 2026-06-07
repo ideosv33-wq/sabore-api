@@ -3,7 +3,7 @@
  */
 package com.sabore.validation;
 
-import com.sabore.model.enums.EstadoSolicitud;
+import com.sabore.enums.EstadoSolicitud;
 
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;

@@ -22,21 +22,21 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.sabore.model.Administrador;
-import com.sabore.model.Direccion;
-import com.sabore.model.Local;
-import com.sabore.model.Solicitud;
-import com.sabore.model.SolicitudImagen;
-import com.sabore.model.enums.Departamento;
-import com.sabore.model.enums.EstadoLocal;
-import com.sabore.model.enums.EstadoSolicitud;
-import com.sabore.model.enums.MetodoPago;
-import com.sabore.repository.AdministradorRepository;
-import com.sabore.repository.LocalRepository;
-import com.sabore.repository.SolicitudRepository;
-import com.sabore.service.AlmacenamientoImagenSolicitudService;
-import com.sabore.service.JwtService;
-import com.sabore.service.NotificacionService;
+import com.sabore.usuario.administrador.Administrador;
+import com.sabore.usuario.Direccion;
+import com.sabore.usuario.local.Local;
+import com.sabore.solicitud.Solicitud;
+import com.sabore.solicitud.SolicitudImagen;
+import com.sabore.enums.Departamento;
+import com.sabore.enums.EstadoLocal;
+import com.sabore.enums.EstadoSolicitud;
+import com.sabore.enums.MetodoPago;
+import com.sabore.usuario.administrador.AdministradorRepository;
+import com.sabore.usuario.local.LocalRepository;
+import com.sabore.solicitud.SolicitudRepository;
+import com.sabore.solicitud.AlmacenamientoImagenSolicitudService;
+import com.sabore.auth.JwtService;
+import com.sabore.usuario.NotificacionService;
 
 import static org.mockito.Mockito.verify;
 

@@ -2,27 +2,24 @@
 
 Reglas estrictas de arquitectura, naming y formato. Aplican a producción y tests. Contexto magro para agentes en [`../AGENTS.md`](../AGENTS.md).
 
-## Arquitectura de código: capas globales (package-by-layer)
+## Arquitectura de código: módulos por dominio (package-by-feature)
 
-El código de negocio se organiza **por capa técnica** bajo `com.sabore`. Los DTOs de entrada/salida viven en `dto/` con subpaquetes por dominio (`auth`, `cliente`, `local`, …). La infraestructura transversal usa `config/` (incluye `config.security` y `config.openapi`).
+El código de negocio se organiza **por módulo de dominio** bajo `com.sabore`: cada feature agrupa entidad, repositorio, servicio, DTOs y controlador en su paquete (`pedido/`, `plato/`, `promocion/`, `usuario/cliente/`, …). Enumeraciones compartidas en [`enums/`](../src/main/java/com/sabore/enums/). Infraestructura transversal: `config/` (incluye `config.security` y `config.openapi`), `exception/`, `validation/`, `util/`.
 
 ```
 com.sabore/
 ├── App.java
+├── auth/                # JwtService, AuthController
 ├── config/              # AdminProperties, CorsProperties, JacksonConfig, JwtProperties, OpenApiConfig, StorageProperties
 │   ├── openapi/         # @AutorizadoPara, customizers SpringDoc
 │   └── security/        # SecurityConfig, JwtAuthenticationFilter, Rest*Handler
-├── controller/          # AuthController, ClienteController, AdministradorController, LocalController, SolicitudLocalController, …
-├── service/             # *Service, JwtService, AdministradorInitializer, almacenamiento en disco
-├── repository/          # UsuarioRepository, ClienteRepository, LocalRepository, SolicitudRepository, …
-├── model/               # Usuario, Cliente, Local, Solicitud, …
-│   └── enums/           # Rol, EstadoUsuario, EstadoSolicitud, Departamento, …
-├── dto/
-│   ├── auth/            # LoginRequest, LoginResponse
-│   ├── cliente/         # CreateClienteRequest, ClienteResponse, …
-│   ├── administrador/
-│   ├── local/
-│   └── solicitud/
+├── enums/               # Rol, EstadoUsuario, EstadoPedido, EstadoPago, MetodoPago, Departamento, …
+├── pedido/              # CU-C4: Pedido, ItemPedido, PedidoService, PagoService, PedidoController, DTOs
+├── plato/               # Plato, PlatoService, PlatoController, PlatoClienteController
+├── promocion/           # Promocion, PromocionService, PromocionController
+├── solicitud/           # Solicitud, controladores local y administrador
+├── usuario/             # Usuario, Direccion, NotificacionService, RoutingAPIsService; cliente/, local/, administrador/
+├── categoria/           # Categoria, CategoriaInitializer
 ├── exception/           # Excepciones de dominio + GlobalExceptionHandler
 ├── validation/          # @CiUruguaya, @NombreAlfabetico, @PasswordSegura, …
 └── util/                # ImagenArchivoSupport, ProblemDetailHttpWriter, ContrasenaTemporalGenerator
@@ -33,41 +30,39 @@ com.sabore/
 | [`App.java`](../src/main/java/com/sabore/App.java) | Punto de entrada; escanea `com.sabore` y subpaquetes. |
 | [`config/`](../src/main/java/com/sabore/config/) | `@ConfigurationProperties` y beans de configuración. |
 | [`config/security/`](../src/main/java/com/sabore/config/security/) | Cadena Spring Security, filtros JWT, handlers 401/403. |
-| [`controller/`](../src/main/java/com/sabore/controller/) | REST, validación `@Valid`, anotaciones OpenAPI. |
-| [`service/`](../src/main/java/com/sabore/service/) | Reglas de negocio y transacciones. |
-| [`repository/`](../src/main/java/com/sabore/repository/) | Spring Data JPA. |
-| [`model/`](../src/main/java/com/sabore/model/) | Entidades JPA y embeddables. |
+| [`pedido/`](../src/main/java/com/sabore/pedido/) | CU-C4 Realizar pedido: cálculo de montos, estados `EstadoPedido` / `EstadoPago`, integración Mercado Pago (`PagoService`). |
+| [`enums/`](../src/main/java/com/sabore/enums/) | Enumeraciones de dominio compartidas (`EstadoPedido`: ciclo de vida del pedido; `EstadoPago`: `PENDIENTE` / `APROBADO` / `RECHAZADO`). |
 | [`exception/`](../src/main/java/com/sabore/exception/) | Errores de dominio y Problem Details global. |
 
-## Contenido de cada capa
+## Contenido de cada módulo
 
-| Capa | Contenido |
-|------|-----------|
-| `controller` | `@RestController`, `@RequestMapping`, parámetros `@Valid`; sin lógica de negocio. |
-| `service` | `@Service` / `@Component` con reglas de negocio; orquesta repositorios y utilidades. |
-| `repository` | Interfaces `JpaRepository` sobre entidades de `model`. |
-| `model` | Solo `@Entity`, `@Embeddable` y relaciones JPA; `model.enums` para enumeraciones de dominio. |
-| `dto.<dominio>` | Records/clases de request y response; sin anotaciones JPA. |
-| `exception` | Excepciones de dominio (`RuntimeException`) y `GlobalExceptionHandler`. |
-| `validation` | Anotaciones personalizadas y `ConstraintValidator` reutilizables. |
-| `util` | Helpers sin estado de dominio (archivos, HTTP helpers). |
+| Pieza en el módulo | Contenido |
+|--------------------|-----------|
+| Entidad | `@Entity`, `@Embeddable` y relaciones JPA (p. ej. `Pedido`, `ItemPedido`). |
+| Repositorio | Interfaces `JpaRepository` del módulo. |
+| Servicio | `@Service` con reglas de negocio; orquesta repositorios y servicios de otros módulos. |
+| Controlador | `@RestController`, `@RequestMapping`, parámetros `@Valid`; delega en el servicio. |
+| DTOs | Records de request/response en el mismo paquete; sin anotaciones JPA. |
+| `enums/` | Enumeraciones compartidas entre módulos. |
+| `exception/` | Excepciones de dominio (`RuntimeException`) y `GlobalExceptionHandler`. |
+| `validation/` | Anotaciones personalizadas y `ConstraintValidator` reutilizables. |
+| `util/` | Helpers sin estado de dominio (archivos, HTTP helpers). |
 
 Reglas:
 
-- El **controlador REST** expone rutas en español (`/clientes`, no `/usuarios/clientes`); el paquete Java es siempre `controller`.
-- Tras mover clases entre capas, **actualizar imports** en cascada; no asumir visibilidad package-private entre capas distintas.
-- Tests de integración HTTP en [`src/test/java/com/sabore/integration/`](../src/test/java/com/sabore/integration/).
+- El **controlador REST** expone rutas en español (`/clientes/yo/pedidos`, no `/pedidos` suelto).
+- Nuevo dominio → nuevo paquete bajo `com.sabore.<modulo>/` (espejo de `pedido/`, `plato/`, `promocion/`).
+- Tests unitarios de servicio en [`src/test/java/com/sabore/service/`](../src/test/java/com/sabore/service/); integración HTTP en [`src/test/java/com/sabore/integration/`](../src/test/java/com/sabore/integration/).
 
 ## Añadir una nueva funcionalidad
 
-1. **Modelo:** entidad en `model/` (y enum en `model.enums` si aplica).
-2. **Persistencia:** `*Repository` en `repository/`.
-3. **API:** DTOs en `dto.<dominio>/`, servicio en `service/`, controlador en `controller/`.
-4. **Errores:** excepciones en `exception/` y handlers en `GlobalExceptionHandler`.
-5. **Validación:** anotaciones reutilizables en `validation/`.
-6. Registrar rutas públicas en [`SecurityConfig`](../src/main/java/com/sabore/config/security/SecurityConfig.java).
-7. Anotar handlers con `@AutorizadoPara`; tests en `integration/` si hay flujo HTTP.
-8. Las **URLs REST** no dependen del paquete Java; actualizar [`api.md`](api.md) si cambian endpoints.
+1. **Paquete:** crear `com.sabore.<modulo>/` con entidad, repositorio, servicio, DTOs y controlador.
+2. **Enums:** valores compartidos en [`enums/`](../src/main/java/com/sabore/enums/).
+3. **Errores:** excepciones en `exception/` y handlers en `GlobalExceptionHandler`.
+4. **Validación:** anotaciones reutilizables en `validation/`.
+5. Registrar rutas públicas en [`SecurityConfig`](../src/main/java/com/sabore/config/security/SecurityConfig.java) si aplica.
+6. Anotar handlers con `@AutorizadoPara`; tests en `service/` (mocks) e `integration/` (HTTP).
+7. Las **URLs REST** no dependen del paquete Java; actualizar [`api.md`](api.md) si cambian endpoints.
 
 Si la operación añade o modifica endpoints, actualizar [`api.md`](api.md) en el mismo PR.
 

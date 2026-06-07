@@ -15,8 +15,6 @@ import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 import org.springdoc.core.customizers.OperationCustomizer;
 
-import com.sabore.dto.cliente.NewClienteDTO;
-
 @Configuration
 public class OpenApiConfig {
 

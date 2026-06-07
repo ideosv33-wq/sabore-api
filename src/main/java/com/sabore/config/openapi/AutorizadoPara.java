@@ -9,7 +9,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-import com.sabore.model.enums.Rol;
+import com.sabore.enums.Rol;
 
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)

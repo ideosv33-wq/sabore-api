@@ -75,6 +75,42 @@ JWT de una cuenta con rol `CLIENTE`. Cuenta y avatar solo bajo `/clientes/yo`.
 | `DELETE` | `/clientes/yo` | Baja lógica: `estado = BLOQUEADO`. `204 No Content`. |
 | `GET` | `/clientes/{id}` | Lectura por id solo si el JWT es el propietario. |
 
+#### Pedidos del cliente (CU-C4 Realizar pedido)
+
+JWT de rol `CLIENTE` con cuenta **verificada**. Controlador: [`PedidoController`](../src/main/java/com/sabore/pedido/PedidoController.java). El backend recalcula subtotal, costo de envío (distancia lineal haversine sobre coordenadas ya geocodificadas del cliente y del local), propina, cupón y total (`total = subtotal + costoEnvio + propina − cuponAplicado`). Dos estados separados: [`EstadoPedido`](../src/main/java/com/sabore/enums/EstadoPedido.java) (ciclo de vida: `EN_ESPERA`, `EN_PREPARACION`, `ENTREGADO`, `RECHAZADO`) y [`EstadoPago`](../src/main/java/com/sabore/enums/EstadoPago.java) (`PENDIENTE`, `APROBADO`, `RECHAZADO`).
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| `POST` | `/clientes/yo/pedidos` | Realizar pedido a un local. `201 Created` + [`PedidoPagoResponse`](../src/main/java/com/sabore/pedido/PedidoPagoResponse.java). Si `metodoPago=MERCADO_PAGO` devuelve `initPoint` (Checkout Pro) y `estadoPago=PENDIENTE`; otros métodos nacen `estadoPago=APROBADO` y se notifica al local. |
+| `GET` | `/clientes/yo/pedidos/{id}/confirmar-pago?payment_id=` | Confirma pago de Mercado Pago tras el checkout. Query `payment_id` obligatorio. `200 OK` + [`PedidoResponse`](../src/main/java/com/sabore/pedido/PedidoResponse.java). Si MP aprueba → `estadoPago=APROBADO`, `estadoPedido=EN_ESPERA` y notifica al local. |
+| `GET` | `/clientes/yo/pedidos/{id}` | Detalle de un pedido propio. |
+| `GET` | `/clientes/yo/pedidos` | Historial del cliente. Query opcional: `estadoPedido` ([`FilterPedidoDTO`](../src/main/java/com/sabore/pedido/FilterPedidoDTO.java)). |
+
+Validaciones en `POST /clientes/yo/pedidos` (body JSON, [`NewPedidoDTO`](../src/main/java/com/sabore/pedido/NewPedidoDTO.java)):
+
+- `localId`: obligatorio; el local debe existir, estar `EstadoLocal=HABILITADO` y `estaDisponible=DISPONIBLE`.
+- `items`: lista no vacía de [`NewItemPedidoDTO`](../src/main/java/com/sabore/pedido/NewItemPedidoDTO.java) (`platoId`, `cantidad` > 0); cada plato debe pertenecer al menú del local y estar disponible.
+- `metodoPago`: obligatorio; debe estar entre los aceptados por el local (`MetodoPago`).
+- `propina`: opcional, ≥ 0; se suma al total y entra en la base sobre la que se aplica el cupón.
+- `instrucciones`: opcional, máximo 100 caracteres; solo se persiste, sin lógica adicional.
+
+Mercado Pago (Checkout Pro, sandbox):
+
+- Token de backend: `APP_MERCADOPAGO_ACCESS_TOKEN` → `app.mercadopago.access-token` ([`.env.example`](../.env.example)). Nunca commitear el token real.
+- Opcional: `APP_MERCADOPAGO_BACK_URL_BASE` para las `back_urls` de retorno tras el pago.
+- La preferencia se crea en el mismo `POST` con `externalReference = idPedido` y monto = `total` recalculado en backend.
+- Tras pagar en MP, el front redirige a `confirmar-pago` con `payment_id`; la API consulta MP y actualiza `estadoPago`.
+
+Errores habituales del flujo de pedido:
+
+- Cliente no verificado → `409` (`El cliente no está verificado`).
+- Local no habilitado o no disponible → `403` (`Local no habilitado`).
+- Método de pago no aceptado por el local → `422` (`Método de pago no soportado`).
+- Plato inexistente en el menú → `404` (`Plato no encontrado`); plato no disponible → `409` (`Plato no disponible`).
+- Dirección sin coordenadas geocodificadas → `422` (`Dirección sin coordenadas`).
+- Fallo de Mercado Pago (token ausente, preferencia rechazada, `payment_id` inválido, etc.) → `502` (`Error al realizar pago`; sin detalles internos de MP).
+- Pedido inexistente o de otro cliente → `404` (`Pedido no encontrado`).
+
 ### Rol LOCAL
 
 JWT de una cuenta con rol `LOCAL`. Perfil y disponibilidad operativa bajo `/locales/yo` ([`LocalController`](../src/main/java/com/sabore/controller/LocalController.java)); menú y promociones en subrutas `/locales/yo/platos` y `/locales/yo/promociones`.
@@ -224,6 +260,41 @@ TOKEN=$(curl -s -X POST http://localhost:8080/login \
   -d '{"email":"maria@example.com","password":"Secret1!"}' | jq -r '.accessToken')
 
 curl -s http://localhost:8080/clientes/yo -H "Authorization: Bearer $TOKEN"
+```
+
+Realizar pedido (CU-C4; `TOKEN` de cliente **verificado**; requiere `APP_MERCADOPAGO_ACCESS_TOKEN` si `metodoPago=MERCADO_PAGO`):
+
+```bash
+# Pedido con efectivo (pago aprobado de inmediato; notifica al local)
+curl -s -X POST http://localhost:8080/clientes/yo/pedidos \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "localId": 2,
+    "items": [{ "platoId": 5, "cantidad": 2 }],
+    "metodoPago": "EFECTIVO",
+    "propina": 20,
+    "instrucciones": "Sin cebolla"
+  }'
+
+# Pedido con Mercado Pago (devuelve initPoint; estadoPago=PENDIENTE)
+curl -s -X POST http://localhost:8080/clientes/yo/pedidos \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "localId": 2,
+    "items": [{ "platoId": 5, "cantidad": 1 }],
+    "metodoPago": "MERCADO_PAGO"
+  }'
+
+# Tras pagar en Checkout Pro, confirmar con el payment_id devuelto por MP
+curl -s "http://localhost:8080/clientes/yo/pedidos/42/confirmar-pago?payment_id=123456789" \
+  -H "Authorization: Bearer $TOKEN"
+
+# Detalle e historial
+curl -s http://localhost:8080/clientes/yo/pedidos/42 -H "Authorization: Bearer $TOKEN"
+curl -s "http://localhost:8080/clientes/yo/pedidos?estadoPedido=EN_ESPERA" \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 Listar categorías globales (local autenticado; se cargan al arrancar la API si la tabla estaba vacía):
@@ -383,8 +454,10 @@ Content-Type: `application/problem+json`. Códigos habituales:
 | 400    | Validación de cuerpo o imagen inválida (`Validación fallida`, `Imagen inválida`); fechas de promoción inválidas (`Fechas de promoción inválidas`). |
 | 401    | JWT ausente, inválido o credenciales incorrectas (`Credenciales inválidas`).  |
 | 403    | Recurso de otro rol o usuario (`Prohibido`, p. ej. `LOCAL` en rutas de administrador), cuenta `BLOQUEADO` al login, o local no habilitado (`Local no habilitado`). |
-| 404    | Usuario, cliente, local, solicitud, plato, categoría o promoción no encontrado. |
-| 409    | `email`, `ci` o `rut` duplicados; solicitud ya resuelta; nombre de plato duplicado en el mismo local. |
+| 404    | Usuario, cliente, local, solicitud, plato, categoría, promoción o pedido no encontrado. |
+| 409    | `email`, `ci` o `rut` duplicados; solicitud ya resuelta; nombre de plato duplicado en el mismo local; plato no disponible; cliente no verificado. |
+| 422    | Dirección inválida o sin coordenadas; método de pago no soportado por el local. |
+| 502    | Error al realizar pago con Mercado Pago (`Error al realizar pago`).           |
 
 Validación 400 incluye objeto `errors` por campo:
 

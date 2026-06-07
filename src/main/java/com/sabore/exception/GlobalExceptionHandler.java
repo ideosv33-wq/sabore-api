@@ -214,6 +214,48 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		pd.setTitle("El cliente no está verificado");
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
 	}
+	@ExceptionHandler(NoSeEncontraronLocalesException.class)
+	ResponseEntity<ProblemDetail> handleNoSeEncontraronLocales(NoSeEncontraronLocalesException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+		pd.setTitle("No se encontraron locales");
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+	}
+
+	@ExceptionHandler(PedidoNotFoundException.class)
+	ResponseEntity<ProblemDetail> handlePedidoNotFound(PedidoNotFoundException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+		pd.setTitle("Pedido no encontrado");
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+	}
+
+	@ExceptionHandler(PlatoNoDisponibleException.class)
+	ResponseEntity<ProblemDetail> handlePlatoNoDisponible(PlatoNoDisponibleException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		pd.setTitle("Plato no disponible");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+
+	@ExceptionHandler(MetodoPagoNoSoportadoException.class)
+	ResponseEntity<ProblemDetail> handleMetodoPagoNoSoportado(MetodoPagoNoSoportadoException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+		pd.setTitle("Método de pago no soportado");
+		return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(pd);
+	}
+
+	@ExceptionHandler(DireccionSinCoordenadasException.class)
+	ResponseEntity<ProblemDetail> handleDireccionSinCoordenadas(DireccionSinCoordenadasException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+		pd.setTitle("Dirección sin coordenadas");
+		return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(pd);
+	}
+
+	@ExceptionHandler(PagoMercadoPagoException.class)
+	ResponseEntity<ProblemDetail> handlePagoMercadoPago(PagoMercadoPagoException ex) {
+		// No se exponen detalles internos de Mercado Pago al usuario (flujo "Error al realizar pago").
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, ex.getMessage());
+		pd.setTitle("Error al realizar pago");
+		return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(pd);
+	}
 
 	@Override
 	protected ResponseEntity<Object> handleHttpMessageNotReadable(

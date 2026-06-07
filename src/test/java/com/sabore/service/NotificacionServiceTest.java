@@ -5,6 +5,7 @@ package com.sabore.service;
 
 import static org.mockito.Mockito.verify;
 
+import com.sabore.usuario.NotificacionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,10 +14,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
-import com.sabore.repository.UsuarioRepository;
-import com.sabore.repository.CodigoActivacionRepository;
+import com.sabore.usuario.UsuarioRepository;
+import com.sabore.usuario.CodigoActivacionRepository;
 
-import com.sabore.model.enums.EstadoSolicitud;
+import com.sabore.enums.EstadoSolicitud;
 
 @ExtendWith(MockitoExtension.class)
 class NotificacionServiceTest {
