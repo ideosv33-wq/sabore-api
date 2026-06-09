@@ -11,6 +11,9 @@ import org.springframework.web.bind.annotation.*;
 
 import com.sabore.config.openapi.AutorizadoPara;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -40,7 +43,15 @@ public class AuthController {
     @PostMapping("/login-local")
     @AutorizadoPara(publico = true)
     @Operation(summary = "Iniciar sesión con local", description = "Devuelve un JWT cuyo subject es el email junto con los datos de perfil públicos.")
-    public LoginResponseLocal loginLocal(@Valid @RequestBody LoginRequest request) {
+    public LoginResponseLocal loginLocal(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = LoginRequest.class),
+                            examples = @ExampleObject(
+                                    name = "local",
+                                    value = "{\"email\":\"pizzeria@example.com\",\"password\":\"Secret1!\"}")))
+            @Valid @RequestBody LoginRequest request) {
         return authService.loginLocal(request.email(), request.password());
     }
 

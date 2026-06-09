@@ -19,19 +19,24 @@ import jakarta.validation.constraints.NotNull;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 
-@Schema(description = "Dto de un cliente local. Esta no es la solicitud")
+@Schema(description = "Datos de registro de local y solicitud de habilitación")
 public record NewLocalDTO(
         @TextoAlfanumerico(min = 3, max = 20) @Schema(example = "Pizzeria Roma") String nombre,
-        @NotBlank @Email @Schema(example = "maria@example.com") String email,
-        @PasswordSegura @Schema(example = "NuevaPass2#") String password,
+        @NotBlank @Email @Schema(example = "pizzeria@example.com") String email,
+        @PasswordSegura @Schema(example = "Secret1!") String password,
         @NotNull @Valid DireccionRequest direccion,
         @NotBlank @TextoAlfanumerico(min = 3, max = 150) @Schema(example = "Pizzeria Roma SRL") String razonSocial,
         @NotBlank @RutDoceDigitos @Schema(example = "123456789012") String rut,
         @TextoAlfanumerico(min = 3, max = 20) @Schema(example = "BROU") String nombreBanco,
         @SoloDigitos(min = 6, max = 20) @Schema(example = "1234567890") String cuentaBancaria,
         @Min(0) @Schema(example = "5") Integer rangoKM,
-        @Min(0) @Schema(example = "25.5") Float precioKM, // Added missing comma here
-        @ListaMetodosPago @Schema(example = "[\"EFECTIVO\"]") List<MetodoPago> metodosDePago
+        @Min(0) @Schema(example = "25.5") Float precioKM,
+        @ListaMetodosPago @Schema(example = "[\"EFECTIVO\"]") List<MetodoPago> metodosDePago,
+        @NotBlank(message = "Debe ingresar una descripción gastronómica.")
+        @Size(max = 500, message = "La descripción supera el límite de 500 caracteres.")
+        @Schema(example = "Ofrecemos pizzas artesanales con ingredientes frescos y locales.")
+        String descripcion
 ) {
 }

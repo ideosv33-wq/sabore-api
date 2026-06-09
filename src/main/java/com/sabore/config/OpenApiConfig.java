@@ -42,25 +42,26 @@ public class OpenApiConfig {
     @Bean
     public OperationCustomizer customizeMultipart() {
         return (operation, handlerMethod) -> {
-            // Buscamos específicamente nuestro endpoint problemático
-            if (handlerMethod.getMethod().getName().equals("createCliente")) {
-                if (operation.getRequestBody() != null && operation.getRequestBody().getContent() != null) {
-                    MediaType multipartContent = operation.getRequestBody().getContent().get("multipart/form-data");
-                    if (multipartContent != null && multipartContent.getSchema() != null) {
-                        
-                        // Obtenemos las propiedades que autodetectó Swagger (datos e imagen)
-                        @SuppressWarnings("rawtypes")
-                        java.util.Map<String, Schema> properties = multipartContent.getSchema().getProperties();
-                        
-                        if (properties != null && properties.containsKey("datos")) {
-                            // Creamos la referencia al esquema real de tu DTO
-                            Schema<?> dtoSchema = new Schema<>().$ref("#/components/schemas/NewClienteDTO");
-                            
-                            // Reemplazamos el {} vacío por el esquema estructurado
-                            properties.put("datos", dtoSchema);
-                        }
-                    }
-                }
+            if (operation.getRequestBody() == null || operation.getRequestBody().getContent() == null) {
+                return operation;
+            }
+            MediaType multipartContent = operation.getRequestBody().getContent().get("multipart/form-data");
+            if (multipartContent == null || multipartContent.getSchema() == null) {
+                return operation;
+            }
+
+            @SuppressWarnings("rawtypes")
+            java.util.Map<String, Schema> properties = multipartContent.getSchema().getProperties();
+            if (properties == null) {
+                return operation;
+            }
+
+            String methodName = handlerMethod.getMethod().getName();
+            if ("createCliente".equals(methodName) && properties.containsKey("datos")) {
+                properties.put("datos", new Schema<>().$ref("#/components/schemas/NewClienteDTO"));
+            }
+            if ("createLocal".equals(methodName) && properties.containsKey("datos")) {
+                properties.put("datos", new Schema<>().$ref("#/components/schemas/NewLocalDTO"));
             }
             return operation;
         };

@@ -15,7 +15,6 @@ import com.sabore.enums.Rol;
 import com.sabore.usuario.local.LocalRepository;
 import com.sabore.usuario.UsuarioRepository;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -47,20 +46,11 @@ public class SolicitudLocalService {
     }
 
     @Transactional
-    public SolicitudResponse createSolicitud(
-            Authentication authentication,
-            NewSolicitudDTO datos,
+    public void createSolicitudForLocal(
+            Local local,
+            String descripcion,
             List<MultipartFile> imagenes) {
-        String email = authentication.getName().trim().toLowerCase();
-
-        Local local = localRepository
-                .findByEmail(email)
-                .orElseThrow(() -> new UsuarioNotFoundException(
-                    "Local no encontrado: " + email));
-        
-
-
-        Solicitud solicitud = new Solicitud(local, datos.descripcion().trim());
+        Solicitud solicitud = new Solicitud(local, descripcion.trim());
         solicitud = solicitudRepository.save(solicitud);
         if (imagenes != null && !imagenes.isEmpty()) {
             for (int i = 0; i < imagenes.size(); i++) {
@@ -71,10 +61,22 @@ public class SolicitudLocalService {
                 imagen.setSolicitud(solicitud);
                 solicitud.getImagenes().add(imagen);
             }
-            solicitud = solicitudRepository.save(solicitud);
+            solicitudRepository.save(solicitud);
         }
-        notificacionService.notifyCreacionSolicitud(email);
-        return SolicitudResponse.from(solicitud);
+        notificacionService.notifyCreacionSolicitud(local.getEmail());
+    }
+
+    @Transactional(readOnly = true)
+    public EstadoSolicitudLocalResponse getEstadoSolicitudForOwner(String principalEmail) {
+        String email = principalEmail.trim().toLowerCase();
+        localRepository
+                .findByEmail(email)
+                .orElseThrow(() -> new UsuarioNotFoundException("Local no encontrado: " + email));
+        Solicitud solicitud = solicitudRepository
+                .findByLocalEmailWithLocalAndImagenes(email)
+                .orElseThrow(() -> new SolicitudNotFoundException(
+                        "Solicitud no encontrada para el local: " + email));
+        return new EstadoSolicitudLocalResponse(solicitud.getEstado());
     }
 
     @Transactional(readOnly = true)
