@@ -19,10 +19,11 @@ En Swagger UI, cada operación muestra al inicio de la descripción la línea **
 - Header obligatorio en rutas protegidas: `Authorization: Bearer <accessToken>`.
 - Rutas públicas: ver tabla [Endpoints públicos](#endpoints-publicos). `OPTIONS /**` (CORS) también es público.
 - Rutas protegidas (JWT): `/clientes/**`, `/locales/**`, `/administradores/**`, `/categorias`, `/categorias/**` ([`SecurityConfig`](../src/main/java/com/sabore/config/security/SecurityConfig.java)).
+- Locales con `EstadoLocal=BLOQUEADO`: [`LocalBloqueadoFilter`](../src/main/java/com/sabore/config/security/LocalBloqueadoFilter.java) devuelve `403` en cualquier petición autenticada del local, **excepto** `GET /locales/yo/solicitud`. El login (`POST /login-local`) no pasa por este filtro.
 - Cada rol usa solo su prefijo `/{rol}/yo` para cuenta y avatar; la autorización fina es en servicio (email del JWT + tipo de cuenta).
 - CORS configurable con `APP_CORS_ALLOWED_ORIGINS` (CSV).
 
-Para emitir tokens fuera del flujo HTTP (p. ej. tests): [`JwtService.generateToken`](../src/main/java/com/sabore/service/JwtService.java) con el mismo secreto.
+Para emitir tokens fuera del flujo HTTP (p. ej. tests): [`JwtService.generateToken`](../src/main/java/com/sabore/auth/JwtService.java) con el mismo secreto.
 
 ## Catálogo de endpoints
 
@@ -32,35 +33,37 @@ Las tablas listan **todos los endpoints que cada actor puede usar con éxito**. 
 
 ### Endpoints públicos
 
-Sin header `Authorization`. Cada rol usa su propio login: cliente `POST /login`, local `POST /login-local`, administrador `POST /login-admin` ([`AuthController`](../src/main/java/com/sabore/controller/AuthController.java)).
+Sin header `Authorization`. Cada rol usa su propio login: cliente `POST /login`, local `POST /login-local`, administrador `POST /login-admin` ([`AuthController`](../src/main/java/com/sabore/auth/AuthController.java)).
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `POST` | `/login` | Login **cliente** (`ClienteRepository`). `200 OK` + [`LoginResponseCliente`](../src/main/java/com/sabore/dto/auth/LoginResponseCliente.java). Requiere cuenta verificada. |
-| `POST` | `/login-local` | Login **local** (`LocalRepository`). `200 OK` + [`LoginResponseLocal`](../src/main/java/com/sabore/dto/auth/LoginResponseLocal.java). |
-| `POST` | `/login-admin` | Login **administrador** (`AdministradorRepository`). `200 OK` + [`LoginResponseAdministrador`](../src/main/java/com/sabore/dto/auth/LoginResponseAdministrador.java) con perfil [`AdministradorResponse`](../src/main/java/com/sabore/dto/administrador/AdministradorResponse.java) (incluye `debeCambiarContrasena`). |
-| `POST` | `/registrar-cliente` | Registro de cliente ([`RegistrarUsuarioController`](../src/main/java/com/sabore/controller/RegistrarUsuarioController.java)): JSON; `200 OK` + JWT en [`RegistroResponse`](../src/main/java/com/sabore/dto/registro/RegistroResponse.java). |
-| `POST` | `/registrar-local` | Registro de local ([`RegistrarUsuarioController`](../src/main/java/com/sabore/controller/RegistrarUsuarioController.java)): JSON; `200 OK` + JWT. Crea cuenta `LOCAL` con `EstadoLocal=BLOQUEADO` hasta aprobación administrativa. |
+| `POST` | `/login` | Login **cliente** (`ClienteRepository`). `200 OK` + [`LoginResponseCliente`](../src/main/java/com/sabore/auth/LoginResponseCliente.java). Requiere cuenta verificada. |
+| `POST` | `/login-local` | Login **local** (`LocalRepository`). `200 OK` + [`LoginResponseLocal`](../src/main/java/com/sabore/auth/LoginResponseLocal.java). |
+| `POST` | `/login-admin` | Login **administrador** (`AdministradorRepository`). `200 OK` + [`LoginResponseAdministrador`](../src/main/java/com/sabore/auth/LoginResponseAdministrador.java) con perfil [`AdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/AdministradorResponse.java) (incluye `debeCambiarContrasena`). |
+| `POST` | `/registrar-cliente` | Registro de cliente ([`RegistrarUsuarioController`](../src/main/java/com/sabore/usuario/RegistrarUsuarioController.java)): `multipart` con part `datos` (JSON, [`NewClienteDTO`](../src/main/java/com/sabore/usuario/cliente/NewClienteDTO.java)) e `imagen` opcional (avatar). `200 OK` + JWT en [`RegistroResponse`](../src/main/java/com/sabore/usuario/RegistroResponse.java). |
+| `POST` | `/registrar-local` | Registro de local y solicitud de habilitación ([`RegistrarUsuarioController`](../src/main/java/com/sabore/usuario/RegistrarUsuarioController.java)): `multipart` con part `datos` (JSON, [`NewLocalDTO`](../src/main/java/com/sabore/usuario/local/NewLocalDTO.java)), `imagen` opcional (avatar) e `imagenes` opcional (fotos de producto). `200 OK` + [`RegistroResponse`](../src/main/java/com/sabore/usuario/RegistroResponse.java). Crea cuenta `LOCAL` con `EstadoLocal=BLOQUEADO` y solicitud `PENDIENTE`. |
 | `POST` | `/mail-verificacion` | Envía código de verificación al email de un cliente registrado. |
 | `POST` | `/verificar-usuario` | Activa cuenta cliente con código de verificación; devuelve JWT. |
 
-Body común de login (`POST /login`, `/login-local`, `/login-admin`): [`LoginRequest`](../src/main/java/com/sabore/dto/auth/LoginRequest.java) — `email`, `password`.
+Body común de login (`POST /login`, `/login-local`, `/login-admin`): [`LoginRequest`](../src/main/java/com/sabore/auth/LoginRequest.java) — `email`, `password`.
 
 Errores de login: credenciales inválidas → `401`; cuenta `BLOQUEADO` → `403`; cliente no verificado en `/login` → excepción de dominio correspondiente.
 
-**Primer login del administrador:** el seed ([`AdministradorInitializer`](../src/main/java/com/sabore/service/AdministradorInitializer.java)) crea la cuenta con `debeCambiarContrasena=true`. La respuesta de `/login-admin` expone ese flag; el front debe solicitar cambio de contraseña. Tras `PUT /administradores/yo` el flag pasa a `false`. El JWT sigue siendo válido para CU-A1 aunque el flag sea `true` (sin bloqueo backend).
+**Primer login del administrador:** el seed ([`AdministradorInitializer`](../src/main/java/com/sabore/usuario/administrador/AdministradorInitializer.java)) crea la cuenta con `debeCambiarContrasena=true`. La respuesta de `/login-admin` expone ese flag; el front debe solicitar cambio de contraseña. Tras `PUT /administradores/yo` el flag pasa a `false`. El JWT sigue siendo válido para CU-A1 aunque el flag sea `true` (sin bloqueo backend).
 
-Validaciones en `POST /registrar-cliente` (body JSON, [`NewClienteDTO`](../src/main/java/com/sabore/dto/cliente/NewClienteDTO.java)):
+Validaciones en `POST /registrar-cliente` (part JSON `datos`, [`NewClienteDTO`](../src/main/java/com/sabore/usuario/cliente/NewClienteDTO.java)):
 
 - `email`: `@Email`, único.
 - `password`: 8–32 caracteres con número, mayúscula y símbolo (`@PasswordSegura`).
 - `nombre` / `apellido`: alfabéticos (`@NombreAlfabetico`).
 - `ci`: cédula uruguaya válida y única (`@CiUruguaya`).
 - `fechaNacimiento`: `dd/MM/yyyy`.
+- Part `imagen` (avatar): opcional; JPG/JPEG/PNG; máx. 10 MB.
 
-Validaciones en `POST /registrar-local` (body JSON, [`NewLocalDTO`](../src/main/java/com/sabore/dto/local/NewLocalDTO.java)):
+Validaciones en `POST /registrar-local` (part JSON `datos`, [`NewLocalDTO`](../src/main/java/com/sabore/usuario/local/NewLocalDTO.java)):
 
-- `email`: único; `nombre` / `nombreBanco`: alfanumérico 3–20; `razonSocial`: 3–150; `rut`: 12 dígitos, único; `cuentaBancaria`: 6–20 dígitos; `metodosDePago`: lista no vacía (`DEBITO`, `CREDITO`, `EFECTIVO`, `MERCADO_PAGO`); `direccion`: mismo esquema que clientes; `rangoKM` / `precioKM`: ≥ 0.
+- `email`: único; `nombre` / `nombreBanco`: alfanumérico 3–20; `razonSocial`: 3–150; `rut`: 12 dígitos, único; `cuentaBancaria`: 6–20 dígitos; `metodosDePago`: lista no vacía (`DEBITO`, `CREDITO`, `EFECTIVO`, `MERCADO_PAGO`); `direccion`: mismo esquema que clientes; `rangoKM` / `precioKM`: ≥ 0; `descripcion`: obligatoria, máx. 500 caracteres (descripción gastronómica).
+- Parts `imagen` (avatar) e `imagenes` (fotos de producto): opcionales; JPG/JPEG/PNG; máx. 10 MB c/u.
 
 ### Rol CLIENTE
 
@@ -113,31 +116,29 @@ Errores habituales del flujo de pedido:
 
 ### Rol LOCAL
 
-JWT de una cuenta con rol `LOCAL`. Perfil y disponibilidad operativa bajo `/locales/yo` ([`LocalController`](../src/main/java/com/sabore/controller/LocalController.java)); menú y promociones en subrutas `/locales/yo/platos` y `/locales/yo/promociones`.
+JWT de una cuenta con rol `LOCAL`. Perfil y disponibilidad operativa bajo `/locales/yo` ([`LocalController`](../src/main/java/com/sabore/usuario/local/LocalController.java)); menú y promociones en subrutas `/locales/yo/platos` y `/locales/yo/promociones`.
+
+Mientras `estaHabilitado=BLOQUEADO` (pendiente de aprobación o solicitud rechazada), el backend bloquea **todos** los endpoints autenticados del local con `403` (`Local no habilitado`), **excepto** `GET /locales/yo/solicitud`. El login (`POST /login-local`) sigue permitido.
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `GET` | `/locales/yo` | Perfil del local autenticado. `200 OK` + [`LocalResponse`](../src/main/java/com/sabore/dto/local/LocalResponse.java) (incluye `estaDisponible`). Solo requiere cuenta `LOCAL` válida. |
+| `GET` | `/locales/yo/solicitud` | Estado de la solicitud de habilitación del local autenticado. `200 OK` + [`EstadoSolicitudLocalResponse`](../src/main/java/com/sabore/solicitud/EstadoSolicitudLocalResponse.java) (`estado`: `PENDIENTE`, `APROBADO` o `RECHAZADO`). Accesible también con local habilitado. |
+| `GET` | `/locales/yo` | Perfil del local autenticado. `200 OK` + [`LocalResponse`](../src/main/java/com/sabore/usuario/local/LocalResponse.java) (incluye `estaDisponible`). Requiere `EstadoLocal=HABILITADO`. |
 | `PUT` | `/locales/yo/disponibilidad/activar` | Marca el local como disponible para pedidos (`estaDisponible=DISPONIBLE`). Sin body. Requiere `EstadoLocal=HABILITADO`. **Idempotente** si ya estaba disponible. |
 | `PUT` | `/locales/yo/disponibilidad/cerrar` | Marca el local como no disponible (`estaDisponible=NO_DISPONIBLE`). Mismas reglas e idempotencia que activar. |
-| `GET` | `/categorias` | Catálogo global de categorías ordenado por nombre ([`CategoriaController`](../src/main/java/com/sabore/controller/CategoriaController.java)). Requiere cuenta `LOCAL` válida. Al arrancar, [`CategoriaInitializer`](../src/main/java/com/sabore/service/CategoriaInitializer.java) crea las categorías base si la tabla está vacía (sin endpoint de alta). |
-| `POST` | `/locales/solicitud` | Crear solicitud de habilitación ([`SolicitudLocalController`](../src/main/java/com/sabore/controller/SolicitudLocalController.java)): `multipart` con part `datos` (JSON, [`NewSolicitudDTO`](../src/main/java/com/sabore/dto/solicitud/NewSolicitudDTO.java)) + `imagenes` opcional (fotos de **producto**; JPG/JPEG/PNG; máx. 10 MB c/u). `201 Created` + [`SolicitudResponse`](../src/main/java/com/sabore/dto/solicitud/SolicitudResponse.java). Requiere JWT de `LOCAL` ya registrado. |
-| `POST` | `/registrar-imagen` | Subir avatar del usuario autenticado (cualquier rol con JWT). `multipart` part `imagen`. `204 No Content`. |
+| `GET` | `/categorias` | Catálogo global de categorías ordenado por nombre ([`CategoriaController`](../src/main/java/com/sabore/categoria/CategoriaController.java)). Requiere `EstadoLocal=HABILITADO`. Al arrancar, [`CategoriaInitializer`](../src/main/java/com/sabore/categoria/CategoriaInitializer.java) crea las categorías base si la tabla está vacía (sin endpoint de alta). |
 
 #### Solicitud de habilitación del local
 
-Flujo típico: `POST /registrar-local` → `POST /login-local` → `POST /locales/solicitud` → revisión por administrador (CU-A1).
+Flujo típico: `POST /registrar-local` → `POST /login-local` → `GET /locales/yo/solicitud` (consulta de estado) → revisión por administrador (CU-A1).
 
-Validaciones en `datos` de `POST /locales/solicitud`:
-
-- `descripcion`: obligatoria, máx. 500 caracteres (descripción gastronómica).
-
-Tras crear la solicitud se envía correo al local ([`NotificacionService.notifyCreacionSolicitud`](../src/main/java/com/sabore/service/NotificacionService.java)). Una solicitud por local (`local_id` único en BD).
+Tras el registro unificado se envía correo al local ([`NotificacionService.notifyCreacionSolicitud`](../src/main/java/com/sabore/usuario/NotificacionService.java)). Una solicitud por local (`local_id` único en BD). Si la solicitud queda `RECHAZADO`, el local puede seguir logueándose y consultar el estado, pero no puede operar en la plataforma hasta una futura re-solicitud (fuera de alcance actual).
 
 #### Disponibilidad operativa (CU-L3)
 
-- `estaDisponible` en respuesta: enum `DISPONIBLE` \| `NO_DISPONIBLE` ([`DisponibilidadLocal`](../src/main/java/com/sabore/model/enums/DisponibilidadLocal.java)). Distinto de `estaHabilitado` (aprobación administrativa del local) y de `estaDisponible` en platos (boolean del menú).
+- `estaDisponible` en respuesta: enum `DISPONIBLE` \| `NO_DISPONIBLE` ([`DisponibilidadLocal`](../src/main/java/com/sabore/enums/DisponibilidadLocal.java)). Distinto de `estaHabilitado` (aprobación administrativa del local) y de `estaDisponible` en platos (boolean del menú).
 - Locales nuevos: valor por defecto `NO_DISPONIBLE` hasta que el local active.
+- Cualquier operación autenticada con `estaHabilitado=BLOQUEADO` → `403` (`Local no habilitado`), salvo `GET /locales/yo/solicitud`.
 - Activar o cerrar con `estaHabilitado=BLOQUEADO` → `403` (`Local no habilitado`).
 - Repetir activar o cerrar cuando ya está en ese estado → `200 OK` con el mismo `LocalResponse` (sin error).
 - El texto de confirmación del caso de uso lo muestra el **frontend**; la API solo devuelve el perfil actualizado.
@@ -155,15 +156,15 @@ Catálogo inicial (BD vacía; ids **1–6** en este orden):
 
 #### Promociones del local
 
-JWT de rol `LOCAL`. Alta, actualización y eliminación exigen `EstadoLocal=HABILITADO`; listado y detalle solo requieren cuenta `LOCAL` válida. Una promoción **no exige** platos asociados al crearse. Controlador: [`PromocionController`](../src/main/java/com/sabore/controller/PromocionController.java).
+JWT de rol `LOCAL`. Todas las operaciones exigen `EstadoLocal=HABILITADO` (locales `BLOQUEADO` reciben `403` vía [`LocalBloqueadoFilter`](../src/main/java/com/sabore/config/security/LocalBloqueadoFilter.java)). Una promoción **no exige** platos asociados al crearse. Controlador: [`PromocionController`](../src/main/java/com/sabore/promocion/PromocionController.java).
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `POST` | `/locales/yo/promociones` | Alta de promoción. `201 Created` + [`PromocionResponse`](../src/main/java/com/sabore/dto/promocion/PromocionResponse.java). Body JSON. |
-| `GET` | `/locales/yo/promociones` | Lista promociones del local (orden: `fechaInicio` descendente). |
-| `GET` | `/locales/yo/promociones/{id}` | Detalle de una promoción propia. |
-| `PUT` | `/locales/yo/promociones/{id}` | Actualización parcial. Body JSON. |
-| `DELETE` | `/locales/yo/promociones/{id}` | Elimina la promoción. `204 No Content`. |
+| `POST` | `/locales/yo/promociones` | Alta de promoción. `201 Created` + [`PromocionResponse`](../src/main/java/com/sabore/promocion/PromocionResponse.java). Body JSON. Requiere `EstadoLocal=HABILITADO`. |
+| `GET` | `/locales/yo/promociones` | Lista promociones del local (orden: `fechaInicio` descendente). Requiere `EstadoLocal=HABILITADO`. |
+| `GET` | `/locales/yo/promociones/{id}` | Detalle de una promoción propia. Requiere `EstadoLocal=HABILITADO`. |
+| `PUT` | `/locales/yo/promociones/{id}` | Actualización parcial. Body JSON. Requiere `EstadoLocal=HABILITADO`. |
+| `DELETE` | `/locales/yo/promociones/{id}` | Elimina la promoción. `204 No Content`. Requiere `EstadoLocal=HABILITADO`. |
 
 Validaciones en alta (`NewPromocionDTO`):
 
@@ -177,17 +178,17 @@ Validaciones en actualización (`UpdatePromocionDTO`): todos los campos opcional
 
 #### Menú de platos (CU-L2)
 
-JWT de rol `LOCAL`. Alta, actualización y eliminación exigen `EstadoLocal=HABILITADO`; listado, detalle e imagen solo requieren cuenta `LOCAL` válida. Controlador: [`PlatoController`](../src/main/java/com/sabore/controller/PlatoController.java).
+JWT de rol `LOCAL`. Todas las operaciones exigen `EstadoLocal=HABILITADO` (locales `BLOQUEADO` reciben `403` vía [`LocalBloqueadoFilter`](../src/main/java/com/sabore/config/security/LocalBloqueadoFilter.java)). Controlador: [`PlatoController`](../src/main/java/com/sabore/plato/PlatoController.java).
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `POST` | `/locales/yo/platos/validar` | Valida `datos` e `imagen` sin persistir. `multipart`: part `datos` (JSON) + `imagen` (opcional). `200 OK` vacío. |
-| `POST` | `/locales/yo/platos` | Alta de plato. `multipart`: part `datos` (JSON) + `imagen` (opcional). `201 Created` + [`PlatoResponse`](../src/main/java/com/sabore/dto/plato/PlatoResponse.java). |
-| `GET` | `/locales/yo/platos` | Lista el menú del local. Query opcional: `estaDisponible` (`true` / `false`). |
-| `GET` | `/locales/yo/platos/{id}` | Detalle de un plato del menú propio. |
-| `PUT` | `/locales/yo/platos/{id}` | Actualización parcial. `multipart`: part `datos` (JSON, campos opcionales) + `imagen` (opcional). |
-| `DELETE` | `/locales/yo/platos/{id}` | Elimina el plato y su imagen en disco. `204 No Content`. |
-| `GET` | `/locales/yo/platos/{id}/imagen` | Descarga la imagen del plato (JPG/PNG). `404` si el plato no tiene imagen. |
+| `POST` | `/locales/yo/platos/validar` | Valida `datos` e `imagen` sin persistir. `multipart`: part `datos` (JSON) + `imagen` (opcional). `200 OK` vacío. Requiere `EstadoLocal=HABILITADO`. |
+| `POST` | `/locales/yo/platos` | Alta de plato. `multipart`: part `datos` (JSON) + `imagen` (opcional). `201 Created` + [`PlatoResponse`](../src/main/java/com/sabore/plato/PlatoResponse.java). Requiere `EstadoLocal=HABILITADO`. |
+| `GET` | `/locales/yo/platos` | Lista el menú del local. Query opcional: `estaDisponible` (`true` / `false`). Requiere `EstadoLocal=HABILITADO`. |
+| `GET` | `/locales/yo/platos/{id}` | Detalle de un plato del menú propio. Requiere `EstadoLocal=HABILITADO`. |
+| `PUT` | `/locales/yo/platos/{id}` | Actualización parcial. `multipart`: part `datos` (JSON, campos opcionales) + `imagen` (opcional). Requiere `EstadoLocal=HABILITADO`. |
+| `DELETE` | `/locales/yo/platos/{id}` | Elimina el plato y su imagen en disco. `204 No Content`. Requiere `EstadoLocal=HABILITADO`. |
+| `GET` | `/locales/yo/platos/{id}/imagen` | Descarga la imagen del plato (JPG/PNG). `404` si el plato no tiene imagen. Requiere `EstadoLocal=HABILITADO`. |
 
 Validaciones en `datos` de alta (`NewPlatoDTO`):
 
@@ -201,7 +202,7 @@ Validaciones en `datos` de alta (`NewPlatoDTO`):
 
 Validaciones en `datos` de actualización (`UpdatePlatoDTO`): todos los campos opcionales; mismas reglas de formato cuando se envían.
 
-**Categorías y promociones en platos** ([`PlatoResponse`](../src/main/java/com/sabore/dto/plato/PlatoResponse.java)):
+**Categorías y promociones en platos** ([`PlatoResponse`](../src/main/java/com/sabore/plato/PlatoResponse.java)):
 
 - `GET` (lista y detalle) devuelve `categorias` y `promociones` (resumen con `id`, fechas, `diaAplica` — `null` = todos los días —, `porcentajeDescuento`).
 - Si en `PUT` se envía `categoriaIds`, **reemplaza** todas las categorías (mínimo 1 id; validado en servicio).
@@ -212,23 +213,23 @@ Relación N:M: tabla `plato_promociones`. La promoción sigue existiendo al desa
 
 ### Rol ADMINISTRADOR
 
-JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar con `usuarios` vacía se crea id=1 con `APP_ADMIN_EMAIL` (default `admin@sabore.com`) y `APP_ADMIN_INITIAL_PASSWORD` (default `sabore`) — [`AdministradorInitializer`](../src/main/java/com/sabore/service/AdministradorInitializer.java). Login: `POST /login-admin`.
+JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar con `usuarios` vacía se crea id=1 con `APP_ADMIN_EMAIL` (default `admin@sabore.com`) y `APP_ADMIN_INITIAL_PASSWORD` (default `sabore`) — [`AdministradorInitializer`](../src/main/java/com/sabore/usuario/administrador/AdministradorInitializer.java). Login: `POST /login-admin`.
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `PUT` | `/administradores/yo` | Cambia contraseña del admin autenticado ([`AdministradorController`](../src/main/java/com/sabore/controller/AdministradorController.java)). Body JSON [`UpdateAdministradorRequest`](../src/main/java/com/sabore/dto/administrador/UpdateAdministradorRequest.java): `password` (`@PasswordSegura`). `200 OK` + [`AdministradorResponse`](../src/main/java/com/sabore/dto/administrador/AdministradorResponse.java); pone `debeCambiarContrasena=false`. |
-| `GET` | `/locales/solicitudes` | Lista solicitudes de habilitación ([`SolicitudAdministradorController`](../src/main/java/com/sabore/controller/SolicitudAdministradorController.java)); query `estado` (default `PENDIENTE`). `200 OK` + lista de [`SolicitudResumenResponse`](../src/main/java/com/sabore/dto/solicitud/SolicitudResumenResponse.java). |
-| `GET` | `/locales/solicitudes/{id}` | Detalle para revisión ([`SolicitudDetalleResponse`](../src/main/java/com/sabore/dto/solicitud/SolicitudDetalleResponse.java): datos del local, descripción, URLs de imágenes). |
+| `PUT` | `/administradores/yo` | Cambia contraseña del admin autenticado ([`AdministradorController`](../src/main/java/com/sabore/usuario/administrador/AdministradorController.java)). Body JSON [`UpdateAdministradorRequest`](../src/main/java/com/sabore/usuario/administrador/UpdateAdministradorRequest.java): `password` (`@PasswordSegura`). `200 OK` + [`AdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/AdministradorResponse.java); pone `debeCambiarContrasena=false`. |
+| `GET` | `/locales/solicitudes` | Lista solicitudes de habilitación ([`SolicitudAdministradorController`](../src/main/java/com/sabore/solicitud/SolicitudAdministradorController.java)); query `estado` (default `PENDIENTE`). `200 OK` + lista de [`SolicitudResumenResponse`](../src/main/java/com/sabore/solicitud/SolicitudResumenResponse.java). |
+| `GET` | `/locales/solicitudes/{id}` | Detalle para revisión ([`SolicitudDetalleResponse`](../src/main/java/com/sabore/solicitud/SolicitudDetalleResponse.java): datos del local, descripción, URLs de imágenes). |
 | `PUT` | `/locales/solicitudes/{id}/aprobar` | Aprueba solicitud en `PENDIENTE`: `estado=APROBADO`, `EstadoLocal=HABILITADO`. Sin body. `200 OK` + detalle actualizado. |
 | `PUT` | `/locales/solicitudes/{id}/rechazar` | Rechaza solicitud en `PENDIENTE`: `estado=RECHAZADO`, local sigue `BLOQUEADO`. Sin body. `200 OK` + detalle actualizado. |
-| `GET` | `/locales/solicitudes/{solicitudId}/imagenes/{orden}` | Descarga imagen de producto (0-based) ([`FotoSolicitudLocalController`](../src/main/java/com/sabore/controller/FotoSolicitudLocalController.java)). |
+| `GET` | `/locales/solicitudes/{solicitudId}/imagenes/{orden}` | Descarga imagen de producto (0-based) ([`FotoSolicitudLocalController`](../src/main/java/com/sabore/solicitud/FotoSolicitudLocalController.java)). |
 
 #### Gestión de solicitudes de local (CU-A1)
 
 - Solo JWT de cuenta con rol `ADMINISTRADOR` (validación en servicio: email del JWT debe existir en tabla `administradores`).
-- Cuenta admin inicial: [`AdministradorInitializer`](../src/main/java/com/sabore/service/AdministradorInitializer.java) (`admin@sabore.com` / `sabore` por defecto si la BD está vacía; `debeCambiarContrasena=true` en el seed).
+- Cuenta admin inicial: [`AdministradorInitializer`](../src/main/java/com/sabore/usuario/administrador/AdministradorInitializer.java) (`admin@sabore.com` / `sabore` por defecto si la BD está vacía; `debeCambiarContrasena=true` en el seed).
 - Email de cliente o local en `POST /login-admin` → `401` (no está en tabla `administradores`).
-- Tras aprobar o rechazar se notifica por correo al local ([`NotificacionService.notifyResolucionSolicitud`](../src/main/java/com/sabore/service/NotificacionService.java)); remitente `MAIL_USERNAME` / `spring.mail.username`.
+- Tras aprobar o rechazar se notifica por correo al local ([`NotificacionService.notifyResolucionSolicitud`](../src/main/java/com/sabore/usuario/NotificacionService.java)); remitente `MAIL_USERNAME` / `spring.mail.username`.
 - Reintentar aprobar/rechazar una solicitud ya resuelta → `409` (`Solicitud ya resuelta`).
 - JWT de `LOCAL` o `CLIENTE` en estas rutas → `403` (`Prohibido`).
 
@@ -237,23 +238,27 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 Registro y login de cliente:
 
 ```bash
+cat > /tmp/cliente-datos.json <<'EOF'
+{
+  "email": "maria@example.com",
+  "password": "Secret1!",
+  "nombre": "María",
+  "apellido": "García",
+  "ci": 12345678,
+  "direccion": {
+    "departamento": "MONTEVIDEO",
+    "localidad": "Centro",
+    "calle": "18 de Julio",
+    "numero": 1234,
+    "apto": 501
+  },
+  "fechaNacimiento": "15/05/1990"
+}
+EOF
+
 curl -s -X POST http://localhost:8080/registrar-cliente \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "email": "maria@example.com",
-    "password": "Secret1!",
-    "nombre": "María",
-    "apellido": "García",
-    "ci": 12345678,
-    "direccion": {
-      "departamento": "MONTEVIDEO",
-      "localidad": "Centro",
-      "calle": "18 de Julio",
-      "numero": 1234,
-      "apto": 501
-    },
-    "fechaNacimiento": "15/05/1990"
-  }'
+  -F 'datos=@/tmp/cliente-datos.json;type=application/json' \
+  -F 'imagen=@/ruta/local/avatar.jpg;type=image/jpeg'
 
 TOKEN=$(curl -s -X POST http://localhost:8080/login \
   -H 'Content-Type: application/json' \
@@ -388,40 +393,44 @@ curl -s "http://localhost:8080/locales/solicitudes/{id}/imagenes/0" \
 Registro de local y solicitud de habilitación:
 
 ```bash
+cat > /tmp/local-datos.json <<'EOF'
+{
+  "email": "pizzeria@example.com",
+  "password": "Secret1!",
+  "nombre": "Pizzeria Roma",
+  "direccion": {
+    "departamento": "MONTEVIDEO",
+    "localidad": "Centro",
+    "calle": "18 de Julio",
+    "numero": 100,
+    "apto": 1
+  },
+  "razonSocial": "Pizzeria Roma SRL",
+  "rut": "123456789012",
+  "nombreBanco": "BROU",
+  "cuentaBancaria": "1234567890",
+  "metodosDePago": ["EFECTIVO"],
+  "rangoKM": 5,
+  "precioKM": 25.5,
+  "descripcion": "Pizzas artesanales y empanadas caseras"
+}
+EOF
+
 curl -s -X POST http://localhost:8080/registrar-local \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "email": "pizzeria@example.com",
-    "password": "Secret1!",
-    "nombre": "Pizzeria Roma",
-    "direccion": {
-      "departamento": "MONTEVIDEO",
-      "localidad": "Centro",
-      "calle": "18 de Julio",
-      "numero": 100,
-      "apto": 1
-    },
-    "razonSocial": "Pizzeria Roma SRL",
-    "rut": "123456789012",
-    "nombreBanco": "BROU",
-    "cuentaBancaria": "1234567890",
-    "metodosDePago": ["EFECTIVO"],
-    "rangoKM": 5,
-    "precioKM": 25.5
-  }'
+  -F 'datos=@/tmp/local-datos.json;type=application/json' \
+  -F 'imagen=@/ruta/local/avatar.jpg;type=image/jpeg' \
+  -F 'imagenes=@/ruta/local/producto.jpg;type=image/jpeg'
 
 LOCAL_TOKEN=$(curl -s -X POST http://localhost:8080/login-local \
   -H 'Content-Type: application/json' \
   -d '{"email":"pizzeria@example.com","password":"Secret1!"}' | jq -r '.accessToken')
 
-cat > /tmp/solicitud-datos.json <<'EOF'
-{ "descripcion": "Pizzas artesanales y empanadas caseras" }
-EOF
+curl -s http://localhost:8080/locales/yo/solicitud \
+  -H "Authorization: Bearer $LOCAL_TOKEN"
 
-curl -s -X POST http://localhost:8080/locales/solicitud \
-  -H "Authorization: Bearer $LOCAL_TOKEN" \
-  -F 'datos=@/tmp/solicitud-datos.json;type=application/json' \
-  -F 'imagenes=@/ruta/local/producto.jpg;type=image/jpeg'
+# Local BLOQUEADO: 403 en el resto de endpoints autenticados (p. ej. perfil)
+curl -s http://localhost:8080/locales/yo \
+  -H "Authorization: Bearer $LOCAL_TOKEN"
 ```
 
 Cambiar contraseña del administrador autenticado (tras `POST /login-admin`):

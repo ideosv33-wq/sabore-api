@@ -5,6 +5,7 @@ import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.cliente.NewClienteDTO;
 import com.sabore.usuario.local.Local;
 import com.sabore.usuario.local.NewLocalDTO;
+import com.sabore.solicitud.SolicitudLocalService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,6 +19,7 @@ import com.sabore.enums.MetodoPago;
 import com.sabore.util.ImagenArchivoSupport;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 @Service
@@ -31,6 +33,7 @@ public class RegistrarUsuarioService {
     private final ImagenArchivoSupport imagenArchivoSupport;
     private final RoutingAPIsService routingAPIsService;
     private final NotificacionService notificacionService;
+    private final SolicitudLocalService solicitudLocalService;
 
     public RegistrarUsuarioService(
             PasswordEncoder passwordEncoder,
@@ -40,7 +43,8 @@ public class RegistrarUsuarioService {
             JwtProperties jwtProperties,
             ImagenArchivoSupport imagenArchivoSupport,
             NotificacionService notificacionService,
-            RoutingAPIsService routingAPIsService
+            RoutingAPIsService routingAPIsService,
+            SolicitudLocalService solicitudLocalService
     ) {
         this.passwordEncoder = passwordEncoder;
         this.clienteRepository = clienteRepository;
@@ -50,6 +54,7 @@ public class RegistrarUsuarioService {
         this.imagenArchivoSupport = imagenArchivoSupport;
         this.notificacionService = notificacionService;
         this.routingAPIsService = routingAPIsService;
+        this.solicitudLocalService = solicitudLocalService;
     }
 
     @Transactional
@@ -103,7 +108,10 @@ public class RegistrarUsuarioService {
     }
 
     @Transactional
-    public RegistroResponse createLocal(NewLocalDTO request, MultipartFile imagen) {
+    public RegistroResponse createLocal(
+            NewLocalDTO request,
+            MultipartFile imagen,
+            List<MultipartFile> imagenes) {
 
         String normalizedEmail = request.email().trim().toLowerCase();
         String hashedPassword = passwordEncoder.encode(request.password());
@@ -153,9 +161,7 @@ public class RegistrarUsuarioService {
             uploadImagen(normalizedEmail, imagen);
         }
 
-        // Generate JWT directly
-        /*String token = jwtService.generateToken(normalizedEmail);
-        long expirationMs = jwtProperties.getExpirationMs();*/
+        solicitudLocalService.createSolicitudForLocal(local, request.descripcion(), imagenes);
 
         return new RegistroResponse(
             "Solicitud de registro creada con exito."

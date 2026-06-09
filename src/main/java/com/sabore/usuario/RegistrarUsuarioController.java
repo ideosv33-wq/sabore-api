@@ -12,6 +12,8 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.http.MediaType;
 
+import java.util.List;
+
 import com.sabore.config.openapi.AutorizadoPara;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -69,7 +71,9 @@ public class RegistrarUsuarioController {
     @AutorizadoPara(publico = true)
     @SecurityRequirements
     @Operation(summary = "Registrar un local",
-            description = "Registra un nuevo local con imagen opcional"
+            description = "Registra un nuevo local, su solicitud de habilitación y fotos de producto opcionales. "
+                    + "Parts: datos (JSON con datos del local y descripción gastronómica), imagen (avatar opcional) "
+                    + "e imagenes (fotos de producto opcionales; JPG/JPEG/PNG)."
     )
     public RegistroResponse createLocal(
             @io.swagger.v3.oas.annotations.Parameter(
@@ -95,8 +99,21 @@ public class RegistrarUsuarioController {
                     )
             )
             @RequestPart(value = "imagen", required = false)
-            MultipartFile imagen
+            MultipartFile imagen,
+
+            @io.swagger.v3.oas.annotations.Parameter(
+                    description = "Fotos de producto para la solicitud (opcional)",
+                    content = @io.swagger.v3.oas.annotations.media.Content(
+                            mediaType = MediaType.APPLICATION_OCTET_STREAM_VALUE,
+                            schema = @io.swagger.v3.oas.annotations.media.Schema(
+                                    type = "string",
+                                    format = "binary"
+                            )
+                    )
+            )
+            @RequestPart(value = "imagenes", required = false)
+            List<MultipartFile> imagenes
     ) {
-        return registrarUsuarioService.createLocal(request, imagen);
+        return registrarUsuarioService.createLocal(request, imagen, imagenes);
     }
 }

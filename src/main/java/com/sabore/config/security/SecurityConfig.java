@@ -1,5 +1,5 @@
 /*
- * Configuración de Spring Security: cadena de filtros stateless, CORS, rutas públicas y protección JWT en rutas autenticadas.
+ * Configuración de Spring Security: cadena de filtros JWT, bloqueo de locales y reglas HTTP.
  */
 package com.sabore.config.security;
 
@@ -7,14 +7,14 @@ import java.util.List;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
@@ -28,48 +28,43 @@ import com.sabore.config.CorsProperties;
 public class SecurityConfig {
 
 	@Bean
-	PasswordEncoder passwordEncoder() {
+	public PasswordEncoder passwordEncoder() {
 		return new BCryptPasswordEncoder();
 	}
 
 	@Bean
-	SecurityFilterChain securityFilterChain(
+	public SecurityFilterChain securityFilterChain(
 			HttpSecurity http,
 			JwtAuthenticationFilter jwtAuthenticationFilter,
+			LocalBloqueadoFilter localBloqueadoFilter,
 			RestAuthenticationEntryPoint authenticationEntryPoint,
-			RestAccessDeniedHandler accessDeniedHandler,
+			RestAccessDeniedHandler deniedHandler,
 			CorsConfigurationSource corsConfigurationSource)
 			throws Exception {
 
-		http.csrf(AbstractHttpConfigurer::disable)
-				.cors(c -> c.configurationSource(corsConfigurationSource))
-				.headers(headers -> headers
-						.contentTypeOptions(Customizer.withDefaults())
-						.frameOptions(frame -> frame.deny()))
-				.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-				.authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.OPTIONS, "/**")
-						.permitAll()
-						.requestMatchers(HttpMethod.POST, "/login", "/login-local", "/login-admin")
-						.permitAll()
-						.requestMatchers(HttpMethod.POST, "/clientes")
-						.permitAll()
-						.requestMatchers(HttpMethod.POST, "/locales/solicitudes")
-						.permitAll()
-						.requestMatchers("/clientes/**", "/locales/**", "/administradores/**", "/categorias", "/categorias/**")
-						.authenticated()
-						.anyRequest()
-						.permitAll())
-				.formLogin(AbstractHttpConfigurer::disable)
-				.httpBasic(AbstractHttpConfigurer::disable)
-				.exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint)
-						.accessDeniedHandler(accessDeniedHandler))
-				.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
-
+		http.csrf(AbstractHttpConfigurer::disable);
+		http.cors(c -> c.configurationSource(corsConfigurationSource));
+		http.headers(headers -> headers
+				.contentTypeOptions(Customizer.withDefaults())
+				.frameOptions(frame -> frame.deny()));
+		http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+		http.authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+				.requestMatchers(HttpMethod.POST, "/login", "/login-local", "/login-admin").permitAll()
+				.requestMatchers(HttpMethod.POST, "/clientes").permitAll()
+				.requestMatchers("/clientes/**", "/locales/**", "/administradores/**", "/categorias", "/categorias/**")
+				.authenticated().anyRequest().permitAll());
+		http.formLogin(AbstractHttpConfigurer::disable);
+		http.httpBasic(AbstractHttpConfigurer::disable);
+		http.exceptionHandling(ex -> ex
+				.authenticationEntryPoint(authenticationEntryPoint)
+				.accessDeniedHandler(deniedHandler));
+		http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+		http.addFilterAfter(localBloqueadoFilter, JwtAuthenticationFilter.class);
 		return http.build();
 	}
 
 	@Bean
-	CorsConfigurationSource corsConfigurationSource(CorsProperties corsProperties) {
+	public CorsConfigurationSource corsConfigurationSource(CorsProperties corsProperties) {
 		CorsConfiguration configuration = new CorsConfiguration();
 		List<String> origins = corsProperties.allowedOriginList();
 		if (!origins.isEmpty()) {
