@@ -21,4 +21,9 @@ public interface CategoriaRepository extends JpaRepository<Categoria, Long> {
 
 	@Query("SELECT p.local.id, cat.nombre FROM Plato p JOIN p.categorias cat WHERE p.local.id IN :ids GROUP BY p.local.id, cat.nombre")
 	List<Object[]> findCategoriasGroupedByLocalIds(@Param("ids") List<Long> ids);
+
+	@Query("SELECT cat.nombre FROM Plato p JOIN p.categorias cat WHERE p.local.id = :id GROUP BY p.local.id, cat.nombre")
+	List<String> findCategoriasGroupedByLocalId(@Param("id") Long id);
+
+
 }

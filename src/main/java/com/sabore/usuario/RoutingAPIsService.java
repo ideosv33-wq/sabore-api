@@ -81,7 +81,7 @@ public class RoutingAPIsService {
      * en Java y reutilizable. Lanza DireccionSinCoordenadasException si alguna
      * dirección no fue geocodificada.
      */
-    public double distanciaLinealKm(Direccion origen, Direccion destino) {
+    public Double distanciaLinealKm(Direccion origen, Direccion destino) {
         if (origen == null || destino == null
                 || origen.getLat() == null || origen.getLon() == null
                 || destino.getLat() == null || destino.getLon() == null) {

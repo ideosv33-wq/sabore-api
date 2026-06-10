@@ -17,6 +17,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+      APP_BASE_URL: ${APP_BASE_URL}
     ports:
       - "5432:5432"
     # PG 18+: montar en /var/lib/postgresql (no en .../data). Ver docs/docker.md.
