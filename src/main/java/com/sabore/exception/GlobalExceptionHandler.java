@@ -49,6 +49,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
 	}
 
+	@ExceptionHandler(LocalNotFoundException.class)
+	ResponseEntity<ProblemDetail> handleLocalNotFound(LocalNotFoundException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+		pd.setTitle("Local no encontrado");
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+	}
+
+
 	@ExceptionHandler(EmailYaExisteException.class)
 	ResponseEntity<ProblemDetail> handleEmailYaExiste(EmailYaExisteException ex) {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

@@ -56,4 +56,13 @@ public class ClienteController {
         Pageable pageable = PageRequest.of(page, size);
         return ResponseEntity.ok(localService.getLocalesForCliente(email, filtro, pageable));
     }
+    @GetMapping("/local")
+    @Operation(summary = "Obtene local por id", description = "Retorna local habilitado")
+    @AutorizadoPara(Rol.CLIENTE)
+    public ResponseEntity<SimpleLocalDTO> getLocalForCliente(
+            @AuthenticationPrincipal String email,
+            @RequestParam Long idLocal) {
+
+        return ResponseEntity.ok(localService.getLocalForCliente(email, idLocal));
+    }
 }

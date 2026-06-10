@@ -4,11 +4,15 @@
 package com.sabore.usuario.local;
 
 import java.util.List;
+import java.util.Set;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.sabore.enums.Departamento;
 import com.sabore.enums.DisponibilidadLocal;
+import com.sabore.enums.MetodoPago;
+import com.sabore.usuario.Direccion;
 import com.sabore.usuario.DireccionRequest;
+import org.springframework.data.jpa.repository.Query;
 
 
 @JsonPropertyOrder({"id", "nombre", "disponible", "com/sabore/calificacion", "cantCalificaciones", "distanciaKM", "costoEnvio", "rangoKM", "precioKM", "categorias", "direccion", "dentroAlcance"})
@@ -19,13 +23,32 @@ import com.sabore.usuario.DireccionRequest;
         private Integer rangoKM;
         private Float precioKM;
         private DisponibilidadLocal disponible;
-        private DireccionRequest direccion;
+        private Direccion direccion;
         private Double calificacion;
         private Double distanciaKM;
         private Double costoEnvio;
         private List<String> categorias;
         private boolean dentroAlcance;
         private Long cantCalificaciones;
+        private Set<MetodoPago> metodosDePago;
+        private Double comision;
+
+        public SimpleLocalDTO(Long id, String nombre, Departamento departamento,
+                              String localidad, String calle, int numero,
+                              Integer apto, Double lat, Double lon, DisponibilidadLocal disponible,
+                              Float precioKM, Integer rangoKM, Double comision,
+                              String fotoPath, Double calificacion, Long cantCalificaciones) {
+        this.id = id;
+        this.nombre = nombre;
+        this.fotoPath = fotoPath;
+        this.rangoKM = rangoKM;
+        this.precioKM = precioKM;
+        this.disponible = disponible;
+        this.direccion = new Direccion(departamento, localidad, calle, numero, apto, lat, lon);
+        this.calificacion = calificacion;
+        this.comision = comision;
+        this.cantCalificaciones = cantCalificaciones;
+    }
 
     public SimpleLocalDTO(Long id, String nombre, String fotoPath,
                           Integer rangoKM, Float precioKM,
@@ -39,7 +62,7 @@ import com.sabore.usuario.DireccionRequest;
             this.rangoKM = rangoKM;
             this.precioKM = precioKM;
             this.disponible = estaDisponible;
-            this.direccion = new DireccionRequest(departamento, localidad, calle, numero, apto);
+            this.direccion = new Direccion(departamento, localidad, calle, numero, apto);
             this.calificacion = calificacion;
             this.distanciaKM = distanciaKM;
             this.costoEnvio = Math.min(Math.max(distanciaKM, 1.0) * precioKM, 99.0);       //Math.max toma el mas grande de 2 numeros, fija precio minimo posible de envio en 1KM (precioKM).
@@ -47,6 +70,14 @@ import com.sabore.usuario.DireccionRequest;
             this.dentroAlcance = dentroAlcance;
             this.cantCalificaciones = cantCalificaciones;
         }
+
+        public void calcularCostoEnvio(){
+            this.costoEnvio = Math.min(Math.max(distanciaKM, 1.0) * precioKM, 99.0);       //Math.max toma el mas grande de 2 numeros, fija precio minimo posible de envio en 1KM (precioKM).
+        }
+        public void calcularEstaDentroAlcance(){
+            this.dentroAlcance = this.rangoKM >= this.distanciaKM;
+        }
+
         public Long getId() {
             return id;
         }
@@ -63,11 +94,11 @@ import com.sabore.usuario.DireccionRequest;
             this.nombre = nombre;
         }
 
-        public DireccionRequest getDireccion() {
+        public Direccion getDireccion() {
             return direccion;
         }
 
-        public void setDireccion(DireccionRequest direccion) {
+        public void setDireccion(Direccion direccion) {
             this.direccion = direccion;
         }
 
@@ -145,5 +176,13 @@ import com.sabore.usuario.DireccionRequest;
 
     public void setFotoPath(String fotoPath) {
         this.fotoPath = fotoPath;
+    }
+
+    public Set<MetodoPago> getMetodosDePago() {
+        return metodosDePago;
+    }
+
+    public void setMetodosDePago(Set<MetodoPago> metodosDePago) {
+        this.metodosDePago = metodosDePago;
     }
 }

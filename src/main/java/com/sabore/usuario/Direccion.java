@@ -46,12 +46,14 @@ public class Direccion {
 		this.apto = apto;
 	}
 
-	public Direccion(Departamento departamento, String localidad, String calle, int numero, Integer apto, int lat, int lon) {
+	public Direccion(Departamento departamento, String localidad, String calle, int numero, Integer apto, Double lat, Double lon) {
 		this.departamento = departamento;
 		this.localidad = localidad;
 		this.calle = calle;
 		this.numero = numero;
 		this.apto = apto;
+		this.lat = lat;
+		this.lon = lon;
 	}
 
 	public Departamento getDepartamento() {

@@ -3,11 +3,13 @@
  */
 package com.sabore.usuario.local;
 
+import com.sabore.enums.*;
+import com.sabore.exception.LocalNotFoundException;
 import com.sabore.exception.NoSeEncontraronLocalesException;
-import com.sabore.enums.LocalOrdenamiento;
 import com.sabore.categoria.CategoriaRepository;
 import com.sabore.usuario.*;
 import com.sabore.usuario.cliente.Cliente;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -15,9 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.sabore.exception.LocalNoHabilitadoException;
 import com.sabore.exception.UsuarioNotFoundException;
-import com.sabore.enums.DisponibilidadLocal;
-import com.sabore.enums.EstadoLocal;
-import com.sabore.enums.Rol;
 
 import org.springframework.data.domain.Pageable;
 
@@ -33,6 +32,8 @@ public class LocalService {
 	private final RoutingAPIsService routingAPIsService;
 	private final UsuarioRepository usuarioRepository;
 	private final CategoriaRepository categoriaRepository;
+	@Value("${app.base-url}")
+	private String baseUrl;
 
 	public LocalService(LocalRepository localRepository,
 						RoutingAPIsService routingAPIsService,
@@ -83,17 +84,7 @@ public class LocalService {
 
 	public Page<SimpleLocalDTO> getLocalesForCliente(String email, FilterSimpleLocalDTO filtro, Pageable pageable){
 
-		Usuario usuario = usuarioRepository.findByEmail(email)
-				.orElseThrow(() -> new RuntimeException("Cliente no encontrado"));
-
-		if (!(usuario instanceof Cliente cliente)) {
-			throw new AccessDeniedException("Solo un cliente puede acceder a este recurso");
-		}
-		if (cliente.getDireccion() == null ||
-				cliente.getDireccion().getLat() == null ||
-				cliente.getDireccion().getLon() == null) {
-			throw new RuntimeException("El cliente no tiene una dirección registrada");
-		}
+        Cliente cliente = getClienteConCoordenadas(email);
 
 		Double countAvgValoraciones = null;
 		Double avgPromedios = null;
@@ -126,13 +117,71 @@ public class LocalService {
 						Collectors.mapping(row -> (String) row[1], Collectors.toList())
 				));
 
-		locales.getContent().forEach(local ->
-				local.setCategorias(categoriasPorLocal.getOrDefault(local.getId(), Collections.emptyList()))
+		locales.getContent().forEach(local -> {
+				local.setCategorias(categoriasPorLocal.getOrDefault(local.getId(), Collections.emptyList()));
+				local.setFotoPath(baseUrl + "/locales/" + local.getId() + "/foto");
+			}
 		);
 
 		return locales;
 	}
 
+	public SimpleLocalDTO getLocalForCliente(String email, Long idLocal){
+
+        Cliente cliente = getClienteConCoordenadas(email);
+
+		Object[] wrapper = localRepository.getLocalId(idLocal, EstadoLocal.HABILITADO)
+				.orElseThrow(() -> new LocalNotFoundException("Local no encontrado"));
+
+        if (wrapper.length == 0) {
+            throw new LocalNotFoundException("Local no encontrado");
+        }
+
+        Object[] row = (Object[]) wrapper[0];
+
+		SimpleLocalDTO local =  new SimpleLocalDTO(
+				(Long)    row[0],                                              // id
+				(String)  row[1],                                             // nombre
+				(Departamento) row[2],                                        // departamento
+				(String)  row[3],                                             // localidad
+				(String)  row[4],                                             // calle
+				(Integer) row[5],                                             // numero
+				(Integer) row[6],                                             // apto
+				(Double) row[7],											  // lat
+				(Double) row[8],											  // lon
+				(DisponibilidadLocal) row[9],                                 // disponible
+				(Float)   row[10],                                             // precioKM
+				(Integer) row[11],                                             // rangoKM
+				row[12] != null ? ((Number) row[12]).doubleValue() : null,  // comision                                          // comision
+				(String)  row[13],                                            // fotoPath
+				row[14] != null ? ((Number) row[14]).doubleValue() : 0.0,    // calificacion
+				row[15] != null ? ((Number) row[15]).longValue()   : 0L      // cantCalificaciones
+		);
+
+		local.setCategorias(categoriaRepository.findCategoriasGroupedByLocalId(local.getId()));
+		local.setDistanciaKM(routingAPIsService.distanciaLinealKm(cliente.getDireccion(), local.getDireccion()));
+		local.calcularCostoEnvio();
+		local.calcularEstaDentroAlcance();
+		local.setFotoPath(baseUrl + "/locales/" + local.getId() + "/foto");
+        local.setMetodosDePago(localRepository.findMetodosDePagoById(local.getId()));
+
+		return local;
+	}
+
+    // Valida y obtiene cliente que tenga coordenas
+    private Cliente getClienteConCoordenadas(String email) {
+        Usuario usuario = usuarioRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("Cliente no encontrado"));
+        if (!(usuario instanceof Cliente cliente)) {
+            throw new AccessDeniedException("Solo un cliente puede acceder");
+        }
+        if (cliente.getDireccion() == null ||
+                cliente.getDireccion().getLat() == null ||
+                cliente.getDireccion().getLon() == null) {
+            throw new RuntimeException("El cliente no tiene coordenadas");
+        }
+        return cliente;
+    }
 
 	private void assertLocalOperativo(Local local) {
 		if (local.getEstaHabilitado() == EstadoLocal.BLOQUEADO) {

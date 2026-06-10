@@ -51,6 +51,7 @@ public class SecurityConfig {
 		http.authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 				.requestMatchers(HttpMethod.POST, "/login", "/login-local", "/login-admin").permitAll()
 				.requestMatchers(HttpMethod.POST, "/clientes").permitAll()
+				.requestMatchers(HttpMethod.GET, "/locales/*/foto").permitAll()
 				.requestMatchers("/clientes/**", "/locales/**", "/administradores/**", "/categorias", "/categorias/**")
 				.authenticated().anyRequest().permitAll());
 		http.formLogin(AbstractHttpConfigurer::disable);
