@@ -47,6 +47,16 @@ public interface PlatoRepository extends JpaRepository<Plato, Long>, JpaSpecific
 			""")
 	Optional<Plato> findByIdAndLocalIdWithLocal(@Param("id") Long id, @Param("localId") Long localId);
 
+	@Query(
+			"""
+			SELECT DISTINCT p FROM Plato p
+			JOIN FETCH p.local
+			LEFT JOIN FETCH p.categorias
+			LEFT JOIN FETCH p.promociones
+			WHERE p.id = :id AND p.estaDisponible = true
+			""")
+	Optional<Plato> findByIdDisponibleWithLocal(@Param("id") Long id);
+
 	boolean existsByLocalIdAndNombreIgnoreCase(Long localId, String nombre);
 
 	boolean existsByLocalIdAndNombreIgnoreCaseAndIdNot(Long localId, String nombre, Long id);

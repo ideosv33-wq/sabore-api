@@ -28,14 +28,19 @@ import com.sabore.promocion.Promocion;
 import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.Rol;
 import com.sabore.categoria.CategoriaRepository;
+import com.sabore.usuario.Usuario;
+import com.sabore.usuario.UsuarioRepository;
 import com.sabore.usuario.local.LocalRepository;
 import com.sabore.promocion.PromocionRepository;
 
 @Service
 public class PlatoService {
 
+	private static final String IMAGEN_URL_CLIENTE_PREFIX = "/cliente/platos/";
+
 	private final PlatoRepository platoRepository;
 	private final LocalRepository localRepository;
+	private final UsuarioRepository usuarioRepository;
 	private final CategoriaRepository categoriaRepository;
 	private final PromocionRepository promocionRepository;
 	private final AlmacenamientoImagenPlatoService almacenamientoImagenPlatoService;
@@ -43,11 +48,13 @@ public class PlatoService {
 	public PlatoService(
 			PlatoRepository platoRepository,
 			LocalRepository localRepository,
+			UsuarioRepository usuarioRepository,
 			CategoriaRepository categoriaRepository,
 			PromocionRepository promocionRepository,
 			AlmacenamientoImagenPlatoService almacenamientoImagenPlatoService) {
 		this.platoRepository = platoRepository;
 		this.localRepository = localRepository;
+		this.usuarioRepository = usuarioRepository;
 		this.categoriaRepository = categoriaRepository;
 		this.promocionRepository = promocionRepository;
 		this.almacenamientoImagenPlatoService = almacenamientoImagenPlatoService;
@@ -242,9 +249,48 @@ public class PlatoService {
 	public record PathHolder(Path path, String rutaRelativa) {
 	}
 
+	@Transactional(readOnly = true)
+	public PlatoResponse getPlatoByIdForCliente(String principalEmail, Long idPlato) {
+		assertClienteByEmail(principalEmail);
+		Plato plato = resolvePlatoVisibleForCliente(idPlato);
+		return PlatoResponse.from(plato, imagenUrlForCliente(plato.getId()));
+	}
 
+	@Transactional(readOnly = true)
+	public PathHolder getPlatoImagenPathForCliente(String principalEmail, Long idPlato) {
+		assertClienteByEmail(principalEmail);
+		Plato plato = resolvePlatoVisibleForCliente(idPlato);
+		if (plato.getRutaImagen() == null || plato.getRutaImagen().isBlank()) {
+			throw new PlatoNotFoundException("El plato no tiene imagen");
+		}
+		return new PathHolder(
+				almacenamientoImagenPlatoService.readImagenPlato(plato.getRutaImagen()),
+				plato.getRutaImagen());
+	}
 
+	private Plato resolvePlatoVisibleForCliente(Long idPlato) {
+		Plato plato = platoRepository
+				.findByIdDisponibleWithLocal(idPlato)
+				.orElseThrow(() -> new PlatoNotFoundException("Plato no encontrado: " + idPlato));
+		if (plato.getLocal().getEstaHabilitado() != EstadoLocal.HABILITADO) {
+			throw new PlatoNotFoundException("Plato no encontrado: " + idPlato);
+		}
+		return plato;
+	}
 
+	private void assertClienteByEmail(String principalEmail) {
+		String email = principalEmail.trim().toLowerCase();
+		Usuario usuario = usuarioRepository
+				.findByEmail(email)
+				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: " + email));
+		if (usuario.getRol() != Rol.CLIENTE) {
+			throw new AccessDeniedException("Solo un cliente puede acceder a este recurso");
+		}
+	}
+
+	private static String imagenUrlForCliente(Long platoId) {
+		return IMAGEN_URL_CLIENTE_PREFIX + platoId + "/imagen";
+	}
 
 	// *** TODOS ***
 	@Transactional(readOnly = true)

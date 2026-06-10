@@ -78,6 +78,23 @@ JWT de una cuenta con rol `CLIENTE`. Cuenta y avatar solo bajo `/clientes/yo`.
 | `DELETE` | `/clientes/yo` | Baja lógica: `estado = BLOQUEADO`. `204 No Content`. |
 | `GET` | `/clientes/{id}` | Lectura por id solo si el JWT es el propietario. |
 
+#### Platos del cliente (catálogo)
+
+JWT de rol `CLIENTE` para detalle e imagen. Controlador: [`PlatoClienteController`](../src/main/java/com/sabore/plato/PlatoClienteController.java).
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| `GET` | `/cliente/platos/{id}` | Detalle de un plato **disponible** de un local **habilitado**. `200 OK` + [`PlatoResponse`](../src/main/java/com/sabore/plato/PlatoResponse.java). `imagenUrl` apunta a `/cliente/platos/{id}/imagen`. |
+| `GET` | `/cliente/platos/{id}/imagen` | Imagen del plato (JPG/PNG). `404` si el plato no es visible para el cliente o no tiene imagen. |
+| `POST` | `/cliente/platos` | Listado global con filtros (body [`FilterPlatoClienteDTO`](../src/main/java/com/sabore/plato/FilterPlatoClienteDTO.java)); solo platos `estaDisponible=true`. Público (sin JWT). |
+| `POST` | `/cliente/plato` | Detalle por id (legacy, público). Preferir `GET /cliente/platos/{id}` con JWT de cliente. |
+
+Errores habituales:
+
+- Plato inexistente, no disponible o local no habilitado → `404` (`Plato no encontrado`).
+- JWT de `LOCAL` u otro rol → `403` (`Prohibido`).
+- Cliente inexistente en el JWT → `404` (`Cliente no encontrado`).
+
 #### Pedidos del cliente (CU-C4 Realizar pedido)
 
 JWT de rol `CLIENTE` con cuenta **verificada**. Controlador: [`PedidoController`](../src/main/java/com/sabore/pedido/PedidoController.java). El backend recalcula subtotal, costo de envío (distancia lineal haversine sobre coordenadas ya geocodificadas del cliente y del local), propina, cupón y total (`total = subtotal + costoEnvio + propina − cuponAplicado`). Dos estados separados: [`EstadoPedido`](../src/main/java/com/sabore/enums/EstadoPedido.java) (ciclo de vida: `EN_ESPERA`, `EN_PREPARACION`, `ENTREGADO`, `RECHAZADO`) y [`EstadoPago`](../src/main/java/com/sabore/enums/EstadoPago.java) (`PENDIENTE`, `APROBADO`, `RECHAZADO`).
