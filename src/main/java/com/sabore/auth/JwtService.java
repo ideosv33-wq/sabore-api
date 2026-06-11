@@ -36,7 +36,7 @@ public class JwtService {
 	void initKey() {
 		String secret = jwtProperties.getSecret();
 		if (secret == null || secret.isBlank()) {
-			throw new IllegalStateException("app.jwt.secret (JWT_SECRET) debe estar definido");
+			throw new IllegalStateException("app.jwt.secret (APP_JWT_SECRET) debe estar definido");
 		}
 		this.signingKey = hmacSha256KeyFromSecret(secret);
 	}

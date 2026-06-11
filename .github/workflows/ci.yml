@@ -28,8 +28,4 @@ jobs:
           cache: maven
 
       - name: Tests y empaquetado (target/app.jar)
-        env:
-          MAIL_USERNAME: ${{ vars.MAIL_USERNAME }}
-          MAIL_PASSWORD: ${{ vars.MAIL_PASSWORD }}
-          TOMTOM_API_KEY: ${{ vars.TOMTOM_API_KEY }}
         run: ./mvnw -B -ntp package

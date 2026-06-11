@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class JwtProperties {
 
 	/**
-	 * Material de clave simétrica; se reduce a hash de 256 bits para HS256. En producción vía {@code JWT_SECRET}.
+	 * Material de clave simétrica; se reduce a hash de 256 bits para HS256. En producción vía {@code APP_JWT_SECRET}.
 	 */
 	private String secret = "";
 
