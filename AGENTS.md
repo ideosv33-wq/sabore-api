@@ -50,7 +50,7 @@ Detalle de capas, naming y proceso para añadir funcionalidad en [`docs/conventi
 
 ## Seguridad
 
-- Nunca subir `.env` (plantilla: [`.env.example`](.env.example)). Producción: `JWT_SECRET` fuerte, `SPRING_PROFILES_ACTIVE=prod` ([`application-prod.properties`](src/main/resources/application-prod.properties): `ddl-auto=update`, OpenAPI/Swagger UI on).
+- Nunca subir `.env` ni `.env.prod` (plantillas: [`.env.example`](.env.example), tests: [`.env.test`](.env.test)). Producción: `APP_JWT_SECRET` fuerte, `SPRING_PROFILES_ACTIVE=prod` ([`application-prod.properties`](src/main/resources/application-prod.properties): `ddl-auto=update`, OpenAPI/Swagger UI on). Variables propias bajo prefijo `APP_*`; ver catálogo en `.env.example`.
 - Contraseñas con BCrypt; no devolver hashes en JSON.
 
 ## Comandos (cheat sheet)
@@ -60,7 +60,7 @@ Requiere **Java 25** en el host. Si no lo tenés, compilá y testeá con la mism
 ```bash
 ./mvnw -B -ntp test                               # tests (H2) — host con JDK 25
 ./mvnw -B -ntp package -DskipTests                # JAR (igual que Docker)
-./mvnw spring-boot:run                            # local con DevTools (requiere JWT_SECRET + Postgres)
+./mvnw spring-boot:run                            # local con DevTools (lee .env vía spring-dotenv + Postgres)
 docker compose -f docker-compose.dev.yml up -d    # solo Postgres
 docker compose up --build                         # API + BD completos
 
@@ -69,7 +69,7 @@ docker run --rm -v "$PWD:/build" -v sabore-m2:/root/.m2 -w /build \
   eclipse-temurin:25-jdk-alpine sh -c "chmod +x mvnw && ./mvnw -B -ntp test"
 ```
 
-CI en [`ci.yml`](.github/workflows/ci.yml): `./mvnw -B -ntp package` (tests + JAR). Tests no requieren Postgres ([`src/test/resources/application.properties`](src/test/resources/application.properties)). Mercado Pago: `APP_MERCADOPAGO_ACCESS_TOKEN` en [`.env.example`](.env.example) → `app.mercadopago.access-token`.
+CI en [`ci.yml`](.github/workflows/ci.yml): `./mvnw -B -ntp package` (tests + JAR). Tests usan H2 ([`src/test/resources/application.properties`](src/test/resources/application.properties)) y valores de app desde [`.env.test`](.env.test) (spring-dotenv). Runtime local/Docker: [`.env.example`](.env.example) → `.env`.
 
 ## Índice de referencia
 

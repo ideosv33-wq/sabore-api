@@ -14,8 +14,7 @@ El proyecto incluye `spring-boot-devtools` ([`pom.xml`](../pom.xml)): tras un ca
 
 ```bash
 docker compose -f docker-compose.dev.yml up -d            # solo Postgres
-export JWT_SECRET=dev-only-change-me-use-a-long-random-string
-./mvnw spring-boot:run
+./mvnw spring-boot:run                                    # lee .env automáticamente (spring-dotenv)
 ```
 
 Cuando la API corre **fuera** de Docker, JDBC va a `localhost:5432` ([`application.properties`](../src/main/resources/application.properties)). **No** exportes `SPRING_DATASOURCE_URL=jdbc:postgresql://sabore-db:5432/...` en el host: ese hostname solo existe dentro de la red Compose.
@@ -46,7 +45,7 @@ export APP_STORAGE_IMAGES_DIRECTORY="$PWD/.local/uploads/images"
 ./mvnw -B -ntp test
 ```
 
-Mismo comando que CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)). Usan H2 en memoria ([`src/test/resources/application.properties`](../src/test/resources/application.properties)); **no** requieren Postgres.
+Mismo comando que CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)). Usan H2 en memoria ([`src/test/resources/application.properties`](../src/test/resources/application.properties)) y valores de app desde [`.env.test`](../.env.test) (spring-dotenv); **no** requieren Postgres ni variables en GitHub.
 
 ## Flujo de GitHub
 
@@ -62,14 +61,15 @@ Mismo comando que CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
 - **Antes de abrir PR:** `./mvnw -B -ntp test` debe pasar. Cualquier cambio de endpoint exige actualizar [`api.md`](api.md) en el mismo PR.
 - CI corre `./mvnw -B -ntp package` en cada PR a `main` ([`ci.yml`](../.github/workflows/ci.yml); incluye tests y genera `target/app.jar`). PRs con CI rojo no se mergean.
 
-## Secreto JWT
+## Variables de entorno
 
-`JWT_SECRET` debe estar definido y no vacío al arrancar:
+Catálogo oficial en [`.env.example`](../.env.example). La app carga `.env` al arrancar vía **spring-dotenv** (`./mvnw spring-boot:run` o Docker Compose `env_file`).
 
-```bash
-export JWT_SECRET=dev-only-change-me-use-a-long-random-string   # dev
-openssl rand -hex 32                                            # generar uno para prod
-```
+- **Desarrollo:** `cp .env.example .env` y ajustar `APP_JWT_SECRET`, mail, TomTom, etc.
+- **Tests / CI:** [`.env.test`](../.env.test) (commiteado, valores fake); Maven Surefire apunta a ese archivo.
+- **Producción:** `.env.prod` o variables del hosting con los mismos nombres `APP_*`.
+
+`APP_JWT_SECRET` debe estar definido y no vacío. En prod: `openssl rand -hex 32`.
 
 ## Más lectura
 

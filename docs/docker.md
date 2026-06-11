@@ -10,7 +10,8 @@ Infraestructura para empaquetar y ejecutar Sabore API. Esta guía cubre **qué h
 | [`docker-entrypoint.sh`](../docker-entrypoint.sh)        | Crea `APP_STORAGE_IMAGES_DIRECTORY` (default `/data/uploads/images`), ajusta permisos y exec a `java`. |
 | [`docker-compose.yml`](../docker-compose.yml)            | Pila completa: `sabore-app` + `sabore-db` (PG 18). Red `sabore-net`, volúmenes `sabore-db-data` y `sabore-app-uploads`. |
 | [`docker-compose.dev.yml`](../docker-compose.dev.yml)    | Solo `sabore-db` para correr la app desde el host con DevTools.                                       |
-| [`.env.example`](../.env.example)                        | Plantilla de variables (`POSTGRES_*`, `SPRING_DATASOURCE_*`, `JWT_SECRET`, `APP_*`).                  |
+| [`.env.example`](../.env.example)                        | Catálogo de variables (`POSTGRES_*`, `SPRING_*`, `APP_*`). Copiar a `.env`.                         |
+| [`.env.test`](../.env.test)                              | Valores fake para tests/CI (commiteado; spring-dotenv en Maven Surefire).                           |
 | [`.dockerignore`](../.dockerignore)                      | Excluye `target/`, `.env`, etc. del contexto de build.                                                |
 
 Proyecto Compose: `name: sabore`. Contenedores y servicios comparten nombre (`sabore-app`, `sabore-db`), por lo que dentro de la red Compose el host JDBC es **`sabore-db`** y desde el host es **`localhost`**.
@@ -18,7 +19,7 @@ Proyecto Compose: `name: sabore`. Contenedores y servicios comparten nombre (`sa
 ## Pila completa
 
 ```bash
-cp .env.example .env                  # JWT_SECRET, contraseñas, CORS
+cp .env.example .env                  # APP_JWT_SECRET, credenciales BD, integraciones
 docker compose up --build             # construir + arrancar API y BD
 docker compose up --build -d          # en segundo plano
 docker compose logs -f sabore-app     # logs de la app
@@ -65,10 +66,16 @@ Todas vienen de [`.env`](../.env.example). Las que llegan al runtime de la app:
 | `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | Credenciales JDBC.                              |
 | `SPRING_JPA_HIBERNATE_DDL_AUTO`   | `update` por defecto y en perfil `prod`.                             |
 | `SPRING_PROFILES_ACTIVE`          | `prod` activa [`application-prod.properties`](../src/main/resources/application-prod.properties) (DDL `update`, OpenAPI + Swagger UI on). |
-| `JWT_SECRET`                      | Secreto HS256 (no vacío). En prod: `openssl rand -hex 32`.            |
+| `APP_BASE_URL`                    | URL pública de la API (URLs absolutas en respuestas de local).        |
+| `APP_JWT_SECRET`                  | Secreto HS256 (no vacío). En prod: `openssl rand -hex 32`.            |
 | `APP_CORS_ALLOWED_ORIGINS`        | CSV de orígenes navegador para CORS.                                  |
+| `APP_CORS_ALLOWED_ORIGIN_PATTERNS`| Patrones CORS con comodines (perfil prod).                            |
 | `APP_STORAGE_IMAGES_DIRECTORY`    | Ruta de uploads. Default `/data/uploads/images` (volumen `sabore-app-uploads`). |
 | `APP_ADMIN_EMAIL` / `APP_ADMIN_INITIAL_PASSWORD` | Seed del administrador id=1 al arrancar con BD vacía.  |
+| `APP_MAIL_USERNAME` / `APP_MAIL_PASSWORD` | Credenciales SMTP.                                            |
+| `APP_TOMTOM_API_KEY`              | Clave TomTom Routing API.                                             |
+| `APP_MERCADOPAGO_ACCESS_TOKEN`    | Token backend Mercado Pago (sandbox `TEST-...`).                      |
+| `APP_MERCADOPAGO_BACK_URL_BASE`   | URL base para back_urls de Checkout Pro.                              |
 
 ## Redes, puertos y volúmenes
 
@@ -101,4 +108,4 @@ En **producción** usa `pg_upgrade` o restaura desde backup; nunca `down -v` con
 
 ## Producción (resumen)
 
-El día a día en local **no cambia** (`docker compose up`, `docker-compose.dev.yml`, `./mvnw spring-boot:run`). En prod: `SPRING_PROFILES_ACTIVE=prod`, `ddl-auto=update`, `/openapi.json` y Swagger UI habilitados; imagen como usuario `spring` (uid 1001); secretos fuera de git (`JWT_SECRET`, `.env`); backups del volumen `sabore-db-data` antes de actualizar versión mayor de PG.
+El día a día en local **no cambia** (`docker compose up`, `docker-compose.dev.yml`, `./mvnw spring-boot:run`). En prod: `SPRING_PROFILES_ACTIVE=prod`, `ddl-auto=update`, `/openapi.json` y Swagger UI habilitados; imagen como usuario `spring` (uid 1001); secretos fuera de git (`APP_JWT_SECRET`, `.env`, `.env.prod`); backups del volumen `sabore-db-data` antes de actualizar versión mayor de PG.

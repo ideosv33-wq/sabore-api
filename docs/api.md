@@ -15,7 +15,7 @@ En Swagger UI, cada operación muestra al inicio de la descripción la línea **
 
 ## Modelo de seguridad
 
-- JWT **HS256** firmado con `JWT_SECRET` / `app.jwt.secret`. Subject = email.
+- JWT **HS256** firmado con `APP_JWT_SECRET` / `app.jwt.secret`. Subject = email.
 - Header obligatorio en rutas protegidas: `Authorization: Bearer <accessToken>`.
 - Rutas públicas: ver tabla [Endpoints públicos](#endpoints-publicos). `OPTIONS /**` (CORS) también es público.
 - Rutas protegidas (JWT): `/clientes/**`, `/locales/**`, `/administradores/**`, `/categorias`, `/categorias/**` ([`SecurityConfig`](../src/main/java/com/sabore/config/security/SecurityConfig.java)).
@@ -246,7 +246,7 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 - Solo JWT de cuenta con rol `ADMINISTRADOR` (validación en servicio: email del JWT debe existir en tabla `administradores`).
 - Cuenta admin inicial: [`AdministradorInitializer`](../src/main/java/com/sabore/usuario/administrador/AdministradorInitializer.java) (`admin@sabore.com` / `sabore` por defecto si la BD está vacía; `debeCambiarContrasena=true` en el seed).
 - Email de cliente o local en `POST /login-admin` → `401` (no está en tabla `administradores`).
-- Tras aprobar o rechazar se notifica por correo al local ([`NotificacionService.notifyResolucionSolicitud`](../src/main/java/com/sabore/usuario/NotificacionService.java)); remitente `MAIL_USERNAME` / `spring.mail.username`.
+- Tras aprobar o rechazar se notifica por correo al local ([`NotificacionService.notifyResolucionSolicitud`](../src/main/java/com/sabore/usuario/NotificacionService.java)); remitente `APP_MAIL_USERNAME` / `spring.mail.username`.
 - Reintentar aprobar/rechazar una solicitud ya resuelta → `409` (`Solicitud ya resuelta`).
 - JWT de `LOCAL` o `CLIENTE` en estas rutas → `403` (`Prohibido`).
 

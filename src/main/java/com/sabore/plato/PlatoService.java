@@ -253,7 +253,7 @@ public class PlatoService {
 	public PlatoResponse getPlatoByIdForCliente(String principalEmail, Long idPlato) {
 		assertClienteByEmail(principalEmail);
 		Plato plato = resolvePlatoVisibleForCliente(idPlato);
-		return PlatoResponse.from(plato, imagenUrlForCliente(plato.getId()));
+		return PlatoResponse.from(plato, imagenUrlForCliente(idPlato));
 	}
 
 	@Transactional(readOnly = true)

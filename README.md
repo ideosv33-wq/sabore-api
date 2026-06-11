@@ -25,10 +25,9 @@ Archivos clave: [`Dockerfile`](Dockerfile), [`docker-entrypoint.sh`](docker-entr
 ## Setup rápido (desarrollo diario)
 
 ```bash
-cp .env.example .env                              # ajustar JWT_SECRET y credenciales BD
+cp .env.example .env                              # ajustar APP_JWT_SECRET y credenciales BD
 docker compose -f docker-compose.dev.yml up -d    # solo Postgres
-export JWT_SECRET=dev-only-change-me-use-a-long-random-string
-./mvnw spring-boot:run                            # API en host, DevTools activo
+./mvnw spring-boot:run                            # lee .env automáticamente (spring-dotenv)
 ```
 
 Otros comandos del día a día:

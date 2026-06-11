@@ -35,7 +35,7 @@ public class OpenApiConfig {
                                 .type(SecurityScheme.Type.HTTP)
                                 .scheme("bearer")
                                 .bearerFormat("JWT")
-                                .description("JWT HS256; mismo secreto que app.jwt.secret / JWT_SECRET.")))
+                                .description("JWT HS256; mismo secreto que app.jwt.secret / APP_JWT_SECRET.")))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_JWT_SCHEME));
     }
 

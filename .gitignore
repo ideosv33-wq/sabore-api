@@ -1,8 +1,9 @@
 target/
 
-# Entorno local (secretos); mantener .env.example en el repo
+# Entorno local (secretos); mantener .env.example y .env.test en el repo
 .env
 .env.prod
+# .env.test — valores fake para tests/CI; sí se versiona (no listar aquí)
 
 # Uploads e artefactos locales de desarrollo (véase docs/development.md)
 .local/
