@@ -8,17 +8,18 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.Locale;
 
+import com.sabore.enums.PlatoOrdenamiento;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
+
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
 
 import com.sabore.config.openapi.AutorizadoPara;
 import com.sabore.enums.Rol;
@@ -39,13 +40,28 @@ public class PlatoClienteController {
 		this.platoService = platoService;
 	}
 
-	@AutorizadoPara(publico = true)
-	@PostMapping("/platos")
-	@Operation(
-			summary = "Listar platos por filtro",
-			description = "Lista platos disponibles del catálogo; filtros opcionales por precio, categoría y nombre.")
-	public List<PlatoResponse> getByFilter(@Valid @RequestBody FilterPlatoClienteDTO filter) {
-		return platoService.getByFilter(filter);
+	@GetMapping("/platos")
+	@AutorizadoPara(Rol.CLIENTE)
+	@Operation(summary = "Listar platos por filtro", description = "Lista platos disponibles del catálogo; filtros opcionales por precio, categoría y nombre.")
+	public ResponseEntity<Page<PlatoResponse>> getByFilter(
+			@AuthenticationPrincipal String email,
+			@RequestParam(required = false, defaultValue = "") String nombre,
+			@RequestParam(required = false) List<Long> idCategorias,
+			@RequestParam(required = false) Float minPrecio,
+			@RequestParam(required = false) Float maxPrecio,
+			@RequestParam(defaultValue = "NOMBRE_ASC") PlatoOrdenamiento ordenamiento,
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
+
+		FilterPlatoClienteDTO filtro = new FilterPlatoClienteDTO();
+		filtro.setNombre(nombre);
+		filtro.setIdCategorias(idCategorias);
+		filtro.setMinPrecio(minPrecio);
+		filtro.setMaxPrecio(maxPrecio);
+		filtro.setOrdenamiento(ordenamiento);
+
+		Pageable pageable = PageRequest.of(page, size);
+		return ResponseEntity.ok(platoService.getPlatosForCliente(email, filtro, pageable));
 	}
 
 	@PostMapping("/plato")

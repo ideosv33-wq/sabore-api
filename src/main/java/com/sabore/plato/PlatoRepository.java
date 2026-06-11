@@ -12,7 +12,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface PlatoRepository extends JpaRepository<Plato, Long>, JpaSpecificationExecutor<Plato> {
+public interface PlatoRepository extends JpaRepository<Plato, Long>, JpaSpecificationExecutor<Plato>, PlatoRepositoryCustom {
 
 	@Query(
 			"""

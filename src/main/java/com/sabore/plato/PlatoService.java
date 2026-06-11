@@ -9,12 +9,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import com.sabore.usuario.local.*;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.data.domain.Pageable;
 
 import com.sabore.exception.CategoriaNotFoundException;
 import com.sabore.exception.LocalNoHabilitadoException;
@@ -23,14 +26,12 @@ import com.sabore.exception.PlatoNotFoundException;
 import com.sabore.exception.PromocionNotFoundException;
 import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.categoria.Categoria;
-import com.sabore.usuario.local.Local;
 import com.sabore.promocion.Promocion;
 import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.Rol;
 import com.sabore.categoria.CategoriaRepository;
 import com.sabore.usuario.Usuario;
 import com.sabore.usuario.UsuarioRepository;
-import com.sabore.usuario.local.LocalRepository;
 import com.sabore.promocion.PromocionRepository;
 
 @Service
@@ -44,6 +45,7 @@ public class PlatoService {
 	private final CategoriaRepository categoriaRepository;
 	private final PromocionRepository promocionRepository;
 	private final AlmacenamientoImagenPlatoService almacenamientoImagenPlatoService;
+	private final LocalService localService;
 
 	public PlatoService(
 			PlatoRepository platoRepository,
@@ -51,13 +53,15 @@ public class PlatoService {
 			UsuarioRepository usuarioRepository,
 			CategoriaRepository categoriaRepository,
 			PromocionRepository promocionRepository,
-			AlmacenamientoImagenPlatoService almacenamientoImagenPlatoService) {
+			AlmacenamientoImagenPlatoService almacenamientoImagenPlatoService,
+			LocalService localService) {
 		this.platoRepository = platoRepository;
 		this.localRepository = localRepository;
 		this.usuarioRepository = usuarioRepository;
 		this.categoriaRepository = categoriaRepository;
 		this.promocionRepository = promocionRepository;
 		this.almacenamientoImagenPlatoService = almacenamientoImagenPlatoService;
+		this.localService = localService;
 	}
 
 	/** Valida datos e imagen sin persistir (flujo alternativo del CU-L2 / POST validar). */
@@ -292,59 +296,14 @@ public class PlatoService {
 		return IMAGEN_URL_CLIENTE_PREFIX + platoId + "/imagen";
 	}
 
-	// *** TODOS ***
 	@Transactional(readOnly = true)
-	public List<PlatoResponse> getByFilter(FilterPlatoClienteDTO filtro) {
-
-		// Base specification: only platos disponibles
-		Specification<Plato> spec =
-				(root, query, cb) -> cb.isTrue(root.get("estaDisponible"));
-
-		// Precio mínimo
-		if (filtro.minPrecio() != null) {
-			spec = spec.and((root, query, cb) ->
-					cb.greaterThanOrEqualTo(root.get("precio"), filtro.minPrecio().floatValue()));
-		}
-
-		// Precio máximo
-		if (filtro.maxCosto() != null) {
-			spec = spec.and((root, query, cb) ->
-					cb.lessThanOrEqualTo(root.get("precio"), filtro.maxCosto().floatValue()));
-		}
-
-		// Nombre contiene
-		if (filtro.nombre() != null && !filtro.nombre().isBlank()) {
-			spec = spec.and((root, query, cb) ->
-					cb.like(cb.lower(root.get("nombre")),
-							"%" + filtro.nombre().toLowerCase() + "%"));
-		}
-
-		// Categoría exacta
-		if (filtro.categoria() != null && !filtro.categoria().isBlank()) {
-			spec = spec.and((root, query, cb) ->
-					cb.equal(
-							cb.lower(root.join("categorias").get("nombre")),
-							filtro.categoria().toLowerCase()
-					));
-		}
-
-		// Orden por precio
-		Sort sort = Sort.by("precio");
-		if (filtro.ordenPrecio() != null) {
-			if (filtro.ordenPrecio().equalsIgnoreCase("desc")) {
-				sort = Sort.by(Sort.Direction.DESC, "precio");
-			} else {
-				sort = Sort.by(Sort.Direction.ASC, "precio");
-			}
-		}
-
-		// Ejecutar consulta
-		List<Plato> platos = platoRepository.findAll(spec, sort);
-
-		// Mapear a DTO de respuesta
-		return platos.stream()
-				.map(PlatoResponse::from)
+	public Page<PlatoResponse> getPlatosForCliente(String email, FilterPlatoClienteDTO filtro, Pageable pageable) {
+		Page<SimpleLocalDTO> locales = localService.getLocalesForCliente(email, new FilterSimpleLocalDTO(), Pageable.ofSize(1000));
+		List<Long> localIds = locales.getContent().stream()
+				.map(SimpleLocalDTO::getId)
 				.toList();
+
+		return platoRepository.getPlatosFiltro(filtro, localIds, pageable);
 	}
 
 
