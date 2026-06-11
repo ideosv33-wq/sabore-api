@@ -1,5 +1,8 @@
 package com.sabore.plato;
 
+import com.sabore.plato.FilterPlatoClienteDTO;
+import com.sabore.plato.PlatoResponse;
+import com.sabore.plato.PlatoRepositoryCustom;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.data.domain.Page;
@@ -27,7 +30,8 @@ public class PlatoRepositoryImpl implements PlatoRepositoryCustom {
             "WHERE p.local.id IN :localIds " +
                     "AND p.estaDisponible = true " +
                     "AND (CAST(:nombre AS string) IS NULL OR CAST(:nombre AS string) = '' " +
-                    "     OR LOWER(p.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%')) " +
+                    "     OR LOWER(p.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%') " +
+                    "     OR LOWER(cat.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%')) " +
                     "AND (:minPrecio IS NULL OR p.precio >= :minPrecio) " +
                     "AND (:maxPrecio IS NULL OR p.precio <= :maxPrecio) ";
 
@@ -75,7 +79,8 @@ public class PlatoRepositoryImpl implements PlatoRepositoryCustom {
                         "WHERE p.local.id IN :localIds " +
                         "AND p.estaDisponible = true " +
                         "AND (CAST(:nombre AS string) IS NULL OR CAST(:nombre AS string) = '' " +
-                        "     OR LOWER(p.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%')) " +
+                        "     OR LOWER(p.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%') " +
+                        "     OR LOWER(cat.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%')) " +
                         "AND (:minPrecio IS NULL OR p.precio >= :minPrecio) " +
                         "AND (:maxPrecio IS NULL OR p.precio <= :maxPrecio) " +
                         whereCategoria;
