@@ -3,10 +3,12 @@
  */
 package com.sabore.plato;
 
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 
 import com.sabore.categoria.CategoriaResponse;
+import com.sabore.enums.DiaSemana;
 import com.sabore.promocion.PromocionResumenDTO;
 import com.sabore.categoria.Categoria;
 import com.sabore.promocion.Promocion;
@@ -26,6 +28,11 @@ public record PlatoResponse(
 		List<CategoriaResponse> categorias,
 		List<PromocionResumenDTO> promociones) {
 
+	public PlatoResponse(Long id, Long localId, String nombre, String descripcion,
+	                     float precio, boolean estaDisponible, String rutaImagen) {
+		this(id, localId, nombre, descripcion, precio, estaDisponible, rutaImagen, null, List.of(), List.of());
+	}
+
 	public static PlatoResponse from(Plato plato) {
 		return from(plato, null);
 	}
@@ -36,14 +43,22 @@ public record PlatoResponse(
 		if (resolvedUrl == null && path != null && !path.isBlank()) {
 			resolvedUrl = "/locales/yo/platos/" + plato.getId() + "/imagen";
 		}
+
 		List<CategoriaResponse> categoriasDto = plato.getCategorias().stream()
 				.sorted(Comparator.comparing(Categoria::getNombre))
 				.map(CategoriaResponse::from)
 				.toList();
+
+		LocalDate today = LocalDate.now();
+		DiaSemana hoy = DiaSemana.valueOf(today.getDayOfWeek().name());
+
 		List<PromocionResumenDTO> promocionesDto = plato.getPromociones().stream()
+				.filter(p -> !today.isBefore(p.getFechaInicio()) && !today.isAfter(p.getFechaFin()))
+				.filter(p -> p.getDiaAplica() == null || p.getDiaAplica() == hoy)
 				.sorted(Comparator.comparing(Promocion::getFechaInicio).thenComparing(Promocion::getId))
 				.map(PromocionResumenDTO::from)
 				.toList();
+
 		return new PlatoResponse(
 				plato.getId(),
 				plato.getLocal().getId(),
