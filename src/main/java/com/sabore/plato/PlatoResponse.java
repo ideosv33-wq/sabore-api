@@ -4,6 +4,7 @@
 package com.sabore.plato;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 
@@ -49,8 +50,16 @@ public record PlatoResponse(
 				.map(CategoriaResponse::from)
 				.toList();
 
-		LocalDate today = LocalDate.now();
-		DiaSemana hoy = DiaSemana.valueOf(today.getDayOfWeek().name());
+		LocalDate today = LocalDate.now(ZoneId.of("America/Montevideo"));
+		DiaSemana hoy = switch (today.getDayOfWeek()) {
+			case MONDAY    -> DiaSemana.LUNES;
+			case TUESDAY   -> DiaSemana.MARTES;
+			case WEDNESDAY -> DiaSemana.MIERCOLES;
+			case THURSDAY  -> DiaSemana.JUEVES;
+			case FRIDAY    -> DiaSemana.VIERNES;
+			case SATURDAY  -> DiaSemana.SABADO;
+			case SUNDAY    -> DiaSemana.DOMINGO;
+		};
 
 		List<PromocionResumenDTO> promocionesDto = plato.getPromociones().stream()
 				.filter(p -> !today.isBefore(p.getFechaInicio()) && !today.isAfter(p.getFechaFin()))
