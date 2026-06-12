@@ -20,6 +20,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record PlatoResponse(
 		Long id,
 		Long localId,
+		String nombreLocal,
 		String nombre,
 		String descripcion,
 		float precio,
@@ -31,7 +32,7 @@ public record PlatoResponse(
 
 	public PlatoResponse(Long id, Long localId, String nombre, String descripcion,
 	                     float precio, boolean estaDisponible, String rutaImagen) {
-		this(id, localId, nombre, descripcion, precio, estaDisponible, rutaImagen, null, List.of(), List.of());
+		this(id, localId, null, nombre, descripcion, precio, estaDisponible, rutaImagen, null, List.of(), List.of());
 	}
 
 	public static PlatoResponse from(Plato plato) {
@@ -71,6 +72,7 @@ public record PlatoResponse(
 		return new PlatoResponse(
 				plato.getId(),
 				plato.getLocal().getId(),
+				plato.getLocal().getNombre(),
 				plato.getNombre(),
 				plato.getDescripcion(),
 				plato.getPrecio(),
