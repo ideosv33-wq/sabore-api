@@ -71,6 +71,17 @@ Catálogo oficial en [`.env.example`](../.env.example). La app carga `.env` al a
 
 `APP_JWT_SECRET` debe estar definido y no vacío. En prod: `openssl rand -hex 32`.
 
+## Datos de prueba (seed vía endpoints)
+
+Guía completa: **[seed.md](seed.md)** (qué se crea, uso, emails para copiar).
+
+```bash
+chmod +x seed.sh   # una vez
+./seed.sh --email tu@gmail.com --env .env
+```
+
+Resumen: 4 clientes, 12 locales, 20 platos; contraseña común `Secret1!`; PostgreSQL solo vía `docker exec sabore-db` para códigos de verificación y bloqueo de cuentas.
+
 ## Más lectura
 
 - [API y OpenAPI](api.md) — endpoints y JWT.
