@@ -24,11 +24,15 @@ public class Categoria {
 	@Column(name = "nombre", nullable = false, length = 50)
 	private String nombre;
 
+	@Column(name = "activa", nullable = false)
+	private boolean activa = true;
+
 	protected Categoria() {
 	}
 
 	public Categoria(String nombre) {
 		this.nombre = nombre;
+		this.activa = true;
 	}
 
 	public Long getId() {
@@ -41,5 +45,13 @@ public class Categoria {
 
 	public void setNombre(String nombre) {
 		this.nombre = nombre;
+	}
+
+	public boolean isActiva() {
+		return activa;
+	}
+
+	public void setActiva(boolean activa) {
+		this.activa = activa;
 	}
 }
