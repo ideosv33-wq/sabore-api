@@ -15,22 +15,17 @@ import com.sabore.exception.CategoriaNotFoundException;
 import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.usuario.Usuario;
 import com.sabore.usuario.UsuarioRepository;
-import com.sabore.usuario.local.Local;
-import com.sabore.usuario.local.LocalRepository;
 
 @Service
 public class CategoriaService {
 
 	private final CategoriaRepository categoriaRepository;
-	private final LocalRepository localRepository;
 	private final UsuarioRepository usuarioRepository;
 
 	public CategoriaService(
 			CategoriaRepository categoriaRepository,
-			LocalRepository localRepository,
 			UsuarioRepository usuarioRepository) {
 		this.categoriaRepository = categoriaRepository;
-		this.localRepository = localRepository;
 		this.usuarioRepository = usuarioRepository;
 	}
 
@@ -102,10 +97,10 @@ public class CategoriaService {
 
 	private void assertLocalByEmail(String principalEmail) {
 		String email = principalEmail.trim().toLowerCase();
-		Local local = localRepository
+		Usuario usuario = usuarioRepository
 				.findByEmail(email)
-				.orElseThrow(() -> new UsuarioNotFoundException("Local no encontrado: " + email));
-		if (local.getRol() != Rol.LOCAL) {
+				.orElseThrow(() -> new UsuarioNotFoundException("Usuario no encontrado: " + email));
+		if (usuario.getRol() != Rol.LOCAL) {
 			throw new AccessDeniedException("Solo un local puede acceder a este recurso");
 		}
 	}
