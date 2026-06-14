@@ -1,5 +1,5 @@
 /*
- * Controlador REST del catálogo global de categorías (GET /categorias).
+ * Controlador REST del catálogo global de categorías para locales (GET /categorias).
  */
 package com.sabore.categoria;
 
@@ -18,7 +18,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/categorias")
-@Tag(name = "Categorías", description = "Catálogo global de categorías para el menú del local")
+@Tag(name = "Categorías", description = "Catálogo global de categorías activas para el menú del local")
 public class CategoriaController {
 
 	private final CategoriaService categoriaService;
@@ -30,9 +30,9 @@ public class CategoriaController {
 	@GetMapping
 	@AutorizadoPara(Rol.LOCAL)
 	@Operation(
-			summary = "Listar categorías",
-			description = "Devuelve todas las categorías globales ordenadas por nombre (rol LOCAL).")
+			summary = "Listar categorías activas",
+			description = "Devuelve las categorías globales activas ordenadas por nombre (rol LOCAL).")
 	public List<CategoriaResponse> listCategorias(Authentication authentication) {
-		return categoriaService.listAllForLocal(authentication.getName());
+		return categoriaService.listActivasForLocal(authentication.getName());
 	}
 }

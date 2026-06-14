@@ -25,7 +25,7 @@ com.sabore/
 ├── promocion/           # Promociones del local
 ├── solicitud/           # Solicitudes de habilitación (local + admin)
 ├── usuario/             # Usuario base, NotificacionService, RoutingAPIsService; subpaquetes cliente/, local/, administrador/
-├── categoria/           # Catálogo global de categorías
+├── categoria/           # Catálogo global de categorías (lectura LOCAL; CRUD admin)
 ├── calificacion/        # Entidad Calificacion
 ├── exception/           # Excepciones de dominio + GlobalExceptionHandler
 ├── validation/          # Anotaciones Bean Validation y ConstraintValidator

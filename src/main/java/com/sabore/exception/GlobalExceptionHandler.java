@@ -22,6 +22,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import com.sabore.exception.CategoriaNotFoundException;
+import com.sabore.exception.CategoriaNombreDuplicadoException;
 import com.sabore.exception.CiYaExisteException;
 import com.sabore.exception.EmailYaExisteException;
 import com.sabore.exception.ImagenInvalidaException;
@@ -139,6 +140,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
 		pd.setTitle("Categoría no encontrada");
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+	}
+
+	@ExceptionHandler(CategoriaNombreDuplicadoException.class)
+	ResponseEntity<ProblemDetail> handleCategoriaNombreDuplicado(CategoriaNombreDuplicadoException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		pd.setTitle("Nombre de categoría duplicado");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
 	}
 
 	@ExceptionHandler(PromocionNotFoundException.class)

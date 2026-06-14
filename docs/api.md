@@ -143,7 +143,7 @@ Mientras `estaHabilitado=BLOQUEADO` (pendiente de aprobación o solicitud rechaz
 | `GET` | `/locales/yo` | Perfil del local autenticado. `200 OK` + [`LocalResponse`](../src/main/java/com/sabore/usuario/local/LocalResponse.java) (incluye `estaDisponible`). Requiere `EstadoLocal=HABILITADO`. |
 | `PUT` | `/locales/yo/disponibilidad/activar` | Marca el local como disponible para pedidos (`estaDisponible=DISPONIBLE`). Sin body. Requiere `EstadoLocal=HABILITADO`. **Idempotente** si ya estaba disponible. |
 | `PUT` | `/locales/yo/disponibilidad/cerrar` | Marca el local como no disponible (`estaDisponible=NO_DISPONIBLE`). Mismas reglas e idempotencia que activar. |
-| `GET` | `/categorias` | Catálogo global de categorías ordenado por nombre ([`CategoriaController`](../src/main/java/com/sabore/categoria/CategoriaController.java)). Requiere `EstadoLocal=HABILITADO`. Al arrancar, [`CategoriaInitializer`](../src/main/java/com/sabore/categoria/CategoriaInitializer.java) crea las categorías base si la tabla está vacía (sin endpoint de alta). |
+| `GET` | `/categorias` | Catálogo global de categorías **activas** ordenado por nombre ([`CategoriaController`](../src/main/java/com/sabore/categoria/CategoriaController.java)). `200 OK` + lista de [`CategoriaResponse`](../src/main/java/com/sabore/categoria/CategoriaResponse.java) (`id`, `nombre`, `activa`). Requiere `EstadoLocal=HABILITADO`. Al arrancar, [`CategoriaInitializer`](../src/main/java/com/sabore/categoria/CategoriaInitializer.java) crea las categorías base si la tabla está vacía. |
 
 #### Solicitud de habilitación del local
 
@@ -222,7 +222,7 @@ Validaciones en `datos` de actualización (`UpdatePlatoDTO`): todos los campos o
 **Categorías y promociones en platos** ([`PlatoResponse`](../src/main/java/com/sabore/plato/PlatoResponse.java)):
 
 - `GET` (lista y detalle) devuelve `categorias` y `promociones` (resumen con `id`, fechas, `diaAplica` — `null` = todos los días —, `porcentajeDescuento`).
-- Si en `PUT` se envía `categoriaIds`, **reemplaza** todas las categorías (mínimo 1 id; validado en servicio).
+- Si en `PUT` se envía `categoriaIds`, **reemplaza** todas las categorías (mínimo 1 id; validado en servicio). Solo se aceptan categorías **activas** del catálogo global.
 - Si en `PUT` se envía `promocionIds`, **reemplaza** todas las asociaciones con promociones del local (`[]` quita todas; si se omite el campo, no cambia el vínculo).
 - Para **quitar** una promoción de un plato o **añadir** otra sin tocar el resto del menú, el cliente debe enviar la lista completa deseada (p. ej. leer el plato con `GET`, ajustar ids y `PUT`).
 
@@ -240,6 +240,18 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 | `PUT` | `/locales/solicitudes/{id}/aprobar` | Aprueba solicitud en `PENDIENTE`: `estado=APROBADO`, `EstadoLocal=HABILITADO`. Sin body. `200 OK` + detalle actualizado. |
 | `PUT` | `/locales/solicitudes/{id}/rechazar` | Rechaza solicitud en `PENDIENTE`: `estado=RECHAZADO`, local sigue `BLOQUEADO`. Sin body. `200 OK` + detalle actualizado. |
 | `GET` | `/locales/solicitudes/{solicitudId}/imagenes/{orden}` | Descarga imagen de producto (0-based) ([`FotoSolicitudLocalController`](../src/main/java/com/sabore/solicitud/FotoSolicitudLocalController.java)). |
+| `GET` | `/administradores/categorias` | Lista **todas** las categorías del catálogo, incluidas inactivas ([`CategoriaAdministradorController`](../src/main/java/com/sabore/categoria/CategoriaAdministradorController.java)). `200 OK` + lista de [`CategoriaResponse`](../src/main/java/com/sabore/categoria/CategoriaResponse.java). |
+| `POST` | `/administradores/categorias` | Alta de categoría global. Body JSON [`NewCategoriaDTO`](../src/main/java/com/sabore/categoria/NewCategoriaDTO.java): `nombre` (3–50 caracteres alfanuméricos, único case-insensitive). `201 Created` + [`CategoriaResponse`](../src/main/java/com/sabore/categoria/CategoriaResponse.java). |
+| `PUT` | `/administradores/categorias/{id}` | Modifica el nombre de una categoría. Body JSON [`UpdateCategoriaDTO`](../src/main/java/com/sabore/categoria/UpdateCategoriaDTO.java). `200 OK` + [`CategoriaResponse`](../src/main/java/com/sabore/categoria/CategoriaResponse.java). |
+| `DELETE` | `/administradores/categorias/{id}` | Baja lógica: marca `activa=false` sin borrar la fila ni desvincular platos existentes. `204 No Content`. Idempotente si ya estaba inactiva. |
+
+#### Gestión del catálogo de categorías
+
+- Solo JWT de rol `ADMINISTRADOR` (validación en [`CategoriaService`](../src/main/java/com/sabore/categoria/CategoriaService.java): email del JWT con rol `ADMINISTRADOR`).
+- Nombre duplicado (case-insensitive) → `409` (`Nombre de categoría duplicado`).
+- Categoría inexistente en `PUT`/`DELETE` → `404` (`Categoría no encontrada`).
+- JWT de `LOCAL` o `CLIENTE` en rutas `/administradores/categorias` → `403` (`Prohibido`).
+- Locales solo ven categorías activas en `GET /categorias`; no pueden asignar categorías inactivas al crear o editar platos (`404`).
 
 #### Gestión de solicitudes de local (CU-A1)
 
@@ -319,7 +331,7 @@ curl -s "http://localhost:8080/clientes/yo/pedidos?estadoPedido=EN_ESPERA" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Listar categorías globales (local autenticado; se cargan al arrancar la API si la tabla estaba vacía):
+Listar categorías globales activas (local autenticado; se cargan al arrancar la API si la tabla estaba vacía):
 
 ```bash
 curl -s http://localhost:8080/categorias -H "Authorization: Bearer $TOKEN"
@@ -405,6 +417,23 @@ curl -s -X PUT "http://localhost:8080/locales/solicitudes/{id}/rechazar" \
 
 curl -s "http://localhost:8080/locales/solicitudes/{id}/imagenes/0" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -o producto-0.jpg
+
+# Catálogo global de categorías (admin)
+curl -s http://localhost:8080/administradores/categorias \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+
+curl -s -X POST http://localhost:8080/administradores/categorias \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"nombre":"Bebidas"}'
+
+curl -s -X PUT http://localhost:8080/administradores/categorias/7 \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"nombre":"Bebidas Calientes"}'
+
+curl -s -X DELETE http://localhost:8080/administradores/categorias/7 \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
 Registro de local y solicitud de habilitación:

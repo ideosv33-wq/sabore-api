@@ -203,8 +203,8 @@ public class PlatoService {
 			throw new CategoriaNotFoundException("Debe seleccionar al menos una categoría");
 		}
 		Set<Long> uniqueIds = new HashSet<>(ids);
-		if (categoriaRepository.countByIdIn(uniqueIds) != uniqueIds.size()) {
-			throw new CategoriaNotFoundException("Una o más categorías no existen");
+		if (categoriaRepository.countByIdInAndActivaTrue(uniqueIds) != uniqueIds.size()) {
+			throw new CategoriaNotFoundException("Una o más categorías no existen o están inactivas");
 		}
 		return new HashSet<>(categoriaRepository.findAllById(uniqueIds));
 	}
