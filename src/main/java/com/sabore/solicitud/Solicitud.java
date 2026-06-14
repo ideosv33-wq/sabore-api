@@ -24,9 +24,12 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 @Entity
-@Table(name = "solicitudes")
+@Table(
+		name = "solicitudes",
+		uniqueConstraints = @UniqueConstraint(name = "uk_solicitudes_local_id", columnNames = "local_id"))
 public class Solicitud {
 
 	@Id
@@ -34,7 +37,7 @@ public class Solicitud {
 	private Long id;
 
 	@OneToOne(fetch = FetchType.LAZY, optional = false)
-	@JoinColumn(name = "local_id", nullable = false, unique = true)
+	@JoinColumn(name = "local_id", nullable = false)
 	private Local local;
 
 	@Enumerated(EnumType.STRING)

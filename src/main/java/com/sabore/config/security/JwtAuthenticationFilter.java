@@ -46,19 +46,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 			throws ServletException, IOException {
 
 		String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-		System.out.println(header);
 		if (header == null || !header.startsWith("Bearer ")) {
 			filterChain.doFilter(request, response);
 			return;
 		}
 
 		String token = header.substring(7).trim();
-		System.out.println(token);
 		if (token.isEmpty() || !jwtService.isValid(token)) {
 			writeInvalidToken(response);
 			return;
 		}
-		System.out.println(jwtService.isValid(token));
 
 		try {
 			String subject = jwtService.extractUsername(token);

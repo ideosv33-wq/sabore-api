@@ -64,18 +64,20 @@ Todas vienen de [`.env`](../.env.example). Las que llegan al runtime de la app:
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Inicialización del contenedor `sabore-db`.       |
 | `SPRING_DATASOURCE_URL`           | JDBC de la app. En Compose: `jdbc:postgresql://sabore-db:5432/sabore`. |
 | `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | Credenciales JDBC.                              |
-| `SPRING_JPA_HIBERNATE_DDL_AUTO`   | `update` por defecto y en perfil `prod`.                             |
-| `SPRING_PROFILES_ACTIVE`          | `prod` activa [`application-prod.properties`](../src/main/resources/application-prod.properties) (DDL `update`, OpenAPI + Swagger UI on). |
+| `SPRING_JPA_HIBERNATE_DDL_AUTO`   | Comportamiento del esquema Hibernate (`update` en dev).               |
+| `SPRINGDOC_API_DOCS_ENABLED` / `SPRINGDOC_SWAGGER_UI_ENABLED` | OpenAPI JSON y Swagger UI.                                    |
 | `APP_BASE_URL`                    | URL pública de la API (URLs absolutas en respuestas de local).        |
-| `APP_JWT_SECRET`                  | Secreto HS256 (no vacío). En prod: `openssl rand -hex 32`.            |
+| `APP_JWT_SECRET`                  | Secreto HS256 (no vacío). En deploy: `openssl rand -hex 32`.          |
 | `APP_CORS_ALLOWED_ORIGINS`        | CSV de orígenes navegador para CORS.                                  |
-| `APP_CORS_ALLOWED_ORIGIN_PATTERNS`| Patrones CORS con comodines (perfil prod).                            |
-| `APP_STORAGE_IMAGES_DIRECTORY`    | Ruta de uploads. Default `/data/uploads/images` (volumen `sabore-app-uploads`). |
+| `APP_CORS_ALLOWED_ORIGIN_PATTERNS`| Patrones CORS con comodines.                                          |
+| `APP_STORAGE_IMAGES_DIRECTORY`    | Ruta de uploads (`/data/uploads/images`; volumen `sabore-app-uploads`). |
 | `APP_ADMIN_EMAIL` / `APP_ADMIN_INITIAL_PASSWORD` | Seed del administrador id=1 al arrancar con BD vacía.  |
 | `APP_MAIL_USERNAME` / `APP_MAIL_PASSWORD` | Credenciales SMTP.                                            |
 | `APP_TOMTOM_API_KEY`              | Clave TomTom Routing API.                                             |
 | `APP_MERCADOPAGO_ACCESS_TOKEN`    | Token backend Mercado Pago (sandbox `TEST-...`).                      |
 | `APP_MERCADOPAGO_BACK_URL_BASE`   | URL base para back_urls de Checkout Pro.                              |
+
+Catálogo completo (Spring, JPA, mail, multipart, etc.) en [`.env.example`](../.env.example). [`application.properties`](../src/main/resources/application.properties) solo enlaza `${VAR}`; no hay perfiles Spring separados.
 
 ## Redes, puertos y volúmenes
 
@@ -108,4 +110,4 @@ En **producción** usa `pg_upgrade` o restaura desde backup; nunca `down -v` con
 
 ## Producción (resumen)
 
-El día a día en local **no cambia** (`docker compose up`, `docker-compose.dev.yml`, `./mvnw spring-boot:run`). En prod: `SPRING_PROFILES_ACTIVE=prod`, `ddl-auto=update`, `/openapi.json` y Swagger UI habilitados; imagen como usuario `spring` (uid 1001); secretos fuera de git (`APP_JWT_SECRET`, `.env`, `.env.prod`); backups del volumen `sabore-db-data` antes de actualizar versión mayor de PG.
+El día a día en local **no cambia** (`docker compose up`, `docker-compose.dev.yml`, `./mvnw spring-boot:run`). En deploy: mismo `.env` con valores de producción (URLs, CORS, secretos); imagen como usuario `spring` (uid 1001); secretos fuera de git; backups del volumen `sabore-db-data` antes de actualizar versión mayor de PG.

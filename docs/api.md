@@ -6,10 +6,10 @@ La aplicación escucha por defecto en `localhost:8080`.
 
 ## OpenAPI / Swagger UI
 
-- **Swagger UI:** <http://localhost:8080/swagger-ui.html> (desarrollo) · `https://<API_DOMAIN>/swagger-ui.html` (deploy con perfil `prod`)
+- **Swagger UI:** <http://localhost:8080/swagger-ui.html> (desarrollo) · `https://<API_DOMAIN>/swagger-ui.html` (deploy)
 - **OpenAPI JSON (contrato público):** <http://localhost:8080/openapi.json> · `https://<API_DOMAIN>/openapi.json` en deploy
 - **Ruta interna SpringDoc** (Swagger UI): `/internal/openapi-spec` — no es la URL del contrato; ver [`OpenApiJsonController`](../src/main/java/com/sabore/config/OpenApiJsonController.java)
-- Con `SPRING_PROFILES_ACTIVE=prod` ambos permanecen habilitados ([`application-prod.properties`](../src/main/resources/application-prod.properties)); al cerrar prod estricta, pasarlos a `false`.
+- Habilitación vía `.env`: `SPRINGDOC_API_DOCS_ENABLED` y `SPRINGDOC_SWAGGER_UI_ENABLED` (defaults en [`.env.example`](../.env.example)); en prod estricta pueden pasarse a `false`.
 
 En Swagger UI, cada operación muestra al inicio de la descripción la línea **Roles autorizados** (p. ej. `CLIENTE`, `ADMINISTRADOR` o `Público (sin JWT)`). El JSON OpenAPI incluye la misma información en la extensión `x-roles` por operación. Los controladores declaran el rol con `@AutorizadoPara` ([convención](conventions.md#openapi-roles)).
 
@@ -21,7 +21,7 @@ En Swagger UI, cada operación muestra al inicio de la descripción la línea **
 - Rutas protegidas (JWT): `/clientes/**`, `/locales/**`, `/administradores/**`, `/categorias`, `/categorias/**` ([`SecurityConfig`](../src/main/java/com/sabore/config/security/SecurityConfig.java)).
 - Locales con `EstadoLocal=BLOQUEADO`: [`LocalBloqueadoFilter`](../src/main/java/com/sabore/config/security/LocalBloqueadoFilter.java) devuelve `403` en cualquier petición autenticada del local, **excepto** `GET /locales/yo/solicitud`. El login (`POST /login-local`) no pasa por este filtro.
 - Cada rol usa solo su prefijo `/{rol}/yo` para cuenta y avatar; la autorización fina es en servicio (email del JWT + tipo de cuenta).
-- CORS configurable con `APP_CORS_ALLOWED_ORIGINS` (CSV).
+- CORS configurable con `APP_CORS_ALLOWED_ORIGINS` y `APP_CORS_ALLOWED_ORIGIN_PATTERNS` (`.env`). Sin cookies de sesión: el front envía el JWT en `Authorization`; no usar `credentials: 'include'` / `withCredentials: true`.
 
 Para emitir tokens fuera del flujo HTTP (p. ej. tests): [`JwtService.generateToken`](../src/main/java/com/sabore/auth/JwtService.java) con el mismo secreto.
 
