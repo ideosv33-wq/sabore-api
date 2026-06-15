@@ -71,7 +71,7 @@ JWT de una cuenta con rol `CLIENTE`. Cuenta y avatar solo bajo `/clientes/yo`.
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `GET` | `/clientes/yo` | Perfil del cliente autenticado. |
+| `GET` | `/clientes/yo` | Perfil del cliente autenticado ([`ClienteYoController`](../src/main/java/com/sabore/usuario/cliente/ClienteYoController.java)). `200 OK` + [`ClienteResponse`](../src/main/java/com/sabore/usuario/cliente/ClienteResponse.java); el campo `cupon` es el **saldo disponible** (se descuenta al realizar pedidos). No exige cuenta verificada. |
 | `PUT` | `/clientes/yo` | Actualización parcial. **No** modifica `email` ni `ci`. |
 | `PUT` | `/clientes/yo/foto` | Subir avatar (`Usuario.ruta_foto`); JPG/JPEG/PNG; máx. 10 MB. |
 | `GET` | `/clientes/yo/foto` | Descargar avatar propio. |
