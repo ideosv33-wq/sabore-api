@@ -10,16 +10,15 @@ import org.springframework.transaction.annotation.Transactional;
 import com.sabore.enums.Rol;
 import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.usuario.cliente.Cliente;
-import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.cliente.ClienteResponse;
 
 @Service
 public class ConfigUsuarioService {
 
-	private final ClienteRepository clienteRepository;
+	private final UsuarioRepository usuarioRepository;
 
-	public ConfigUsuarioService(ClienteRepository clienteRepository) {
-		this.clienteRepository = clienteRepository;
+	public ConfigUsuarioService(UsuarioRepository usuarioRepository) {
+		this.usuarioRepository = usuarioRepository;
 	}
 
 	@Transactional(readOnly = true)
@@ -30,10 +29,13 @@ public class ConfigUsuarioService {
 
 	private Cliente getClienteByEmailOrDeny(String principalEmail) {
 		String email = principalEmail.trim().toLowerCase();
-		Cliente cliente = clienteRepository
+		Usuario usuario = usuarioRepository
 				.findByEmail(email)
 				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: " + email));
-		if (cliente.getRol() != Rol.CLIENTE) {
+		if (usuario.getRol() != Rol.CLIENTE) {
+			throw new AccessDeniedException("Solo un cliente puede acceder a este recurso");
+		}
+		if (!(usuario instanceof Cliente cliente)) {
 			throw new AccessDeniedException("Solo un cliente puede acceder a este recurso");
 		}
 		return cliente;
