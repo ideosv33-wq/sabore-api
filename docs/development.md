@@ -67,7 +67,7 @@ Catálogo oficial en [`.env.example`](../.env.example). La app carga `.env` al a
 
 - **Desarrollo:** `cp .env.example .env` y ajustar `APP_JWT_SECRET`, mail, TomTom, etc.
 - **Tests / CI:** [`.env.test`](../.env.test) (commiteado, valores fake); Maven Surefire apunta a ese archivo.
-- **Producción:** `.env.prod` o variables del hosting con los mismos nombres `APP_*`.
+- **Deploy (VPS):** mismo `.env` con los mismos nombres (`APP_*`, `SPRING_*`); ajustar URLs, CORS, secretos y opcionalmente `SPRINGDOC_*_ENABLED=false`.
 
 `APP_JWT_SECRET` debe estar definido y no vacío. En prod: `openssl rand -hex 32`.
 

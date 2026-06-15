@@ -50,7 +50,7 @@ Detalle de capas, naming y proceso para añadir funcionalidad en [`docs/conventi
 
 ## Seguridad
 
-- Nunca subir `.env` ni `.env.prod` (plantillas: [`.env.example`](.env.example), tests: [`.env.test`](.env.test)). Producción: `APP_JWT_SECRET` fuerte, `SPRING_PROFILES_ACTIVE=prod` ([`application-prod.properties`](src/main/resources/application-prod.properties): `ddl-auto=update`, OpenAPI/Swagger UI on). Variables propias bajo prefijo `APP_*`; ver catálogo en `.env.example`.
+- Nunca subir `.env` (plantilla: [`.env.example`](.env.example), tests: [`.env.test`](.env.test)). Configuración única: [`application.properties`](src/main/resources/application.properties) enlaza variables; valores en `.env` (local/VPS). En deploy: `APP_JWT_SECRET` fuerte, CORS y URLs del front; catálogo completo en `.env.example`.
 - Contraseñas con BCrypt; no devolver hashes en JSON.
 
 ## Comandos (cheat sheet)
