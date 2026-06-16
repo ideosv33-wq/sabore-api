@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.sabore.config.JacksonConfig;
 import com.sabore.config.openapi.AutorizadoPara;
+import com.sabore.usuario.ConfigUsuarioService;
 import com.sabore.enums.Departamento;
 import com.sabore.enums.EstadoUsuario;
 import com.sabore.enums.Rol;
@@ -34,10 +35,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 		description = "Endpoints bajo /administradores/** (rol ADMINISTRADOR)")
 public class ClienteAdministradorController {
 
-	private final UsuarioAdministradorService usuarioAdministradorService;
+	private final ConfigUsuarioService configUsuarioService;
 
-	public ClienteAdministradorController(UsuarioAdministradorService usuarioAdministradorService) {
-		this.usuarioAdministradorService = usuarioAdministradorService;
+	public ClienteAdministradorController(ConfigUsuarioService configUsuarioService) {
+		this.configUsuarioService = configUsuarioService;
 	}
 
 	@GetMapping
@@ -91,7 +92,7 @@ public class ClienteAdministradorController {
 		filter.setCreadoEnHasta(parseInstant(creadoEnHasta));
 
 		Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "creadoEn"));
-		return usuarioAdministradorService.listClientesForAdministrador(
+		return configUsuarioService.getAll(
 				authentication.getName(), filter, pageable, incluirFoto);
 	}
 

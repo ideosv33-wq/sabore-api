@@ -247,12 +247,12 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 | `DELETE` | `/administradores/categorias/{id}` | Baja lógica: marca `activa=false` sin borrar la fila ni desvincular platos existentes. `204 No Content`. Idempotente si ya estaba inactiva. |
 | `GET` | `/administradores/clientes` | Listado paginado de clientes ([`ClienteAdministradorController`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorController.java)). `200 OK` + `Page` de [`ClienteAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorResponse.java). |
 | `GET` | `/administradores/locales` | Listado paginado de locales ([`LocalAdministradorController`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorController.java)). `200 OK` + `Page` de [`LocalAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorResponse.java). |
-| `PUT` | `/administradores/usuarios/{id}/bloquear` | Bloquea la cuenta (`EstadoUsuario=BLOQUEADO`; idempotente). Impide login y corta JWT activos en la siguiente petición ([`UsuarioAdministradorController`](../src/main/java/com/sabore/usuario/administrador/UsuarioAdministradorController.java)). `200 OK` + [`ClienteAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorResponse.java) o [`LocalAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorResponse.java). |
+| `PUT` | `/administradores/usuarios/{id}/bloquear` | Bloquea la cuenta (`EstadoUsuario=BLOQUEADO`; idempotente). Impide login y corta JWT activos en la siguiente petición. **Efectos colaterales:** local → `estaDisponible=NO_DISPONIBLE`, platos del local `estaDisponible=false`, pedidos del local en `EN_ESPERA`/`EN_PREPARACION` → `RECHAZADO`; cliente → pedidos activos del cliente → `RECHAZADO`. Desbloquear no revierte estos cambios ([`UsuarioAdministradorController`](../src/main/java/com/sabore/usuario/administrador/UsuarioAdministradorController.java)). `200 OK` + [`ClienteAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorResponse.java) o [`LocalAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorResponse.java). |
 | `PUT` | `/administradores/usuarios/{id}/desbloquear` | Desbloquea la cuenta (`EstadoUsuario=HABILITADO`; idempotente). `200 OK` + respuesta admin del usuario. |
 
 #### Gestión de clientes y locales (listados y bloqueo de cuenta)
 
-- Solo JWT de rol `ADMINISTRADOR` (validación en [`UsuarioAdministradorService`](../src/main/java/com/sabore/usuario/administrador/UsuarioAdministradorService.java)).
+- Solo JWT de rol `ADMINISTRADOR` (validación en [`ConfigUsuarioService`](../src/main/java/com/sabore/usuario/ConfigUsuarioService.java)).
 - Respuesta paginada Spring (`content`, `totalElements`, `totalPages`, …). Orden por defecto: `creadoEn DESC`.
 - Cada ítem incluye todos los campos públicos del perfil más `fotoDataUri` (data URI embebida lista para `<img src>`). **No** se exponen `fotoPath`, `fotoUrl`, `passwordHash` ni `codigoVerificacion`.
 - Query param `incluirFoto` (default `true`): si `false`, `fotoDataUri` es `null` en todos los ítems (listado liviano sin I/O de disco).
@@ -304,6 +304,9 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 **Bloqueo / desbloqueo** (`PUT .../bloquear`, `PUT .../desbloquear`):
 
 - Query param `incluirFoto` (default `true`) en ambas rutas.
+- Al **bloquear un local**: `estaDisponible=NO_DISPONIBLE`, todos sus platos pasan a `estaDisponible=false`, pedidos del local en `EN_ESPERA` o `EN_PREPARACION` → `RECHAZADO` (idempotente).
+- Al **bloquear un cliente**: pedidos del cliente en `EN_ESPERA` o `EN_PREPARACION` → `RECHAZADO` (idempotente).
+- **Desbloquear** solo restaura `EstadoUsuario=HABILITADO`; no revierte disponibilidad de platos/local ni pedidos rechazados.
 - Usuario inexistente → `404`.
 - Intentar bloquear/desbloquear un `ADMINISTRADOR` → `403` (`No se puede bloquear un administrador`).
 - Rol distinto de `CLIENTE` o `LOCAL` → `403`.

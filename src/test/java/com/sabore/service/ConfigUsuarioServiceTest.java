@@ -1,5 +1,5 @@
 /*
- * Tests unitarios de ConfigUsuarioService: perfil del cliente autenticado.
+ * Tests unitarios de ConfigUsuarioService: perfil del cliente y gestión administrativa.
  */
 package com.sabore.service;
 
@@ -13,16 +13,32 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.sabore.enums.Departamento;
 import com.sabore.enums.DisponibilidadLocal;
 import com.sabore.enums.EstadoLocal;
+import com.sabore.enums.EstadoPago;
+import com.sabore.enums.EstadoPedido;
+import com.sabore.enums.EstadoUsuario;
 import com.sabore.enums.MetodoPago;
 import com.sabore.exception.UsuarioNotFoundException;
+import com.sabore.pedido.Pedido;
+import com.sabore.pedido.PedidoRepository;
+import com.sabore.plato.Plato;
+import com.sabore.plato.PlatoRepository;
 import com.sabore.usuario.ConfigUsuarioService;
 import com.sabore.usuario.Direccion;
+import com.sabore.usuario.administrador.Administrador;
+import com.sabore.usuario.administrador.AdministradorRepository;
+import com.sabore.usuario.administrador.ClienteAdministradorResponse;
+import com.sabore.usuario.administrador.FilterClienteAdministradorDTO;
+import com.sabore.usuario.administrador.FilterLocalAdministradorDTO;
+import com.sabore.usuario.administrador.LocalAdministradorResponse;
 import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.cliente.ClienteResponse;
@@ -42,9 +58,18 @@ class ConfigUsuarioServiceTest {
 	@Autowired
 	private LocalRepository localRepository;
 
+	@Autowired
+	private AdministradorRepository administradorRepository;
+
+	@Autowired
+	private PedidoRepository pedidoRepository;
+
+	@Autowired
+	private PlatoRepository platoRepository;
+
 	@Test
 	void getClienteProfileForOwner_devuelveCupon() {
-		Cliente cliente = persistCliente(true);
+		Cliente cliente = persistCliente("Juan", true, 0f);
 		cliente.setCupon(75f);
 		clienteRepository.save(cliente);
 
@@ -56,7 +81,7 @@ class ConfigUsuarioServiceTest {
 
 	@Test
 	void getClienteProfileForOwner_emailDeLocal_lanzaForbidden() {
-		Local local = persistLocal();
+		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
 
 		assertThatThrownBy(() -> configUsuarioService.getClienteProfileForOwner(local.getEmail()))
 				.isInstanceOf(AccessDeniedException.class);
@@ -68,44 +93,283 @@ class ConfigUsuarioServiceTest {
 				.isInstanceOf(UsuarioNotFoundException.class);
 	}
 
-	private Cliente persistCliente(boolean verificado) {
+	@Test
+	void blockUsuario_cliente_marcaEstadoBloqueado() {
+		String adminEmail = persistAdministrador();
+		Cliente cliente = persistCliente("Ana", true, 50f);
+
+		var response = configUsuarioService.blockUsuario(adminEmail, cliente.getId(), false);
+
+		assertThat(response).isInstanceOf(ClienteAdministradorResponse.class);
+		assertThat(((ClienteAdministradorResponse) response).estado()).isEqualTo(EstadoUsuario.BLOQUEADO);
+		assertThat(clienteRepository.findById(cliente.getId()).orElseThrow().getEstado())
+				.isEqualTo(EstadoUsuario.BLOQUEADO);
+	}
+
+	@Test
+	void unblockUsuario_cliente_marcaEstadoHabilitado() {
+		String adminEmail = persistAdministrador();
+		Cliente cliente = persistCliente("Pedro", true, 10f);
+		cliente.setEstado(EstadoUsuario.BLOQUEADO);
+		clienteRepository.save(cliente);
+
+		var response = configUsuarioService.unblockUsuario(adminEmail, cliente.getId(), false);
+
+		assertThat(((ClienteAdministradorResponse) response).estado()).isEqualTo(EstadoUsuario.HABILITADO);
+	}
+
+	@Test
+	void blockUsuario_local_marcaEstadoBloqueado() {
+		String adminEmail = persistAdministrador();
+		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
+
+		var response = configUsuarioService.blockUsuario(adminEmail, local.getId(), false);
+
+		assertThat(response).isInstanceOf(LocalAdministradorResponse.class);
+		assertThat(((LocalAdministradorResponse) response).estado()).isEqualTo(EstadoUsuario.BLOQUEADO);
+	}
+
+	@Test
+	void blockUsuario_local_cascadeDisponibilidadPlatosYPedidos() {
+		String adminEmail = persistAdministrador();
+		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
+		Cliente cliente = persistCliente("Comprador", true, 0f);
+
+		Plato platoDisponible = persistPlato(local, "Disponible", true);
+		Plato platoNoDisponible = persistPlato(local, "NoDisponible", false);
+
+		Pedido enEspera = persistPedido(cliente, local, EstadoPedido.EN_ESPERA);
+		Pedido enPreparacion = persistPedido(cliente, local, EstadoPedido.EN_PREPARACION);
+		Pedido entregado = persistPedido(cliente, local, EstadoPedido.ENTREGADO);
+
+		configUsuarioService.blockUsuario(adminEmail, local.getId(), false);
+
+		Local localActualizado = localRepository.findById(local.getId()).orElseThrow();
+		assertThat(localActualizado.getEstaDisponible()).isEqualTo(DisponibilidadLocal.NO_DISPONIBLE);
+		assertThat(platoRepository.findById(platoDisponible.getId()).orElseThrow().isEstaDisponible())
+				.isFalse();
+		assertThat(platoRepository.findById(platoNoDisponible.getId()).orElseThrow().isEstaDisponible())
+				.isFalse();
+		assertThat(pedidoRepository.findById(enEspera.getId()).orElseThrow().getEstadoPedido())
+				.isEqualTo(EstadoPedido.RECHAZADO);
+		assertThat(pedidoRepository.findById(enPreparacion.getId()).orElseThrow().getEstadoPedido())
+				.isEqualTo(EstadoPedido.RECHAZADO);
+		assertThat(pedidoRepository.findById(entregado.getId()).orElseThrow().getEstadoPedido())
+				.isEqualTo(EstadoPedido.ENTREGADO);
+	}
+
+	@Test
+	void blockUsuario_cliente_rechazaPedidosActivos() {
+		String adminEmail = persistAdministrador();
+		Cliente cliente = persistCliente("CompradorActivo", true, 0f);
+		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
+
+		Pedido enEspera = persistPedido(cliente, local, EstadoPedido.EN_ESPERA);
+		Pedido enPreparacion = persistPedido(cliente, local, EstadoPedido.EN_PREPARACION);
+		Pedido entregado = persistPedido(cliente, local, EstadoPedido.ENTREGADO);
+		Pedido rechazado = persistPedido(cliente, local, EstadoPedido.RECHAZADO);
+
+		configUsuarioService.blockUsuario(adminEmail, cliente.getId(), false);
+
+		assertThat(pedidoRepository.findById(enEspera.getId()).orElseThrow().getEstadoPedido())
+				.isEqualTo(EstadoPedido.RECHAZADO);
+		assertThat(pedidoRepository.findById(enPreparacion.getId()).orElseThrow().getEstadoPedido())
+				.isEqualTo(EstadoPedido.RECHAZADO);
+		assertThat(pedidoRepository.findById(entregado.getId()).orElseThrow().getEstadoPedido())
+				.isEqualTo(EstadoPedido.ENTREGADO);
+		assertThat(pedidoRepository.findById(rechazado.getId()).orElseThrow().getEstadoPedido())
+				.isEqualTo(EstadoPedido.RECHAZADO);
+	}
+
+	@Test
+	void blockUsuario_administrador_lanzaForbidden() {
+		String adminEmail = persistAdministrador();
+		Administrador otroAdmin = administradorRepository.save(new Administrador(
+				"otro-admin-" + UUID.randomUUID().toString().substring(0, 8) + "@test.com",
+				"$2a$10$dummyhashdummyhashdummyhashdummyhashdummy"));
+
+		assertThatThrownBy(() -> configUsuarioService.blockUsuario(adminEmail, otroAdmin.getId(), false))
+				.isInstanceOf(AccessDeniedException.class)
+				.hasMessageContaining("administrador");
+	}
+
+	@Test
+	void blockUsuario_inexistente_lanzaNotFound() {
+		String adminEmail = persistAdministrador();
+
+		assertThatThrownBy(() -> configUsuarioService.blockUsuario(adminEmail, 999999L, false))
+				.isInstanceOf(UsuarioNotFoundException.class);
+	}
+
+	@Test
+	void getAllClientes_filterEstadoYVerificado() {
+		String adminEmail = persistAdministrador();
+		Cliente habilitado = persistCliente("Habilitada", true, 0f);
+		Cliente bloqueado = persistCliente("Bloqueada", false, 0f);
+		bloqueado.setEstado(EstadoUsuario.BLOQUEADO);
+		clienteRepository.save(bloqueado);
+
+		FilterClienteAdministradorDTO filter = new FilterClienteAdministradorDTO();
+		filter.setEstado(EstadoUsuario.HABILITADO);
+		filter.setVerificado(true);
+
+		var page = configUsuarioService.getAll(
+				adminEmail,
+				filter,
+				PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "creadoEn")),
+				false);
+
+		assertThat(page.getContent()).extracting(ClienteAdministradorResponse::id).contains(habilitado.getId());
+		assertThat(page.getContent()).extracting(ClienteAdministradorResponse::id).doesNotContain(bloqueado.getId());
+	}
+
+	@Test
+	void getAllClientes_filterCuponRango() {
+		String adminEmail = persistAdministrador();
+		Cliente bajo = persistCliente("CuponBajo", true, 5f);
+		persistCliente("CuponAlto", true, 100f);
+
+		FilterClienteAdministradorDTO filter = new FilterClienteAdministradorDTO();
+		filter.setCuponMin(0f);
+		filter.setCuponMax(10f);
+
+		var page = configUsuarioService.getAll(
+				adminEmail,
+				filter,
+				PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "creadoEn")),
+				false);
+
+		assertThat(page.getContent()).extracting(ClienteAdministradorResponse::id).contains(bajo.getId());
+		assertThat(page.getContent()).allMatch(c -> c.cupon() >= 0f && c.cupon() <= 10f);
+	}
+
+	@Test
+	void getAllClientes_cuponMinMayorQueMax_lanzaBadRequest() {
+		String adminEmail = persistAdministrador();
+		FilterClienteAdministradorDTO filter = new FilterClienteAdministradorDTO();
+		filter.setCuponMin(20f);
+		filter.setCuponMax(10f);
+
+		assertThatThrownBy(() -> configUsuarioService.getAll(
+						adminEmail,
+						filter,
+						PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "creadoEn")),
+						false))
+				.isInstanceOf(ResponseStatusException.class);
+	}
+
+	@Test
+	void getAllLocales_filterMetodoPagoYEstaHabilitado() {
+		String adminEmail = persistAdministrador();
+		Local habilitado = persistLocal(EstadoLocal.HABILITADO, MetodoPago.MERCADO_PAGO);
+		persistLocal(EstadoLocal.BLOQUEADO, MetodoPago.EFECTIVO);
+
+		FilterLocalAdministradorDTO filter = new FilterLocalAdministradorDTO();
+		filter.setMetodoPago(MetodoPago.MERCADO_PAGO);
+		filter.setEstaHabilitado(EstadoLocal.HABILITADO);
+
+		var page = configUsuarioService.getAll(
+				adminEmail,
+				filter,
+				PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "creadoEn")),
+				false);
+
+		assertThat(page.getContent()).extracting(LocalAdministradorResponse::id).contains(habilitado.getId());
+		assertThat(page.getContent()).allMatch(l -> l.estaHabilitado() == EstadoLocal.HABILITADO);
+		assertThat(page.getContent()).allMatch(l -> l.metodosDePago().contains(MetodoPago.MERCADO_PAGO));
+	}
+
+	@Test
+	void getAllClientes_filterEmailYEstado() {
+		String adminEmail = persistAdministrador();
+		Cliente cliente = persistCliente("UnicoNombre", true, 0f);
+		cliente.setEstado(EstadoUsuario.HABILITADO);
+		clienteRepository.save(cliente);
+
+		FilterClienteAdministradorDTO filter = new FilterClienteAdministradorDTO();
+		filter.setEstado(EstadoUsuario.HABILITADO);
+		filter.setEmail(cliente.getEmail().substring(0, 8));
+
+		var page = configUsuarioService.getAll(
+				adminEmail,
+				filter,
+				PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "creadoEn")),
+				false);
+
+		assertThat(page.getContent()).extracting(ClienteAdministradorResponse::id).contains(cliente.getId());
+	}
+
+	@Test
+	void getAllClientes_conTokenLocal_lanzaForbidden() {
+		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
+
+		assertThatThrownBy(() -> configUsuarioService.getAll(
+						local.getEmail(),
+						new FilterClienteAdministradorDTO(),
+						PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "creadoEn")),
+						false))
+				.isInstanceOf(AccessDeniedException.class);
+	}
+
+	private String persistAdministrador() {
 		String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-		long ci = Math.abs(UUID.randomUUID().getMostSignificantBits()) % 100_000_000L;
-		Direccion direccion = new Direccion(Departamento.MONTEVIDEO, "Centro", "18 de Julio", 100, 1);
-		direccion.setLat(-34.9011);
-		direccion.setLon(-56.1645);
+		String email = "admin-usu-" + suffix + "@test.com";
+		administradorRepository.save(new Administrador(
+				email, "$2a$10$dummyhashdummyhashdummyhashdummyhashdummy"));
+		return email;
+	}
+
+	private Cliente persistCliente(String nombre, boolean verificado, float cupon) {
+		String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+		String email = "cliente-usu-" + suffix + "@test.com";
+		Direccion direccion = new Direccion(Departamento.MONTEVIDEO, "Centro", "18 de Julio", 1234, 501);
 		Cliente cliente = new Cliente(
-				"cliente-" + suffix + "@test.com",
+				email,
 				"$2a$10$dummyhashdummyhashdummyhashdummyhashdummy",
-				"Juan",
-				"Pérez",
-				ci,
+				nombre,
+				"Apellido",
+				System.nanoTime() % 1_000_000_000L,
 				direccion,
-				LocalDate.of(1990, 1, 1),
+				LocalDate.of(1990, 5, 15),
 				verificado);
+		cliente.setCupon(cupon);
 		return clienteRepository.save(cliente);
 	}
 
-	private Local persistLocal() {
+	private Local persistLocal(EstadoLocal habilitado, MetodoPago metodoPago) {
 		String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
 		String rut = String.format("%012d", Math.abs(UUID.randomUUID().getMostSignificantBits()) % 1_000_000_000_000L);
-		Direccion direccion = new Direccion(Departamento.MONTEVIDEO, "Centro", "Rivera", 200, 2);
-		direccion.setLat(-34.9011);
-		direccion.setLon(-56.1645);
+		Direccion direccion = new Direccion(Departamento.MONTEVIDEO, "Centro", "18 de Julio", 100, 1);
 		Local local = new Local(
-				"local-" + suffix + "@test.com",
+				"local-usu-" + suffix + "@test.com",
 				"$2a$10$dummyhashdummyhashdummyhashdummyhashdummy",
-				"LocalTest",
+				"LocalUsu",
 				direccion,
-				"Razon Social Test",
+				"Razon Social Usu",
 				rut,
 				"BROU",
-				"12345678",
-				Set.of(MetodoPago.EFECTIVO),
+				"87654321",
+				Set.of(metodoPago),
 				5,
 				10f);
-		local.setEstaHabilitado(EstadoLocal.HABILITADO);
+		local.setEstaHabilitado(habilitado);
 		local.setEstaDisponible(DisponibilidadLocal.DISPONIBLE);
 		return localRepository.save(local);
+	}
+
+	private Plato persistPlato(Local local, String nombre, boolean disponible) {
+		Plato plato = new Plato(local, nombre, "Descripcion " + nombre, 100f);
+		plato.setEstaDisponible(disponible);
+		return platoRepository.save(plato);
+	}
+
+	private Pedido persistPedido(Cliente cliente, Local local, EstadoPedido estadoPedido) {
+		Pedido pedido = new Pedido(cliente, local, MetodoPago.EFECTIVO);
+		pedido.setSubtotal(100f);
+		pedido.setCostoEnvio(10f);
+		pedido.setTotal(110f);
+		pedido.setEstadoPedido(estadoPedido);
+		pedido.setEstadoPago(EstadoPago.APROBADO);
+		return pedidoRepository.save(pedido);
 	}
 }

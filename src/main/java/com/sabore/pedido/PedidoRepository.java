@@ -4,6 +4,7 @@
  */
 package com.sabore.pedido;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,4 +38,8 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
 			""")
 	List<Pedido> findByClienteIdAndEstadoPedido(
 			@Param("clienteId") Long clienteId, @Param("estadoPedido") EstadoPedido estadoPedido);
+
+	List<Pedido> findByClienteIdAndEstadoPedidoIn(Long clienteId, Collection<EstadoPedido> estados);
+
+	List<Pedido> findByLocalIdAndEstadoPedidoIn(Long localId, Collection<EstadoPedido> estados);
 }

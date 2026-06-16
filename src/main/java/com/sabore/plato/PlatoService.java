@@ -324,5 +324,20 @@ public class PlatoService {
         return PlatoResponse.from(plato);
 	}
 
+	/* Marca todos los platos del local como no disponibles. Idempotente. */
+	@Transactional
+	public void markAllUnavailableByLocalId(Long localId) {
+		List<Plato> platos = platoRepository.findByLocalIdOrderByNombreAsc(localId);
+		boolean changed = false;
+		for (Plato plato : platos) {
+			if (plato.isEstaDisponible()) {
+				plato.setEstaDisponible(false);
+				changed = true;
+			}
+		}
+		if (changed) {
+			platoRepository.saveAll(platos);
+		}
+	}
 
 }
