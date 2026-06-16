@@ -30,9 +30,9 @@ public record PlatoResponse(
 		List<CategoriaResponse> categorias,
 		List<PromocionResumenDTO> promociones) {
 
-	public PlatoResponse(Long id, Long localId, String nombre, String descripcion,
-	                     float precio, boolean estaDisponible, String rutaImagen) {
-		this(id, localId, null, nombre, descripcion, precio, estaDisponible, rutaImagen, null, List.of(), List.of());
+	public PlatoResponse(Long id, Long localId, String nombreLocal, String nombre,
+	                     String descripcion, float precio, boolean estaDisponible, String rutaImagen) {
+		this(id, localId, nombreLocal, nombre, descripcion, precio, estaDisponible, rutaImagen, null, List.of(), List.of());
 	}
 
 	public static PlatoResponse from(Plato plato) {

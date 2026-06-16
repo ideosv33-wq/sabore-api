@@ -1,5 +1,6 @@
 package com.sabore.plato;
 
+import com.sabore.enums.EstadoLocal;
 import com.sabore.plato.FilterPlatoClienteDTO;
 import com.sabore.plato.PlatoResponse;
 import com.sabore.plato.PlatoRepositoryCustom;
@@ -18,13 +19,12 @@ public class PlatoRepositoryImpl implements PlatoRepositoryCustom {
     @PersistenceContext
     private EntityManager em;
 
-    private static final String SELECT =
-            "SELECT new com.sabore.plato.PlatoResponse(" +
-                    "p.id, p.local.id, p.nombre, p.descripcion, p.precio, p.estaDisponible, p.rutaImagen) ";
+    private static final String SELECT = "SELECT DISTINCT p ";
 
     private static final String FROM =
             "FROM Plato p " +
-                    "LEFT JOIN p.categorias cat ";
+                    "LEFT JOIN FETCH p.categorias cat " +
+                    "LEFT JOIN FETCH p.promociones prom ";
 
     private static final String WHERE =
             "WHERE p.local.id IN :localIds " +
@@ -35,8 +35,8 @@ public class PlatoRepositoryImpl implements PlatoRepositoryCustom {
                     "AND (:minPrecio IS NULL OR p.precio >= :minPrecio) " +
                     "AND (:maxPrecio IS NULL OR p.precio <= :maxPrecio) ";
 
-    private static final String GROUP_BY =
-            "GROUP BY p.id, p.local.id, p.nombre, p.descripcion, p.precio, p.estaDisponible, p.rutaImagen ";
+//    private static final String GROUP_BY =
+//            "GROUP BY p.id, p.local.id, p.local.nombre, p.nombre, p.descripcion, p.precio, p.estaDisponible, p.rutaImagen ";
 
     private static final String ORDER_NOMBRE_ASC  = "ORDER BY p.nombre ASC";
     private static final String ORDER_PRECIO_ASC  = "ORDER BY p.precio ASC";
@@ -52,13 +52,20 @@ public class PlatoRepositoryImpl implements PlatoRepositoryCustom {
 
         boolean tieneCategoria = filtro.getIdCategorias() != null && !filtro.getIdCategorias().isEmpty();
         String whereCategoria  = tieneCategoria ? "AND cat.id IN :categorias " : "";
-        String queryStr        = SELECT + FROM + WHERE + whereCategoria + GROUP_BY + orderBy;
 
-        var query = em.createQuery(queryStr, PlatoResponse.class)
+        // Added JOIN p.local l and AND l.estaHabilitado = :estado
+        String queryStr = SELECT + FROM +
+                "JOIN p.local l " +
+                WHERE + whereCategoria +
+                "AND l.estaHabilitado = :estado " +
+                orderBy;
+
+        var query = em.createQuery(queryStr, Plato.class)
                 .setParameter("localIds", localIds)
                 .setParameter("nombre", filtro.getNombre())
                 .setParameter("minPrecio", filtro.getMinPrecio())
                 .setParameter("maxPrecio", filtro.getMaxPrecio())
+                .setParameter("estado", EstadoLocal.HABILITADO)
                 .setFirstResult((int) pageable.getOffset())
                 .setMaxResults(pageable.getPageSize());
 
@@ -66,7 +73,10 @@ public class PlatoRepositoryImpl implements PlatoRepositoryCustom {
             query.setParameter("categorias", filtro.getIdCategorias());
         }
 
-        List<PlatoResponse> results = query.getResultList();
+        List<Plato> platos = query.getResultList();
+        List<PlatoResponse> results = platos.stream()
+                .map(PlatoResponse::from)
+                .toList();
         long total = contarTotal(filtro, localIds, tieneCategoria);
         return new PageImpl<>(results, pageable, total);
     }
@@ -76,6 +86,7 @@ public class PlatoRepositoryImpl implements PlatoRepositoryCustom {
         String countQuery =
                 "SELECT COUNT(DISTINCT p.id) FROM Plato p " +
                         "LEFT JOIN p.categorias cat " +
+                        "JOIN p.local l " +   // added join
                         "WHERE p.local.id IN :localIds " +
                         "AND p.estaDisponible = true " +
                         "AND (CAST(:nombre AS string) IS NULL OR CAST(:nombre AS string) = '' " +
@@ -83,13 +94,15 @@ public class PlatoRepositoryImpl implements PlatoRepositoryCustom {
                         "     OR LOWER(cat.nombre) LIKE CONCAT('%', LOWER(CAST(:nombre AS string)), '%')) " +
                         "AND (:minPrecio IS NULL OR p.precio >= :minPrecio) " +
                         "AND (:maxPrecio IS NULL OR p.precio <= :maxPrecio) " +
+                        "AND l.estaHabilitado = :estado " +  // added condition
                         whereCategoria;
 
         var query = em.createQuery(countQuery, Long.class)
                 .setParameter("localIds", localIds)
                 .setParameter("nombre", filtro.getNombre())
                 .setParameter("minPrecio", filtro.getMinPrecio())
-                .setParameter("maxPrecio", filtro.getMaxPrecio());
+                .setParameter("maxPrecio", filtro.getMaxPrecio())
+                .setParameter("estado", EstadoLocal.HABILITADO);
 
         if (tieneCategoria) {
             query.setParameter("categorias", filtro.getIdCategorias());
