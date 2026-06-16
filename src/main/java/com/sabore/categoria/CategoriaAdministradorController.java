@@ -27,8 +27,8 @@ import jakarta.validation.Valid;
 @RestController
 @RequestMapping("/administradores/categorias")
 @Tag(
-		name = "Categorías (administrador)",
-		description = "Alta, modificación y baja lógica del catálogo global de categorías (rol ADMINISTRADOR)")
+		name = "Administrador",
+		description = "Endpoints bajo /administradores/** (rol ADMINISTRADOR)")
 public class CategoriaAdministradorController {
 
 	private final CategoriaService categoriaService;

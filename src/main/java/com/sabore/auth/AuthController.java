@@ -60,7 +60,15 @@ public class AuthController {
     @Operation(
             summary = "Iniciar sesión con administrador",
             description = "Devuelve un JWT cuyo subject es el email junto con los datos de perfil públicos del administrador.")
-    public LoginResponseAdministrador loginAdmin(@Valid @RequestBody LoginRequest request) {
+    public LoginResponseAdministrador loginAdmin(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = LoginRequest.class),
+                            examples = @ExampleObject(
+                                    name = "admin",
+                                    value = "{\"email\":\"admin@sabore.com\",\"password\":\"sabore\"}")))
+            @Valid @RequestBody LoginRequest request) {
         return authService.loginAdministrador(request.email(), request.password());
     }
 

@@ -1,0 +1,320 @@
+/*
+ * Servicio de gestión administrativa de clientes y locales: listados filtrados y bloqueo de cuentas.
+ */
+package com.sabore.usuario.administrador;
+
+import java.util.Locale;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.sabore.enums.Departamento;
+import com.sabore.enums.EstadoUsuario;
+import com.sabore.enums.Rol;
+import com.sabore.exception.UsuarioNotFoundException;
+import com.sabore.usuario.Usuario;
+import com.sabore.usuario.UsuarioRepository;
+import com.sabore.usuario.cliente.Cliente;
+import com.sabore.usuario.cliente.ClienteRepository;
+import com.sabore.usuario.local.Local;
+import com.sabore.usuario.local.LocalRepository;
+import com.sabore.util.ImagenArchivoSupport;
+
+import jakarta.persistence.criteria.Path;
+
+@Service
+public class UsuarioAdministradorService {
+
+	private static final String MSG_SOLO_ADMIN = "Solo un administrador puede acceder a este recurso";
+	private static final String MSG_NO_BLOQUEAR_ADMIN = "No se puede bloquear un administrador";
+	private static final String MSG_ROL_INVALIDO = "Solo se pueden gestionar cuentas de cliente o local";
+
+	private final ClienteRepository clienteRepository;
+	private final LocalRepository localRepository;
+	private final UsuarioRepository usuarioRepository;
+	private final ImagenArchivoSupport imagenArchivoSupport;
+
+	public UsuarioAdministradorService(
+			ClienteRepository clienteRepository,
+			LocalRepository localRepository,
+			UsuarioRepository usuarioRepository,
+			ImagenArchivoSupport imagenArchivoSupport) {
+		this.clienteRepository = clienteRepository;
+		this.localRepository = localRepository;
+		this.usuarioRepository = usuarioRepository;
+		this.imagenArchivoSupport = imagenArchivoSupport;
+	}
+
+	@Transactional(readOnly = true)
+	public Page<ClienteAdministradorResponse> listClientesForAdministrador(
+			String principalEmail,
+			FilterClienteAdministradorDTO filter,
+			Pageable pageable,
+			boolean incluirFoto) {
+		assertAdministrador(principalEmail);
+		FilterClienteAdministradorDTO criteria = filter != null ? filter : new FilterClienteAdministradorDTO();
+		validateClienteFilter(criteria);
+		Specification<Cliente> spec = buildClienteSpecification(criteria);
+		return clienteRepository.findAll(spec, pageable)
+				.map(cliente -> ClienteAdministradorResponse.from(cliente, incluirFoto, imagenArchivoSupport));
+	}
+
+	@Transactional(readOnly = true)
+	public Page<LocalAdministradorResponse> listLocalesForAdministrador(
+			String principalEmail,
+			FilterLocalAdministradorDTO filter,
+			Pageable pageable,
+			boolean incluirFoto) {
+		assertAdministrador(principalEmail);
+		FilterLocalAdministradorDTO criteria = filter != null ? filter : new FilterLocalAdministradorDTO();
+		validateLocalFilter(criteria);
+		Specification<Local> spec = buildLocalSpecification(criteria);
+		return localRepository.findAll(spec, pageable)
+				.map(local -> LocalAdministradorResponse.from(local, incluirFoto, imagenArchivoSupport));
+	}
+
+	@Transactional
+	public UsuarioAdministradorItemResponse bloquearUsuarioForAdministrador(
+			String principalEmail, Long id, boolean incluirFoto) {
+		assertAdministrador(principalEmail);
+		Usuario usuario = getUsuarioGestionableOrDeny(id);
+		usuario.setEstado(EstadoUsuario.BLOQUEADO);
+		usuarioRepository.save(usuario);
+		return toItemResponse(usuario, incluirFoto);
+	}
+
+	@Transactional
+	public UsuarioAdministradorItemResponse desbloquearUsuarioForAdministrador(
+			String principalEmail, Long id, boolean incluirFoto) {
+		assertAdministrador(principalEmail);
+		Usuario usuario = getUsuarioGestionableOrDeny(id);
+		usuario.setEstado(EstadoUsuario.HABILITADO);
+		usuarioRepository.save(usuario);
+		return toItemResponse(usuario, incluirFoto);
+	}
+
+	Specification<Cliente> buildClienteSpecification(FilterClienteAdministradorDTO filter) {
+		Specification<Cliente> spec = emptySpec();
+		if (filter.getId() != null) {
+			spec = spec.and((root, query, cb) -> cb.equal(root.get("id"), filter.getId()));
+		}
+		if (filter.getEmail() != null && !filter.getEmail().isBlank()) {
+			spec = spec.and(likeIgnoreCase("email", filter.getEmail()));
+		}
+		if (filter.getEstado() != null) {
+			spec = spec.and((root, query, cb) -> cb.equal(root.get("estado"), filter.getEstado()));
+		}
+		if (filter.getVerificado() != null) {
+			spec = spec.and((root, query, cb) -> cb.equal(root.get("verificado"), filter.getVerificado()));
+		}
+		if (filter.getNombre() != null && !filter.getNombre().isBlank()) {
+			spec = spec.and(likeIgnoreCase("nombre", filter.getNombre()));
+		}
+		if (filter.getApellido() != null && !filter.getApellido().isBlank()) {
+			spec = spec.and(likeIgnoreCase("apellido", filter.getApellido()));
+		}
+		if (filter.getCi() != null) {
+			spec = spec.and((root, query, cb) -> cb.equal(root.get("ci"), filter.getCi()));
+		}
+		if (filter.getCuponMin() != null) {
+			spec = spec.and((root, query, cb) -> cb.ge(root.get("cupon"), filter.getCuponMin()));
+		}
+		if (filter.getCuponMax() != null) {
+			spec = spec.and((root, query, cb) -> cb.le(root.get("cupon"), filter.getCuponMax()));
+		}
+		spec = spec.and(direccionSpecification(filter.getDepartamento(), filter.getLocalidad(), filter.getCalle(),
+				filter.getNumero(), filter.getApto()));
+		if (filter.getFechaNacimientoDesde() != null) {
+			spec = spec.and((root, query, cb) ->
+					cb.greaterThanOrEqualTo(root.get("fechaNacimiento"), filter.getFechaNacimientoDesde()));
+		}
+		if (filter.getFechaNacimientoHasta() != null) {
+			spec = spec.and((root, query, cb) ->
+					cb.lessThanOrEqualTo(root.get("fechaNacimiento"), filter.getFechaNacimientoHasta()));
+		}
+		if (filter.getCreadoEnDesde() != null) {
+			spec = spec.and((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("creadoEn"), filter.getCreadoEnDesde()));
+		}
+		if (filter.getCreadoEnHasta() != null) {
+			spec = spec.and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("creadoEn"), filter.getCreadoEnHasta()));
+		}
+		return spec;
+	}
+
+	Specification<Local> buildLocalSpecification(FilterLocalAdministradorDTO filter) {
+		Specification<Local> spec = emptySpec();
+		if (filter.getId() != null) {
+			spec = spec.and((root, query, cb) -> cb.equal(root.get("id"), filter.getId()));
+		}
+		if (filter.getEmail() != null && !filter.getEmail().isBlank()) {
+			spec = spec.and(likeIgnoreCase("email", filter.getEmail()));
+		}
+		if (filter.getEstado() != null) {
+			spec = spec.and((root, query, cb) -> cb.equal(root.get("estado"), filter.getEstado()));
+		}
+		if (filter.getEstaHabilitado() != null) {
+			spec = spec.and((root, query, cb) -> cb.equal(root.get("estaHabilitado"), filter.getEstaHabilitado()));
+		}
+		if (filter.getEstaDisponible() != null) {
+			spec = spec.and((root, query, cb) -> cb.equal(root.get("estaDisponible"), filter.getEstaDisponible()));
+		}
+		if (filter.getNombre() != null && !filter.getNombre().isBlank()) {
+			spec = spec.and(likeIgnoreCase("nombre", filter.getNombre()));
+		}
+		if (filter.getRazonSocial() != null && !filter.getRazonSocial().isBlank()) {
+			spec = spec.and(likeIgnoreCase("razonSocial", filter.getRazonSocial()));
+		}
+		if (filter.getRut() != null && !filter.getRut().isBlank()) {
+			spec = spec.and((root, query, cb) -> cb.equal(root.get("rut"), filter.getRut()));
+		}
+		if (filter.getNombreBanco() != null && !filter.getNombreBanco().isBlank()) {
+			spec = spec.and(likeIgnoreCase("nombreBanco", filter.getNombreBanco()));
+		}
+		if (filter.getCuentaBancaria() != null && !filter.getCuentaBancaria().isBlank()) {
+			spec = spec.and(likeIgnoreCase("cuentaBancaria", filter.getCuentaBancaria()));
+		}
+		if (filter.getMetodoPago() != null) {
+			spec = spec.and((root, query, cb) -> {
+				query.distinct(true);
+				return cb.isMember(filter.getMetodoPago(), root.get("metodosDePago"));
+			});
+		}
+		if (filter.getCalificacionMin() != null) {
+			spec = spec.and((root, query, cb) ->
+					cb.ge(root.get("promedioCalificacion"), filter.getCalificacionMin()));
+		}
+		if (filter.getCalificacionMax() != null) {
+			spec = spec.and((root, query, cb) ->
+					cb.le(root.get("promedioCalificacion"), filter.getCalificacionMax()));
+		}
+		if (filter.getComisionMin() != null) {
+			spec = spec.and((root, query, cb) -> cb.ge(root.get("comision"), filter.getComisionMin()));
+		}
+		if (filter.getComisionMax() != null) {
+			spec = spec.and((root, query, cb) -> cb.le(root.get("comision"), filter.getComisionMax()));
+		}
+		if (filter.getRangoKMMin() != null) {
+			spec = spec.and((root, query, cb) -> cb.ge(root.get("rangoKM"), filter.getRangoKMMin()));
+		}
+		if (filter.getRangoKMMax() != null) {
+			spec = spec.and((root, query, cb) -> cb.le(root.get("rangoKM"), filter.getRangoKMMax()));
+		}
+		if (filter.getPrecioKMMin() != null) {
+			spec = spec.and((root, query, cb) -> cb.ge(root.get("precioKM"), filter.getPrecioKMMin()));
+		}
+		if (filter.getPrecioKMMax() != null) {
+			spec = spec.and((root, query, cb) -> cb.le(root.get("precioKM"), filter.getPrecioKMMax()));
+		}
+		spec = spec.and(direccionSpecification(filter.getDepartamento(), filter.getLocalidad(), filter.getCalle(),
+				filter.getNumero(), filter.getApto()));
+		if (filter.getCreadoEnDesde() != null) {
+			spec = spec.and((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("creadoEn"), filter.getCreadoEnDesde()));
+		}
+		if (filter.getCreadoEnHasta() != null) {
+			spec = spec.and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("creadoEn"), filter.getCreadoEnHasta()));
+		}
+		return spec;
+	}
+
+	private Usuario getUsuarioGestionableOrDeny(Long id) {
+		Usuario usuario = usuarioRepository
+				.findById(id)
+				.orElseThrow(() -> new UsuarioNotFoundException("Usuario no encontrado: " + id));
+		if (usuario.getRol() == Rol.ADMINISTRADOR) {
+			throw new AccessDeniedException(MSG_NO_BLOQUEAR_ADMIN);
+		}
+		if (usuario.getRol() != Rol.CLIENTE && usuario.getRol() != Rol.LOCAL) {
+			throw new AccessDeniedException(MSG_ROL_INVALIDO);
+		}
+		return usuario;
+	}
+
+	private UsuarioAdministradorItemResponse toItemResponse(Usuario usuario, boolean incluirFoto) {
+		if (usuario instanceof Cliente cliente) {
+			return ClienteAdministradorResponse.from(cliente, incluirFoto, imagenArchivoSupport);
+		}
+		if (usuario instanceof Local local) {
+			return LocalAdministradorResponse.from(local, incluirFoto, imagenArchivoSupport);
+		}
+		throw new AccessDeniedException(MSG_ROL_INVALIDO);
+	}
+
+	private void assertAdministrador(String principalEmail) {
+		String email = principalEmail.trim().toLowerCase(Locale.ROOT);
+		Usuario usuario = usuarioRepository
+				.findByEmail(email)
+				.orElseThrow(() -> new UsuarioNotFoundException("Usuario no encontrado: " + email));
+		if (usuario.getRol() != Rol.ADMINISTRADOR) {
+			throw new AccessDeniedException(MSG_SOLO_ADMIN);
+		}
+	}
+
+	private void validateClienteFilter(FilterClienteAdministradorDTO filter) {
+		assertMaxGreaterOrEqual(filter.getCuponMin(), filter.getCuponMax(), "cupon");
+		assertMaxGreaterOrEqual(filter.getFechaNacimientoDesde(), filter.getFechaNacimientoHasta(), "fechaNacimiento");
+		assertMaxGreaterOrEqual(filter.getCreadoEnDesde(), filter.getCreadoEnHasta(), "creadoEn");
+	}
+
+	private void validateLocalFilter(FilterLocalAdministradorDTO filter) {
+		assertMaxGreaterOrEqual(filter.getCalificacionMin(), filter.getCalificacionMax(), "calificacion");
+		assertMaxGreaterOrEqual(filter.getComisionMin(), filter.getComisionMax(), "comision");
+		assertMaxGreaterOrEqual(filter.getRangoKMMin(), filter.getRangoKMMax(), "rangoKM");
+		assertMaxGreaterOrEqual(filter.getPrecioKMMin(), filter.getPrecioKMMax(), "precioKM");
+		assertMaxGreaterOrEqual(filter.getCreadoEnDesde(), filter.getCreadoEnHasta(), "creadoEn");
+	}
+
+	private static <T> Specification<T> emptySpec() {
+		return (root, query, cb) -> cb.conjunction();
+	}
+
+	private static <T extends Comparable<T>> void assertMaxGreaterOrEqual(T min, T max, String field) {
+		if (min != null && max != null && min.compareTo(max) > 0) {
+			throw new ResponseStatusException(
+					HttpStatus.BAD_REQUEST, field + "Min no puede ser mayor que " + field + "Max");
+		}
+	}
+
+	private static <T> Specification<T> likeIgnoreCase(String attribute, String value) {
+		String pattern = "%" + value.trim().toLowerCase(Locale.ROOT) + "%";
+		return (root, query, cb) -> cb.like(cb.lower(root.get(attribute)), pattern);
+	}
+
+	private static <T> Specification<T> direccionSpecification(
+			Departamento departamento,
+			String localidad,
+			String calle,
+			Integer numero,
+			Integer apto) {
+		Specification<T> spec = emptySpec();
+		if (departamento != null) {
+			spec = spec.and((root, query, cb) -> cb.equal(root.get("direccion").get("departamento"), departamento));
+		}
+		if (localidad != null && !localidad.isBlank()) {
+			spec = spec.and(direccionLike("localidad", localidad));
+		}
+		if (calle != null && !calle.isBlank()) {
+			spec = spec.and(direccionLike("calle", calle));
+		}
+		if (numero != null) {
+			spec = spec.and((root, query, cb) -> cb.equal(root.get("direccion").get("numero"), numero));
+		}
+		if (apto != null) {
+			spec = spec.and((root, query, cb) -> cb.equal(root.get("direccion").get("apto"), apto));
+		}
+		return spec;
+	}
+
+	private static <T> Specification<T> direccionLike(String field, String value) {
+		String pattern = "%" + value.trim().toLowerCase(Locale.ROOT) + "%";
+		return (root, query, cb) -> {
+			Path<String> path = root.get("direccion").get(field);
+			return cb.like(cb.lower(path), pattern);
+		};
+	}
+}
