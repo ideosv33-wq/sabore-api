@@ -71,6 +71,8 @@ import org.springframework.data.jpa.repository.Query;
             this.cantCalificaciones = cantCalificaciones;
         }
 
+
+
         public void calcularCostoEnvio(){
             this.costoEnvio = Math.min(Math.max(distanciaKM, 1.0) * precioKM, 99.0);       //Math.max toma el mas grande de 2 numeros, fija precio minimo posible de envio en 1KM (precioKM).
         }
@@ -126,7 +128,7 @@ import org.springframework.data.jpa.repository.Query;
             this.precioKM = precioKM;
         }
 
-        public DisponibilidadLocal isDisponible() {
+        public DisponibilidadLocal getDisponible() {
             return disponible;
         }
 
