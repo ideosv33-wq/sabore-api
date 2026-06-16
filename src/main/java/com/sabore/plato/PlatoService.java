@@ -300,7 +300,13 @@ public class PlatoService {
 	public Page<PlatoResponse> getPlatosForCliente(String email, FilterPlatoClienteDTO filtro, Pageable pageable) {
 		List<Long> localIds = localService.getAllLocalIdsForCliente(email, new FilterSimpleLocalDTO());
 
-		return platoRepository.getPlatosFiltro(filtro, localIds, pageable);
+		Page<PlatoResponse> page = platoRepository.getPlatosFiltro(filtro, localIds, pageable);
+
+		if (page.isEmpty()) {
+			throw new PlatoNotFoundException("No se encontraron platos para los filtros especificados");
+		}
+
+		return page;
 	}
 
 
