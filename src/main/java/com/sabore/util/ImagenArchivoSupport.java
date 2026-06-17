@@ -6,6 +6,7 @@ package com.sabore.util;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.Locale;
 import java.util.Set;
 
@@ -72,6 +73,37 @@ public class ImagenArchivoSupport {
 			throw new ImagenInvalidaException("Imagen no encontrada");
 		}
 		return path;
+	}
+
+	/** Lee la imagen y devuelve un data URI listo para {@code <img src>} o {@code null} si no existe. */
+	public String toDataUri(String relativePath) {
+		if (relativePath == null || relativePath.isBlank()) {
+			return null;
+		}
+		Path path = resolvePath(relativePath);
+		if (!Files.isRegularFile(path)) {
+			return null;
+		}
+		try {
+			byte[] bytes = Files.readAllBytes(path);
+			String contentType = Files.probeContentType(path);
+			if (contentType == null) {
+				contentType = relativePath.toLowerCase(Locale.ROOT).endsWith(".png") ? "image/png" : "image/jpeg";
+			}
+			return "data:" + contentType + ";base64," + Base64.getEncoder().encodeToString(bytes);
+		}
+		catch (IOException e) {
+			return null;
+		}
+	}
+
+	/** Igual que {@link #toDataUri(String)} pero prueba una ruta por defecto si la principal falta. */
+	public String toDataUriOrDefault(String relativePath, String defaultRelativePath) {
+		String dataUri = toDataUri(relativePath);
+		if (dataUri != null) {
+			return dataUri;
+		}
+		return toDataUri(defaultRelativePath);
 	}
 
 	public void deleteIfExists(String relativePath) {

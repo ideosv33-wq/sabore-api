@@ -40,6 +40,8 @@ public class PedidoService {
 	/* Tope máximo del costo de envío y mínimo de distancia facturable (misma regla que SimpleLocalDTO). */
 	private static final double COSTO_ENVIO_MAXIMO = 99.0;
 	private static final double DISTANCIA_MINIMA_KM = 1.0;
+	private static final List<EstadoPedido> ESTADOS_RECHAZABLES =
+			List.of(EstadoPedido.EN_ESPERA, EstadoPedido.EN_PREPARACION);
 
 	private final PedidoRepository pedidoRepository;
 	private final ClienteRepository clienteRepository;
@@ -170,6 +172,31 @@ public class PedidoService {
 		return pedidoRepository.findByClienteIdAndEstadoPedido(cliente.getId(), estado).stream()
 				.map(PedidoResponse::from)
 				.toList();
+	}
+
+	/* Rechaza pedidos activos del cliente (EN_ESPERA o EN_PREPARACION). Idempotente. */
+	@Transactional
+	public void rejectActivePedidosByClienteId(Long clienteId) {
+		rejectActivePedidos(pedidoRepository.findByClienteIdAndEstadoPedidoIn(clienteId, ESTADOS_RECHAZABLES));
+	}
+
+	/* Rechaza pedidos activos del local (EN_ESPERA o EN_PREPARACION). Idempotente. */
+	@Transactional
+	public void rejectActivePedidosByLocalId(Long localId) {
+		rejectActivePedidos(pedidoRepository.findByLocalIdAndEstadoPedidoIn(localId, ESTADOS_RECHAZABLES));
+	}
+
+	private void rejectActivePedidos(List<Pedido> pedidos) {
+		boolean changed = false;
+		for (Pedido pedido : pedidos) {
+			if (pedido.getEstadoPedido() != EstadoPedido.RECHAZADO) {
+				pedido.setEstadoPedido(EstadoPedido.RECHAZADO);
+				changed = true;
+			}
+		}
+		if (changed) {
+			pedidoRepository.saveAll(pedidos);
+		}
 	}
 
 	/* Resuelve el cliente autenticado por email (sin exigir verificación; para consultas). */

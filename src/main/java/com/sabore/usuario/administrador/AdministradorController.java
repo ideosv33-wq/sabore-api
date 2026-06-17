@@ -19,7 +19,7 @@ import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/administradores/yo")
-@Tag(name = "Administrador", description = "Cuenta del administrador autenticado")
+@Tag(name = "Administrador", description = "Endpoints bajo /administradores/** (rol ADMINISTRADOR)")
 public class AdministradorController {
 
 	private final AuthService authService;

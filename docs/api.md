@@ -19,7 +19,8 @@ En Swagger UI, cada operación muestra al inicio de la descripción la línea **
 - Header obligatorio en rutas protegidas: `Authorization: Bearer <accessToken>`.
 - Rutas públicas: ver tabla [Endpoints públicos](#endpoints-publicos). `OPTIONS /**` (CORS) también es público.
 - Rutas protegidas (JWT): `/clientes/**`, `/locales/**`, `/administradores/**`, `/categorias`, `/categorias/**` ([`SecurityConfig`](../src/main/java/com/sabore/config/security/SecurityConfig.java)).
-- Locales con `EstadoLocal=BLOQUEADO`: [`LocalBloqueadoFilter`](../src/main/java/com/sabore/config/security/LocalBloqueadoFilter.java) devuelve `403` en cualquier petición autenticada del local, **excepto** `GET /locales/yo/solicitud`. El login (`POST /login-local`) no pasa por este filtro.
+- Cuentas con `EstadoUsuario=BLOQUEADO`: [`UsuarioBloqueadoFilter`](../src/main/java/com/sabore/config/security/UsuarioBloqueadoFilter.java) devuelve `403` (`Cuenta bloqueada`) en **cualquier** petición autenticada con JWT válido, además del rechazo en login. El estado en BD es la fuente de verdad; no hay blacklist de tokens.
+- Locales con `EstadoLocal=BLOQUEADO`: [`LocalBloqueadoFilter`](../src/main/java/com/sabore/config/security/LocalBloqueadoFilter.java) devuelve `403` en cualquier petición autenticada del local, **excepto** `GET /locales/yo/solicitud`. El login (`POST /login-local`) no pasa por este filtro. Se evalúa **después** de `UsuarioBloqueadoFilter`.
 - Cada rol usa solo su prefijo `/{rol}/yo` para cuenta y avatar; la autorización fina es en servicio (email del JWT + tipo de cuenta).
 - CORS configurable con `APP_CORS_ALLOWED_ORIGINS` y `APP_CORS_ALLOWED_ORIGIN_PATTERNS` (`.env`). Sin cookies de sesión: el front envía el JWT en `Authorization`; no usar `credentials: 'include'` / `withCredentials: true`.
 
@@ -244,6 +245,73 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 | `POST` | `/administradores/categorias` | Alta de categoría global. Body JSON [`NewCategoriaDTO`](../src/main/java/com/sabore/categoria/NewCategoriaDTO.java): `nombre` (3–50 caracteres alfanuméricos, único case-insensitive). `201 Created` + [`CategoriaResponse`](../src/main/java/com/sabore/categoria/CategoriaResponse.java). |
 | `PUT` | `/administradores/categorias/{id}` | Modifica el nombre de una categoría. Body JSON [`UpdateCategoriaDTO`](../src/main/java/com/sabore/categoria/UpdateCategoriaDTO.java). `200 OK` + [`CategoriaResponse`](../src/main/java/com/sabore/categoria/CategoriaResponse.java). |
 | `DELETE` | `/administradores/categorias/{id}` | Baja lógica: marca `activa=false` sin borrar la fila ni desvincular platos existentes. `204 No Content`. Idempotente si ya estaba inactiva. |
+| `GET` | `/administradores/clientes` | Listado paginado de clientes ([`ClienteAdministradorController`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorController.java)). `200 OK` + `Page` de [`ClienteAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorResponse.java). |
+| `GET` | `/administradores/locales` | Listado paginado de locales ([`LocalAdministradorController`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorController.java)). `200 OK` + `Page` de [`LocalAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorResponse.java). |
+| `PUT` | `/administradores/usuarios/{id}/bloquear` | Bloquea la cuenta (`EstadoUsuario=BLOQUEADO`; idempotente). Impide login y corta JWT activos en la siguiente petición. **Efectos colaterales:** local → `estaDisponible=NO_DISPONIBLE`, platos del local `estaDisponible=false`, pedidos del local en `EN_ESPERA`/`EN_PREPARACION` → `RECHAZADO`; cliente → pedidos activos del cliente → `RECHAZADO`. Desbloquear no revierte estos cambios ([`UsuarioAdministradorController`](../src/main/java/com/sabore/usuario/administrador/UsuarioAdministradorController.java)). `200 OK` + [`ClienteAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorResponse.java) o [`LocalAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorResponse.java). |
+| `PUT` | `/administradores/usuarios/{id}/desbloquear` | Desbloquea la cuenta (`EstadoUsuario=HABILITADO`; idempotente). `200 OK` + respuesta admin del usuario. |
+
+#### Gestión de clientes y locales (listados y bloqueo de cuenta)
+
+- Solo JWT de rol `ADMINISTRADOR` (validación en [`ConfigUsuarioService`](../src/main/java/com/sabore/usuario/ConfigUsuarioService.java)).
+- Respuesta paginada Spring (`content`, `totalElements`, `totalPages`, …). Orden por defecto: `creadoEn DESC`.
+- Cada ítem incluye todos los campos públicos del perfil más `fotoDataUri` (data URI embebida lista para `<img src>`). **No** se exponen `fotoPath`, `fotoUrl`, `passwordHash` ni `codigoVerificacion`.
+- Query param `incluirFoto` (default `true`): si `false`, `fotoDataUri` es `null` en todos los ítems (listado liviano sin I/O de disco).
+- Filtros opcionales en query string; si se envían varios, se combinan con **AND**. Texto: contiene case-insensitive (`LIKE`).
+
+**`GET /administradores/clientes`** — filtros opcionales:
+
+| Query param | Criterio |
+|-------------|----------|
+| `id` | Igualdad exacta |
+| `email` | Contiene (case-insensitive) |
+| `estado` | `EstadoUsuario` exacto |
+| `verificado` | `boolean` exacto |
+| `nombre` / `apellido` | Contiene (case-insensitive) |
+| `ci` | Igualdad exacta |
+| `cuponMin` / `cuponMax` | Rango inclusivo sobre `cupon` |
+| `departamento` | Igualdad en `direccion.departamento` |
+| `localidad` / `calle` | Contiene en dirección |
+| `numero` / `apto` | Igualdad en dirección |
+| `fechaNacimientoDesde` / `fechaNacimientoHasta` | `dd/MM/yyyy`, rango inclusivo |
+| `creadoEnDesde` / `creadoEnHasta` | `dd/MM/yyyy HH:mm:ss` (UTC), rango inclusivo |
+| `page` / `size` | Paginación (defaults `0` / `20`) |
+| `incluirFoto` | Default `true` |
+
+**`GET /administradores/locales`** — filtros opcionales:
+
+| Query param | Criterio |
+|-------------|----------|
+| `id` | Igualdad exacta |
+| `email` | Contiene (case-insensitive) |
+| `estado` | `EstadoUsuario` (cuenta / login) |
+| `estaHabilitado` | `EstadoLocal` (habilitación operativa) |
+| `estaDisponible` | `DisponibilidadLocal` |
+| `nombre` / `razonSocial` | Contiene (case-insensitive) |
+| `rut` | Igualdad exacta |
+| `nombreBanco` / `cuentaBancaria` | Contiene (case-insensitive) |
+| `metodoPago` | El local debe tener ese método en `metodosDePago` |
+| `calificacionMin` / `calificacionMax` | Rango inclusivo sobre calificación |
+| `comisionMin` / `comisionMax` | Rango inclusivo |
+| `rangoKMMin` / `rangoKMMax` | Rango inclusivo |
+| `precioKMMin` / `precioKMMax` | Rango inclusivo |
+| `departamento` | Igualdad en `direccion.departamento` |
+| `localidad` / `calle` | Contiene en dirección |
+| `numero` / `apto` | Igualdad en dirección |
+| `creadoEnDesde` / `creadoEnHasta` | `dd/MM/yyyy HH:mm:ss` (UTC), rango inclusivo |
+| `page` / `size` | Paginación (defaults `0` / `20`) |
+| `incluirFoto` | Default `true`; locales sin avatar usan `default.jpg` si existe |
+
+**Bloqueo / desbloqueo** (`PUT .../bloquear`, `PUT .../desbloquear`):
+
+- Query param `incluirFoto` (default `true`) en ambas rutas.
+- Al **bloquear un local**: `estaDisponible=NO_DISPONIBLE`, todos sus platos pasan a `estaDisponible=false`, pedidos del local en `EN_ESPERA` o `EN_PREPARACION` → `RECHAZADO` (idempotente).
+- Al **bloquear un cliente**: pedidos del cliente en `EN_ESPERA` o `EN_PREPARACION` → `RECHAZADO` (idempotente).
+- **Desbloquear** solo restaura `EstadoUsuario=HABILITADO`; no revierte disponibilidad de platos/local ni pedidos rechazados.
+- Usuario inexistente → `404`.
+- Intentar bloquear/desbloquear un `ADMINISTRADOR` → `403` (`No se puede bloquear un administrador`).
+- Rol distinto de `CLIENTE` o `LOCAL` → `403`.
+- Rango inválido en filtros (`cuponMin > cuponMax`, etc.) → `400`.
+- JWT de `LOCAL` o `CLIENTE` en rutas `/administradores/**` → `403` (`Prohibido`).
 
 #### Gestión del catálogo de categorías
 
@@ -433,6 +501,23 @@ curl -s -X PUT http://localhost:8080/administradores/categorias/7 \
   -d '{"nombre":"Bebidas Calientes"}'
 
 curl -s -X DELETE http://localhost:8080/administradores/categorias/7 \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+
+# Listado y bloqueo de clientes/locales (admin)
+curl -s "http://localhost:8080/administradores/clientes?estado=HABILITADO&verificado=true&size=10" \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+
+curl -s "http://localhost:8080/administradores/clientes?incluirFoto=false" \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+
+curl -s "http://localhost:8080/administradores/locales?estaHabilitado=HABILITADO&metodoPago=EFECTIVO" \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+
+# Sustituir {id} por el id del cliente o local
+curl -s -X PUT "http://localhost:8080/administradores/usuarios/{id}/bloquear?incluirFoto=false" \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+
+curl -s -X PUT "http://localhost:8080/administradores/usuarios/{id}/desbloquear?incluirFoto=false" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 

@@ -11,11 +11,12 @@ import com.sabore.enums.MetodoPago;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface LocalRepository extends JpaRepository<Local, Long>, LocalRepositoryCustom {
+public interface LocalRepository extends JpaRepository<Local, Long>, JpaSpecificationExecutor<Local>, LocalRepositoryCustom {
 
 	Optional<Local> findByEmail(String email);
 
