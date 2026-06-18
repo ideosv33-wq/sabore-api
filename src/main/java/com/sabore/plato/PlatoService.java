@@ -298,12 +298,15 @@ public class PlatoService {
 
 	@Transactional(readOnly = true)
 	public Page<PlatoResponse> getPlatosForCliente(String email, FilterPlatoClienteDTO filtro, Pageable pageable) {
-		Page<SimpleLocalDTO> locales = localService.getLocalesForCliente(email, new FilterSimpleLocalDTO(), Pageable.ofSize(1000));
-		List<Long> localIds = locales.getContent().stream()
-				.map(SimpleLocalDTO::getId)
-				.toList();
+		List<Long> localIds = localService.getAllLocalIdsForCliente(email, new FilterSimpleLocalDTO());
 
-		return platoRepository.getPlatosFiltro(filtro, localIds, pageable);
+		Page<PlatoResponse> page = platoRepository.getPlatosFiltro(filtro, localIds, pageable);
+
+		if (page.isEmpty()) {
+			throw new PlatoNotFoundException("No se encontraron platos para los filtros especificados");
+		}
+
+		return page;
 	}
 
 
@@ -324,5 +327,20 @@ public class PlatoService {
         return PlatoResponse.from(plato);
 	}
 
+	/* Marca todos los platos del local como no disponibles. Idempotente. */
+	@Transactional
+	public void markAllUnavailableByLocalId(Long localId) {
+		List<Plato> platos = platoRepository.findByLocalIdOrderByNombreAsc(localId);
+		boolean changed = false;
+		for (Plato plato : platos) {
+			if (plato.isEstaDisponible()) {
+				plato.setEstaDisponible(false);
+				changed = true;
+			}
+		}
+		if (changed) {
+			platoRepository.saveAll(platos);
+		}
+	}
 
 }

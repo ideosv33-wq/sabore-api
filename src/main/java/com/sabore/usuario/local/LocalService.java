@@ -11,6 +11,8 @@ import com.sabore.usuario.*;
 import com.sabore.usuario.cliente.Cliente;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -124,6 +126,38 @@ public class LocalService {
 		);
 
 		return locales;
+	}
+
+	// este metodo lo uso en el plato. no usarlo para locales. puede causar bugs
+	public List<Long> getAllLocalIdsForCliente(String email, FilterSimpleLocalDTO filtro) {
+		Cliente cliente = getClienteConCoordenadas(email);
+
+		Double countAvgValoraciones = null;
+		Double avgPromedios = null;
+
+		if (filtro.getOrdenamiento() == LocalOrdenamiento.RECOMENDADOS) {
+			countAvgValoraciones = localRepository.countAvgValoraciones();
+			countAvgValoraciones = countAvgValoraciones != null ? countAvgValoraciones : 25.0;
+
+			avgPromedios = localRepository.avgDePromedios();
+			avgPromedios = avgPromedios != null ? avgPromedios : 3.0;
+		}
+
+		// Huge page to effectively disable pagination
+		Pageable hugePage = PageRequest.of(0, 1_000_000, Sort.unsorted());
+
+		Page<SimpleLocalDTO> page = localRepository.getLocalesFiltro(
+				filtro,
+				cliente.getDireccion().getLon(),
+				cliente.getDireccion().getLat(),
+				countAvgValoraciones,
+				avgPromedios,
+				hugePage
+		);
+
+		return page.getContent().stream()
+				.map(SimpleLocalDTO::getId)
+				.toList();
 	}
 
 	public SimpleLocalDTO getLocalForCliente(String email, Long idLocal){
