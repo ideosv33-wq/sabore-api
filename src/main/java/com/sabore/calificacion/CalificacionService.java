@@ -50,7 +50,7 @@ public class CalificacionService {
         if(local.getEstaHabilitado() == EstadoLocal.BLOQUEADO)
             throw new LocalNoHabilitadoException("El local no está habilitado");
 
-        if(!pedidoRepository.clienteTienePedidoLocal(cliente.getId(), local.getId(), EstadoPedido.ENTREGADO))
+        if(!pedidoRepository.clienteTienePedidoEntregadoLocal(cliente.getId(), local.getId(), EstadoPedido.ENTREGADO))
             throw new PedidoEntregadoNotFoundException("cliente no tiene pedidos en el local, no puede calificarlo");
 
 
