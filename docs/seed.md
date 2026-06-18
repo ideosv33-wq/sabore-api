@@ -4,15 +4,14 @@ Guía del script [`seed.sh`](../seed.sh): carga clientes, locales y platos en la
 
 ## Qué hace el script
 
-1. **Clientes (4)** — registro, verificación de correo y bloqueo de cuenta según el caso.
-2. **Admin** — login y, si hace falta, cambio de contraseña a `Secret1!` con `PUT /administradores/yo`.
-3. **Locales (12)** — registro, aprobación o rechazo de solicitud por admin, disponibilidad operativa y bloqueo de cuenta.
+1. **Admin** — login y, si hace falta, cambio de contraseña a `Secret1!` con `PUT /administradores/yo`.
+2. **Clientes (4)** — registro, verificación de correo y bloqueo de cuenta vía `PUT /administradores/usuarios/{id}/bloquear` según el caso.
+3. **Locales (12)** — registro, aprobación o rechazo de solicitud por admin, disponibilidad operativa y bloqueo de cuenta vía el mismo endpoint.
 4. **Platos (120)** — 30 por cada local con solicitud **APROBADO** (18 disponibles, 12 no disponibles), con nombres y categorías reales del catálogo inicial.
 
-La mayoría de las operaciones van por HTTP (`curl`). PostgreSQL se usa **solo dentro de Docker** (`docker exec sabore-db psql`) para:
+La mayoría de las operaciones van por HTTP (`curl`). PostgreSQL se usa **solo dentro de Docker** (`docker exec sabore-db psql`) para leer el código de verificación (`codigo_verificacion`).
 
-- leer el código de verificación (`codigo_verificacion`);
-- marcar cuentas como `BLOQUEADO` en `usuarios.estado` (no hay endpoint REST de bloqueo).
+Para bloquear cuentas, el script obtiene el `id` con `GET /administradores/clientes` o `GET /administradores/locales` (filtro `email`) y llama a `PUT /administradores/usuarios/{id}/bloquear?incluirFoto=false` con JWT de administrador. Detalle en [API — listados y bloqueo](api.md#gestión-de-clientes-y-locales-listados-y-bloqueo-de-cuenta).
 
 El script **no es destructivo**: si ya existen usuarios seed (`<slug>@sabore.com` o el prefijo plus-addressing de `--email`), aborta sin borrar nada.
 

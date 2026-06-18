@@ -4,6 +4,7 @@ import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.local.Local;
 import jakarta.persistence.*;
 
+import java.nio.channels.NonWritableChannelException;
 import java.util.Date;
 
 @Entity
@@ -34,6 +35,15 @@ public class Calificacion {
     private Local local;
 
     public Calificacion(){}
+
+
+    public Calificacion(int valor, String descripcion, Local local, Cliente cliente) {
+        this.fecha = new Date();
+        this.valor = valor;
+        this.descripcion = descripcion;
+        this.local = local;
+        this.cliente = cliente;
+    }
 
     public Calificacion(int id, Date fecha, int valor, String descripcion, Local local, Cliente cliente) {
         this.id = id;

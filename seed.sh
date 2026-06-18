@@ -3,7 +3,10 @@
 #
 # PostgreSQL solo vía docker exec (contenedor sabore-db):
 #   - leer códigos de verificación (codigo_verificacion)
-#   - bloquear cuentas (usuarios.estado = BLOQUEADO)
+#
+# Bloqueo de cuentas vía API (JWT admin):
+#   GET /administradores/clientes|locales?email=… → id
+#   PUT /administradores/usuarios/{id}/bloquear
 #
 # Prerrequisitos: bash, curl, docker, contenedor sabore-db corriendo,
 # API levantada, APP_TOMTOM_API_KEY válida en .env.
@@ -323,6 +326,11 @@ json_field() {
   echo "$json" | sed -n "s/.*\"${field}\":\"\\([^\"]*\\)\".*/\\1/p" | head -1
 }
 
+json_page_first_id() {
+  local json="$1"
+  echo "$json" | sed -n 's/.*"content":\[{"id":\([0-9][0-9]*\).*/\1/p' | head -1
+}
+
 problem_detail() {
   local body="$1"
   local detail title
@@ -573,11 +581,30 @@ codigo_verificacion() {
   echo "$token"
 }
 
+usuario_id_por_email() {
+  local rol="$1"
+  local email="$2"
+  local path encoded body id
+  case "$rol" in
+    CLIENTE) path="/administradores/clientes" ;;
+    LOCAL) path="/administradores/locales" ;;
+    *) die "Rol inválido para búsqueda admin: $rol" ;;
+  esac
+  encoded="$(url_encode "$email")"
+  body="$(http_request GET "$path" "200" "$ADMIN_TOKEN" "" "application/json" \
+    "email=${encoded}&size=1&incluirFoto=false")"
+  id="$(json_page_first_id "$body")"
+  [[ -n "$id" ]] || die "No se encontró usuario $rol con email $email en listado admin"
+  echo "$id"
+}
+
 bloquear_usuario() {
-  local email="$1"
-  local esc
-  esc="$(sql_escape "$email")"
-  psql_query "UPDATE usuarios SET estado = 'BLOQUEADO' WHERE email = '${esc}';" >/dev/null
+  local rol="$1"
+  local email="$2"
+  local id
+  id="$(usuario_id_por_email "$rol" "$email")"
+  http_request PUT "/administradores/usuarios/${id}/bloquear" "200" "$ADMIN_TOKEN" "" \
+    "application/json" "incluirFoto=false" >/dev/null
 }
 
 solicitud_id_por_email() {
@@ -662,7 +689,7 @@ EOF
   fi
 
   if [[ "$bloqueado" == "true" ]]; then
-    bloquear_usuario "$email"
+    bloquear_usuario "CLIENTE" "$email"
   fi
 
   if [[ "$verificado" == "true" ]]; then verif_txt="verificado"; else verif_txt="no verificado"; fi
@@ -701,7 +728,7 @@ seed_local() {
   fi
 
   if [[ "$bloqueado" == "true" ]]; then
-    bloquear_usuario "$email"
+    bloquear_usuario "LOCAL" "$email"
   fi
 
   if [[ "$bloqueado" == "true" ]]; then cuenta_txt="BLOQUEADO"; else cuenta_txt="HABILITADO"; fi
@@ -772,15 +799,14 @@ main() {
   fi
   echo
 
+  echo "--- Admin ---"
+  ensure_admin_session
+
   echo "--- Clientes ---"
   seed_cliente "c-habilitado" true false
   seed_cliente "c-noverificado" false false
   seed_cliente "c-bloqueado" true true
   seed_cliente "c-bloqueado-noverificado" false true
-
-  echo
-  echo "--- Admin ---"
-  ensure_admin_session
 
   echo
   echo "--- Locales ---"

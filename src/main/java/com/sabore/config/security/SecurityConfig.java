@@ -36,6 +36,7 @@ public class SecurityConfig {
 	public SecurityFilterChain securityFilterChain(
 			HttpSecurity http,
 			JwtAuthenticationFilter jwtAuthenticationFilter,
+			UsuarioBloqueadoFilter usuarioBloqueadoFilter,
 			LocalBloqueadoFilter localBloqueadoFilter,
 			RestAuthenticationEntryPoint authenticationEntryPoint,
 			RestAccessDeniedHandler deniedHandler,
@@ -60,7 +61,8 @@ public class SecurityConfig {
 				.authenticationEntryPoint(authenticationEntryPoint)
 				.accessDeniedHandler(deniedHandler));
 		http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
-		http.addFilterAfter(localBloqueadoFilter, JwtAuthenticationFilter.class);
+		http.addFilterAfter(usuarioBloqueadoFilter, JwtAuthenticationFilter.class);
+		http.addFilterAfter(localBloqueadoFilter, UsuarioBloqueadoFilter.class);
 		return http.build();
 	}
 
