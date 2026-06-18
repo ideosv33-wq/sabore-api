@@ -273,6 +273,30 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(pd);
 	}
 
+	@ExceptionHandler(ClienteYaCalificoEseLocal.class)
+	ResponseEntity<ProblemDetail> handleClienteYaCalificoEseLocal(ClienteYaCalificoEseLocal ex) {
+		// No se exponen detalles internos de Mercado Pago al usuario (flujo "Error al realizar pago").
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+		pd.setTitle("Cliente ya calificó ese local");
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
+	}
+
+	@ExceptionHandler(CalificacionNoPerteneceACliente.class)
+	ResponseEntity<ProblemDetail> handleCalificacionNoPerteneceACliente(CalificacionNoPerteneceACliente ex) {
+		// No se exponen detalles internos de Mercado Pago al usuario (flujo "Error al realizar pago").
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+		pd.setTitle("Calificacion no le pertenece al cliente");
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
+	}
+
+	@ExceptionHandler(PedidoEntregadoNotFoundException.class)
+	ResponseEntity<ProblemDetail> handlePedidoEntregadoNotFound(PedidoEntregadoNotFoundException ex) {
+		// No se exponen detalles internos de Mercado Pago al usuario (flujo "Error al realizar pago").
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+		pd.setTitle("Cliente no puede calificar el local");
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+	}
+
 	@Override
 	protected ResponseEntity<Object> handleHttpMessageNotReadable(
 			HttpMessageNotReadableException ex,

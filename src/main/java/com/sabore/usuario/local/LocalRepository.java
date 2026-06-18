@@ -22,9 +22,6 @@ public interface LocalRepository extends JpaRepository<Local, Long>, JpaSpecific
 
 	boolean existsByRut(String rut);
 
-	@Query("SELECT l.fotoPath FROM Local l WHERE l.id = :id")
-	String findFotoPathById(@Param("id") Long id);
-
 	@Override
 	Page<SimpleLocalDTO> getLocalesFiltro(FilterSimpleLocalDTO filtro, Double lon, Double lat, Double umbral, Double avgPromedios, Pageable pageable);
 
