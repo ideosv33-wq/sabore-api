@@ -1,0 +1,16 @@
+package com.sabore.calificacion;
+
+
+import com.sabore.validation.TextoAlfanumerico;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+
+@Schema(description = "Datos de registro de local y solicitud de habilitación")
+public record UpdateCalificacionDTO(
+        @NotNull @Min(1) @Max(5) Integer puntaje,
+        @TextoAlfanumerico(min = 3, max = 150) @Schema(example = "muy richi") String comentario
+
+) {
+}

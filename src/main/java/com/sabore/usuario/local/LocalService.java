@@ -168,6 +168,7 @@ public class LocalService {
 		return local;
 	}
 
+
     // Valida y obtiene cliente que tenga coordenas
     private Cliente getClienteConCoordenadas(String email) {
         Usuario usuario = usuarioRepository.findByEmail(email)

@@ -4,9 +4,7 @@
 package com.sabore.usuario.cliente;
 
 import com.sabore.enums.LocalOrdenamiento;
-import com.sabore.usuario.local.FilterSimpleLocalDTO;
-import com.sabore.usuario.local.LocalService;
-import com.sabore.usuario.local.SimpleLocalDTO;
+import com.sabore.usuario.local.*;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -65,4 +63,5 @@ public class ClienteController {
 
         return ResponseEntity.ok(localService.getLocalForCliente(email, idLocal));
     }
+
 }
