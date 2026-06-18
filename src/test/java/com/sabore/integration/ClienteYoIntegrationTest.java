@@ -1,12 +1,14 @@
 /*
- * Tests HTTP del perfil del cliente autenticado (GET /clientes/yo).
+ * Tests HTTP del perfil del cliente autenticado (GET/PUT /clientes/yo).
  */
 package com.sabore.integration;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
@@ -16,6 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -71,6 +75,64 @@ class ClienteYoIntegrationTest {
 		String token = jwtService.generateToken(local.getEmail());
 
 		mockMvc.perform(get("/clientes/yo").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void updateProfile_conTokenCliente_actualizaNombre() throws Exception {
+		Cliente cliente = persistCliente(true);
+		String token = jwtService.generateToken(cliente.getEmail());
+		MockMultipartFile datos = new MockMultipartFile(
+				"datos",
+				"datos",
+				MediaType.APPLICATION_JSON_VALUE,
+				"{\"nombre\":\"María\"}".getBytes(StandardCharsets.UTF_8));
+
+		mockMvc.perform(multipart("/clientes/yo")
+						.file(datos)
+						.with(request -> {
+							request.setMethod("PUT");
+							return request;
+						})
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.nombre").value("María"));
+	}
+
+	@Test
+	void updateProfile_sinToken_returnsUnauthorized() throws Exception {
+		MockMultipartFile datos = new MockMultipartFile(
+				"datos",
+				"datos",
+				MediaType.APPLICATION_JSON_VALUE,
+				"{\"nombre\":\"María\"}".getBytes(StandardCharsets.UTF_8));
+
+		mockMvc.perform(multipart("/clientes/yo")
+						.file(datos)
+						.with(request -> {
+							request.setMethod("PUT");
+							return request;
+						}))
+				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void updateProfile_conTokenLocal_returnsForbidden() throws Exception {
+		Local local = persistLocal();
+		String token = jwtService.generateToken(local.getEmail());
+		MockMultipartFile datos = new MockMultipartFile(
+				"datos",
+				"datos",
+				MediaType.APPLICATION_JSON_VALUE,
+				"{\"nombre\":\"María\"}".getBytes(StandardCharsets.UTF_8));
+
+		mockMvc.perform(multipart("/clientes/yo")
+						.file(datos)
+						.with(request -> {
+							request.setMethod("PUT");
+							return request;
+						})
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
 				.andExpect(status().isForbidden());
 	}
 

@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,6 +35,8 @@ public class FotoUsuarioController {
     }
 
     @GetMapping("clientes/{id}/foto")
+    @Tag(name = "Cliente", description = "Endpoints bajo /clientes/** (rol CLIENTE)")
+    @Operation(summary = "Descargar foto de cliente", description = "Devuelve la imagen de perfil del cliente indicado.")
     public ResponseEntity<Resource> getFotoCliente(@PathVariable Long id) throws IOException {
         return buildFotoResponse(fotoUsuarioService.getFoto(id));
     }

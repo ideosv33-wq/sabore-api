@@ -1,5 +1,6 @@
 /*
  * Tests unitarios de ConfigUsuarioService: perfil del cliente y gestión administrativa.
+ * Tests de updateCliente: ver ConfigUsuarioServiceUpdateTest.
  */
 package com.sabore.service;
 
@@ -13,6 +14,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
@@ -39,6 +41,7 @@ import com.sabore.usuario.administrador.ClienteAdministradorResponse;
 import com.sabore.usuario.administrador.FilterClienteAdministradorDTO;
 import com.sabore.usuario.administrador.FilterLocalAdministradorDTO;
 import com.sabore.usuario.administrador.LocalAdministradorResponse;
+import com.sabore.usuario.administrador.UsuarioAdministradorItemResponse;
 import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.cliente.ClienteResponse;
@@ -98,7 +101,7 @@ class ConfigUsuarioServiceTest {
 		String adminEmail = persistAdministrador();
 		Cliente cliente = persistCliente("Ana", true, 50f);
 
-		var response = configUsuarioService.blockUsuario(adminEmail, cliente.getId(), false);
+		UsuarioAdministradorItemResponse response = configUsuarioService.blockUsuario(adminEmail, cliente.getId(), false);
 
 		assertThat(response).isInstanceOf(ClienteAdministradorResponse.class);
 		assertThat(((ClienteAdministradorResponse) response).estado()).isEqualTo(EstadoUsuario.BLOQUEADO);
@@ -113,7 +116,7 @@ class ConfigUsuarioServiceTest {
 		cliente.setEstado(EstadoUsuario.BLOQUEADO);
 		clienteRepository.save(cliente);
 
-		var response = configUsuarioService.unblockUsuario(adminEmail, cliente.getId(), false);
+		UsuarioAdministradorItemResponse response = configUsuarioService.unblockUsuario(adminEmail, cliente.getId(), false);
 
 		assertThat(((ClienteAdministradorResponse) response).estado()).isEqualTo(EstadoUsuario.HABILITADO);
 	}
@@ -123,7 +126,7 @@ class ConfigUsuarioServiceTest {
 		String adminEmail = persistAdministrador();
 		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
 
-		var response = configUsuarioService.blockUsuario(adminEmail, local.getId(), false);
+		UsuarioAdministradorItemResponse response = configUsuarioService.blockUsuario(adminEmail, local.getId(), false);
 
 		assertThat(response).isInstanceOf(LocalAdministradorResponse.class);
 		assertThat(((LocalAdministradorResponse) response).estado()).isEqualTo(EstadoUsuario.BLOQUEADO);
@@ -213,7 +216,7 @@ class ConfigUsuarioServiceTest {
 		filter.setEstado(EstadoUsuario.HABILITADO);
 		filter.setVerificado(true);
 
-		var page = configUsuarioService.getAll(
+		Page<ClienteAdministradorResponse> page = configUsuarioService.getAll(
 				adminEmail,
 				filter,
 				PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "creadoEn")),
@@ -233,7 +236,7 @@ class ConfigUsuarioServiceTest {
 		filter.setCuponMin(0f);
 		filter.setCuponMax(10f);
 
-		var page = configUsuarioService.getAll(
+		Page<ClienteAdministradorResponse> page = configUsuarioService.getAll(
 				adminEmail,
 				filter,
 				PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "creadoEn")),
@@ -268,7 +271,7 @@ class ConfigUsuarioServiceTest {
 		filter.setMetodoPago(MetodoPago.MERCADO_PAGO);
 		filter.setEstaHabilitado(EstadoLocal.HABILITADO);
 
-		var page = configUsuarioService.getAll(
+		Page<LocalAdministradorResponse> page = configUsuarioService.getAll(
 				adminEmail,
 				filter,
 				PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "creadoEn")),
@@ -290,7 +293,7 @@ class ConfigUsuarioServiceTest {
 		filter.setEstado(EstadoUsuario.HABILITADO);
 		filter.setEmail(cliente.getEmail().substring(0, 8));
 
-		var page = configUsuarioService.getAll(
+		Page<ClienteAdministradorResponse> page = configUsuarioService.getAll(
 				adminEmail,
 				filter,
 				PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "creadoEn")),
@@ -320,6 +323,7 @@ class ConfigUsuarioServiceTest {
 	}
 
 	private Cliente persistCliente(String nombre, boolean verificado, float cupon) {
+		long ci = Math.abs(UUID.randomUUID().getMostSignificantBits()) % 90000000L + 10000000L;
 		String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
 		String email = "cliente-usu-" + suffix + "@test.com";
 		Direccion direccion = new Direccion(Departamento.MONTEVIDEO, "Centro", "18 de Julio", 1234, 501);
@@ -328,7 +332,7 @@ class ConfigUsuarioServiceTest {
 				"$2a$10$dummyhashdummyhashdummyhashdummyhashdummy",
 				nombre,
 				"Apellido",
-				System.nanoTime() % 1_000_000_000L,
+				ci,
 				direccion,
 				LocalDate.of(1990, 5, 15),
 				verificado);
@@ -338,7 +342,7 @@ class ConfigUsuarioServiceTest {
 
 	private Local persistLocal(EstadoLocal habilitado, MetodoPago metodoPago) {
 		String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-		String rut = String.format("%012d", Math.abs(UUID.randomUUID().getMostSignificantBits()) % 1_000_000_000_000L);
+		String rut = String.format("%012d", Math.abs(UUID.randomUUID().getMostSignificantBits()) % 1000000000000L);
 		Direccion direccion = new Direccion(Departamento.MONTEVIDEO, "Centro", "18 de Julio", 100, 1);
 		Local local = new Local(
 				"local-usu-" + suffix + "@test.com",

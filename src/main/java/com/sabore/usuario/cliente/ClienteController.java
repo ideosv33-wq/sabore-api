@@ -22,7 +22,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/cliente")
-@Tag(name = "Cliente", description = "Metodos disponibles para clientes")
+@Tag(name = "Locales del cliente", description = "Búsqueda y filtrado de locales (CU-C7)")
 public class ClienteController {
 
     private final LocalService localService;
