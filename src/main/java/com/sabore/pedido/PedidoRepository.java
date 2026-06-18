@@ -37,4 +37,13 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
 			""")
 	List<Pedido> findByClienteIdAndEstadoPedido(
 			@Param("clienteId") Long clienteId, @Param("estadoPedido") EstadoPedido estadoPedido);
+
+	@Query(
+			"SELECT count(p) > 0 " +
+			"FROM Pedido p " +
+			"WHERE p.cliente.id = :idCliente AND p.local.id = :idLocal AND p.estadoPedido = :estadoPedido"
+	)
+	boolean clienteTienePedidoLocal(@Param("idCliente") Long idCliente,
+										   				@Param("idLocal") Long idLocal,
+														@Param("estadoPedido") EstadoPedido estadoPedido);
 }

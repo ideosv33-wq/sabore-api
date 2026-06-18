@@ -1,8 +1,10 @@
 package com.sabore.calificacion;
 
 import com.sabore.enums.EstadoLocal;
+import com.sabore.enums.EstadoPedido;
 import com.sabore.enums.EstadoUsuario;
 import com.sabore.exception.*;
+import com.sabore.pedido.PedidoRepository;
 import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.local.Local;
@@ -19,15 +21,18 @@ public class CalificacionService {
     private final CalificacionRepository calificacionRepository;
     private final LocalRepository localRepository;
     private final ClienteRepository clienteRepository;
+    private final PedidoRepository pedidoRepository;
     @Value("${app.base-url}")
     private String baseUrl;
 
     public CalificacionService(CalificacionRepository calificacionRepository,
                                LocalRepository localRepository,
-                               ClienteRepository clienteRepository){
+                               ClienteRepository clienteRepository,
+                               PedidoRepository pedidoRepository){
         this.calificacionRepository = calificacionRepository;
         this.localRepository = localRepository;
         this.clienteRepository = clienteRepository;
+        this.pedidoRepository = pedidoRepository;
     }
 
     public CalificacionResponse calificarLocal(NewCalificacionDTO newCalificacionDTO, String emailCliente, Long idLocal){
@@ -44,6 +49,11 @@ public class CalificacionService {
 
         if(local.getEstaHabilitado() == EstadoLocal.BLOQUEADO)
             throw new LocalNoHabilitadoException("El local no está habilitado");
+
+        if(!pedidoRepository.clienteTienePedidoLocal(cliente.getId(), local.getId(), EstadoPedido.ENTREGADO))
+            throw new PedidoEntregadoNotFoundException("cliente no tiene pedidos en el local, no puede calificarlo");
+
+
 
         Calificacion nuevaCalificacion = new Calificacion(
                 newCalificacionDTO.puntaje(),
@@ -115,7 +125,7 @@ public class CalificacionService {
                         c.getLocal().getNombre(),
                         baseUrl + "/clientes/" + c.getCliente().getId() + "/foto"
                 ))
-                .orElseThrow(() -> new RuntimeException("Calificacion no encontrada"));
+                .orElseThrow(() -> new CalificacionNotFoundException("Calificacion no encontrada"));
     }
 
     //--------------------- Funciones Auxiliares --------------------------- //
