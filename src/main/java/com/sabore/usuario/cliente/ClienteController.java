@@ -32,7 +32,7 @@ public class ClienteController {
     }
 
     @GetMapping("/locales")
-    @Operation(summary = "Obtener locales disponibles", description = "Retorna los locales filtrados según criterios del cliente autenticado")
+    @Operation(summary = "Obtener locales", description = "Retorna los locales filtrados según criterios del cliente autenticado")
     @AutorizadoPara(Rol.CLIENTE)
     public ResponseEntity<Page<SimpleLocalDTO>> getLocalesForCliente(
             @AuthenticationPrincipal String email,
