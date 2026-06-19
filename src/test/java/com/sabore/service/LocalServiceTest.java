@@ -13,18 +13,25 @@ import com.sabore.usuario.local.LocalService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sabore.usuario.local.LocalResponse;
 import com.sabore.exception.LocalNoHabilitadoException;
 import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.usuario.Direccion;
+import com.sabore.usuario.cliente.Cliente;
+import com.sabore.usuario.cliente.ClienteRepository;
+import com.sabore.usuario.local.FilterSimpleLocalDTO;
 import com.sabore.usuario.local.Local;
 import com.sabore.enums.Departamento;
 import com.sabore.enums.DisponibilidadLocal;
 import com.sabore.enums.EstadoLocal;
+import com.sabore.enums.EstadoUsuario;
 import com.sabore.enums.MetodoPago;
 import com.sabore.usuario.local.LocalRepository;
+
+import java.time.LocalDate;
 
 @SpringBootTest
 @Transactional
@@ -35,6 +42,27 @@ class LocalServiceTest {
 
 	@Autowired
 	private LocalRepository localRepository;
+
+	@Autowired
+	private ClienteRepository clienteRepository;
+
+	@Test
+	void getLocalesForCliente_excluyeLocalesConCuentaBloqueada() {
+		Cliente cliente = persistCliente();
+		Local habilitado = persistLocal(EstadoLocal.HABILITADO, DisponibilidadLocal.DISPONIBLE);
+		Local bloqueado = persistLocal(EstadoLocal.HABILITADO, DisponibilidadLocal.DISPONIBLE);
+		bloqueado.setEstado(EstadoUsuario.BLOQUEADO);
+		localRepository.save(bloqueado);
+
+		var filtro = new FilterSimpleLocalDTO();
+		filtro.setDentroDeAlcance(false);
+
+		var page = localService.getLocalesForCliente(
+				cliente.getEmail(), filtro, PageRequest.of(0, 20));
+
+		assertThat(page.getContent()).extracting("id").contains(habilitado.getId());
+		assertThat(page.getContent()).extracting("id").doesNotContain(bloqueado.getId());
+	}
 
 	@Test
 	void getLocalProfileForOwner_returnsEstaDisponible() {
@@ -121,6 +149,8 @@ class LocalServiceTest {
 		String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
 		String rut = String.format("%012d", Math.abs(UUID.randomUUID().getMostSignificantBits()) % 1_000_000_000_000L);
 		Direccion direccion = new Direccion(Departamento.MONTEVIDEO, "Centro", "18 de Julio", 100, 1);
+		direccion.setLat(-34.9011);
+		direccion.setLon(-56.1645);
 		Local local = new Local(
 				"local-" + suffix + "@test.com",
 				"$2a$10$dummyhashdummyhashdummyhashdummyhashdummy",
@@ -136,6 +166,24 @@ class LocalServiceTest {
 		local.setEstaHabilitado(habilitado);
 		local.setEstaDisponible(disponible);
 		return localRepository.save(local);
+	}
+
+	private Cliente persistCliente() {
+		String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+		long ci = Math.abs(UUID.randomUUID().getMostSignificantBits()) % 100_000_000L;
+		Direccion direccion = new Direccion(Departamento.MONTEVIDEO, "Centro", "18 de Julio", 100, 1);
+		direccion.setLat(-34.9011);
+		direccion.setLon(-56.1645);
+		Cliente cliente = new Cliente(
+				"cliente-" + suffix + "@test.com",
+				"$2a$10$dummyhashdummyhashdummyhashdummyhashdummy",
+				"Juan",
+				"Pérez",
+				ci,
+				direccion,
+				LocalDate.of(1990, 1, 1),
+				true);
+		return clienteRepository.save(cliente);
 	}
 
 	private Local reload(Long id) {
