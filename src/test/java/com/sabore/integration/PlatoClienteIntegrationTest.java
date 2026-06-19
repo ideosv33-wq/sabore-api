@@ -91,6 +91,17 @@ class PlatoClienteIntegrationTest {
 	}
 
 	@Test
+	void getPlatoById_localNoDisponible_returns404() throws Exception {
+		Cliente cliente = persistCliente();
+		Local local = persistLocal(EstadoLocal.HABILITADO, DisponibilidadLocal.NO_DISPONIBLE);
+		Plato plato = persistPlato(local, "Milanesa", 250f, true);
+		String token = jwtService.generateToken(cliente.getEmail());
+
+		mockMvc.perform(get("/cliente/platos/" + plato.getId()).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+				.andExpect(status().isNotFound());
+	}
+
+	@Test
 	void getPlatoById_conTokenLocal_returns403() throws Exception {
 		Local local = persistLocal(EstadoLocal.HABILITADO);
 		Plato plato = persistPlato(local, "Milanesa", 250f, true);
@@ -135,6 +146,10 @@ class PlatoClienteIntegrationTest {
 	}
 
 	private Local persistLocal(EstadoLocal habilitado) {
+		return persistLocal(habilitado, DisponibilidadLocal.DISPONIBLE);
+	}
+
+	private Local persistLocal(EstadoLocal habilitado, DisponibilidadLocal disponible) {
 		String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
 		String rut = String.format("%012d", Math.abs(UUID.randomUUID().getMostSignificantBits()) % 1_000_000_000_000L);
 		Direccion direccion = new Direccion(Departamento.MONTEVIDEO, "Centro", "Rivera", 200, 2);
@@ -151,7 +166,7 @@ class PlatoClienteIntegrationTest {
 				5,
 				10f);
 		local.setEstaHabilitado(habilitado);
-		local.setEstaDisponible(DisponibilidadLocal.DISPONIBLE);
+		local.setEstaDisponible(disponible);
 		return localRepository.save(local);
 	}
 

@@ -19,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.sabore.enums.Departamento;
+import com.sabore.enums.DisponibilidadLocal;
 import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.MetodoPago;
 import com.sabore.exception.PlatoNotFoundException;
@@ -88,6 +89,20 @@ class PlatoServiceTest {
 	void getPlatoByIdForCliente_platoNoDisponible_lanzaNotFound() {
 		when(usuarioRepository.findByEmail(EMAIL_CLIENTE)).thenReturn(Optional.of(cliente));
 		when(platoRepository.findByIdDisponibleWithLocal(PLATO_ID)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> platoService.getPlatoByIdForCliente(EMAIL_CLIENTE, PLATO_ID))
+				.isInstanceOf(PlatoNotFoundException.class);
+	}
+
+	@Test
+	void getPlatoByIdForCliente_localNoDisponible_lanzaNotFound() {
+		Local localNoDisponible = buildLocal("cerrado@test.com", EstadoLocal.HABILITADO);
+		localNoDisponible.setEstaDisponible(DisponibilidadLocal.NO_DISPONIBLE);
+		Plato plato = new Plato(localNoDisponible, "Pasta", "Fetuccini", 280f);
+		plato.setEstaDisponible(true);
+
+		when(usuarioRepository.findByEmail(EMAIL_CLIENTE)).thenReturn(Optional.of(cliente));
+		when(platoRepository.findByIdDisponibleWithLocal(PLATO_ID)).thenReturn(Optional.of(plato));
 
 		assertThatThrownBy(() -> platoService.getPlatoByIdForCliente(EMAIL_CLIENTE, PLATO_ID))
 				.isInstanceOf(PlatoNotFoundException.class);
@@ -175,6 +190,7 @@ class PlatoServiceTest {
 				5,
 				10f);
 		local.setEstaHabilitado(habilitado);
+		local.setEstaDisponible(DisponibilidadLocal.DISPONIBLE);
 		return local;
 	}
 }
