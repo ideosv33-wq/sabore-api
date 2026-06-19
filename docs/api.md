@@ -84,14 +84,14 @@ JWT de rol `CLIENTE` para detalle e imagen. Controlador: [`PlatoClienteControlle
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `GET` | `/cliente/platos/{id}` | Detalle de un plato **disponible** de un local **habilitado**. `200 OK` + [`PlatoResponse`](../src/main/java/com/sabore/plato/PlatoResponse.java). `imagenUrl` apunta a `/cliente/platos/{id}/imagen`. |
+| `GET` | `/cliente/platos` | Listado paginado con filtros query ([`FilterPlatoClienteDTO`](../src/main/java/com/sabore/plato/FilterPlatoClienteDTO.java)); solo platos `estaDisponible=true` de locales `estaHabilitado=HABILITADO` y `estaDisponible=DISPONIBLE` dentro del alcance del cliente. |
+| `GET` | `/cliente/platos/{id}` | Detalle de un plato **disponible** de un local **habilitado** y **operativamente disponible**. `200 OK` + [`PlatoResponse`](../src/main/java/com/sabore/plato/PlatoResponse.java). `imagenUrl` apunta a `/cliente/platos/{id}/imagen`. |
 | `GET` | `/cliente/platos/{id}/imagen` | Imagen del plato (JPG/PNG). `404` si el plato no es visible para el cliente o no tiene imagen. |
-| `POST` | `/cliente/platos` | Listado global con filtros (body [`FilterPlatoClienteDTO`](../src/main/java/com/sabore/plato/FilterPlatoClienteDTO.java)); solo platos `estaDisponible=true`. Público (sin JWT). |
 | `POST` | `/cliente/plato` | Detalle por id (legacy, público). Preferir `GET /cliente/platos/{id}` con JWT de cliente. |
 
 Errores habituales:
 
-- Plato inexistente, no disponible o local no habilitado → `404` (`Plato no encontrado`).
+- Plato inexistente, no disponible, local no habilitado o local no disponible operativamente → `404` (`Plato no encontrado`).
 - JWT de `LOCAL` u otro rol → `403` (`Prohibido`).
 - Cliente inexistente en el JWT → `404` (`Cliente no encontrado`).
 

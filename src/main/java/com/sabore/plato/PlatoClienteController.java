@@ -42,7 +42,9 @@ public class PlatoClienteController {
 
 	@GetMapping("/platos")
 	@AutorizadoPara(Rol.CLIENTE)
-	@Operation(summary = "Listar platos por filtro", description = "Lista platos disponibles del catálogo; filtros opcionales por precio, categoría y nombre.")
+	@Operation(
+			summary = "Listar platos por filtro",
+			description = "Lista platos disponibles de locales habilitados y operativamente disponibles; filtros opcionales por precio, categoría y nombre.")
 	public ResponseEntity<Page<PlatoResponse>> getByFilter(
 			@AuthenticationPrincipal String email,
 			@RequestParam(required = false, defaultValue = "") String nombre,
@@ -75,7 +77,7 @@ public class PlatoClienteController {
 	@AutorizadoPara(Rol.CLIENTE)
 	@Operation(
 			summary = "Detalle de plato",
-			description = "Obtiene un plato disponible de un local habilitado. Requiere JWT de cliente.")
+			description = "Obtiene un plato disponible de un local habilitado y operativamente disponible. Requiere JWT de cliente.")
 	public PlatoResponse getPlatoById(@PathVariable("id") Long id, Authentication authentication) {
 		return platoService.getPlatoByIdForCliente(authentication.getName(), id);
 	}
