@@ -123,6 +123,54 @@ class CategoriaAdministradorIntegrationTest {
 	}
 
 	@Test
+	void activateCategoria_withAdminToken_returnsOk() throws Exception {
+		Categoria categoria = categoriaRepository.save(new Categoria("ParaReactivarHttp"));
+		categoria.setActiva(false);
+		categoriaRepository.save(categoria);
+		String adminToken = adminToken();
+
+		mockMvc.perform(put("/administradores/categorias/" + categoria.getId() + "/activar")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.activa").value(true))
+				.andExpect(jsonPath("$.nombre").value("ParaReactivarHttp"));
+	}
+
+	@Test
+	void activateCategoria_idempotente() throws Exception {
+		Categoria categoria = categoriaRepository.save(new Categoria("YaActivaHttp"));
+		String adminToken = adminToken();
+
+		mockMvc.perform(put("/administradores/categorias/" + categoria.getId() + "/activar")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.activa").value(true));
+
+		mockMvc.perform(put("/administradores/categorias/" + categoria.getId() + "/activar")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.activa").value(true));
+	}
+
+	@Test
+	void getCategorias_localVeCategoriaReactivada() throws Exception {
+		Local local = persistLocal();
+		Categoria categoria = categoriaRepository.save(new Categoria("ReactivadaVisible"));
+		categoria.setActiva(false);
+		categoriaRepository.save(categoria);
+		String adminToken = adminToken();
+		String localToken = jwtService.generateToken(local.getEmail());
+
+		mockMvc.perform(put("/administradores/categorias/" + categoria.getId() + "/activar")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+				.andExpect(status().isOk());
+
+		mockMvc.perform(get("/categorias").header(HttpHeaders.AUTHORIZATION, "Bearer " + localToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[?(@.nombre=='ReactivadaVisible')].activa").value(true));
+	}
+
+	@Test
 	void listCategorias_withoutToken_returns401() throws Exception {
 		mockMvc.perform(get("/administradores/categorias")).andExpect(status().isUnauthorized());
 	}

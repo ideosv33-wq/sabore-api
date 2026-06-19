@@ -244,6 +244,7 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 | `POST` | `/administradores/categorias` | Alta de categoría global. Body JSON [`NewCategoriaDTO`](../src/main/java/com/sabore/categoria/NewCategoriaDTO.java): `nombre` (3–50 caracteres alfanuméricos, único case-insensitive). `201 Created` + [`CategoriaResponse`](../src/main/java/com/sabore/categoria/CategoriaResponse.java). |
 | `PUT` | `/administradores/categorias/{id}` | Modifica el nombre de una categoría. Body JSON [`UpdateCategoriaDTO`](../src/main/java/com/sabore/categoria/UpdateCategoriaDTO.java). `200 OK` + [`CategoriaResponse`](../src/main/java/com/sabore/categoria/CategoriaResponse.java). |
 | `DELETE` | `/administradores/categorias/{id}` | Baja lógica: marca `activa=false` sin borrar la fila ni desvincular platos existentes. `204 No Content`. Idempotente si ya estaba inactiva. |
+| `PUT` | `/administradores/categorias/{id}/activar` | Reactivación lógica: marca `activa=true`; la categoría vuelve a estar disponible para nuevos platos. `200 OK` + [`CategoriaResponse`](../src/main/java/com/sabore/categoria/CategoriaResponse.java). Idempotente si ya estaba activa. |
 | `GET` | `/administradores/clientes` | Listado paginado de clientes ([`ClienteAdministradorController`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorController.java)). `200 OK` + `Page` de [`ClienteAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorResponse.java). |
 | `GET` | `/administradores/locales` | Listado paginado de locales ([`LocalAdministradorController`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorController.java)). `200 OK` + `Page` de [`LocalAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorResponse.java). |
 | `PUT` | `/administradores/usuarios/{id}/bloquear` | Bloquea la cuenta (`EstadoUsuario=BLOQUEADO`; idempotente). Impide login y corta JWT activos en la siguiente petición. **Efectos colaterales:** local → `estaDisponible=NO_DISPONIBLE`, platos del local `estaDisponible=false`, pedidos del local en `EN_ESPERA`/`EN_PREPARACION` → `RECHAZADO`; cliente → pedidos activos del cliente → `RECHAZADO`. Desbloquear no revierte estos cambios ([`UsuarioAdministradorController`](../src/main/java/com/sabore/usuario/administrador/UsuarioAdministradorController.java)). `200 OK` + [`ClienteAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorResponse.java) o [`LocalAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorResponse.java). |
@@ -506,6 +507,9 @@ curl -s -X PUT http://localhost:8080/administradores/categorias/7 \
   -d '{"nombre":"Bebidas Calientes"}'
 
 curl -s -X DELETE http://localhost:8080/administradores/categorias/7 \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+
+curl -s -X PUT http://localhost:8080/administradores/categorias/7/activar \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 
 # Listado y bloqueo de clientes/locales (admin)
