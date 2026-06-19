@@ -273,6 +273,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(pd);
 	}
 
+	@ExceptionHandler(FavoritoYaExisteException.class)
+	ResponseEntity<ProblemDetail> handleFavoritoYaExisteException(FavoritoYaExisteException e) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+		pd.setTitle("El plato ya existe como favorito");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+
+	@ExceptionHandler(FavoritoNoExisteException.class)
+	ResponseEntity<ProblemDetail> handleFavoritoNoExisteException(FavoritoNoExisteException e) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+		pd.setTitle("El plato no existe como favorito");
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
+	}
+
 	@ExceptionHandler(ClienteYaCalificoEseLocal.class)
 	ResponseEntity<ProblemDetail> handleClienteYaCalificoEseLocal(ClienteYaCalificoEseLocal ex) {
 		// No se exponen detalles internos de Mercado Pago al usuario (flujo "Error al realizar pago").
