@@ -73,9 +73,8 @@ JWT de una cuenta con rol `CLIENTE`. Cuenta y avatar solo bajo `/clientes/yo`.
 | Método | Ruta | Descripción |
 |--------|------|-------------|
 | `GET` | `/clientes/yo` | Perfil del cliente autenticado ([`ClienteYoController`](../src/main/java/com/sabore/usuario/cliente/ClienteYoController.java)). `200 OK` + [`ClienteResponse`](../src/main/java/com/sabore/usuario/cliente/ClienteResponse.java); el campo `cupon` es el **saldo disponible** (se descuenta al realizar pedidos). No exige cuenta verificada. |
-| `PUT` | `/clientes/yo` | Actualización parcial. **No** modifica `email` ni `ci`. |
-| `PUT` | `/clientes/yo/foto` | Subir avatar (`Usuario.ruta_foto`); JPG/JPEG/PNG; máx. 10 MB. |
-| `GET` | `/clientes/yo/foto` | Descargar avatar propio. |
+| `PUT` | `/clientes/yo` | Actualización parcial (`multipart/form-data`). Parts: `datos` (JSON [`UpdateClienteRequest`](../src/main/java/com/sabore/usuario/cliente/UpdateClienteRequest.java), campos opcionales) e `imagen` (avatar opcional; JPG/JPEG/PNG; máx. 10 MB). Campos editables: `password`, `nombre`, `apellido`, `ci`, `direccion`, `fechaNacimiento`, foto. **No** modifica `email`, `cupon` ni `verificado`. Si se envía `direccion`, se valida con TomTom y se actualizan `lat`/`lon`. `200 OK` + [`ClienteResponse`](../src/main/java/com/sabore/usuario/cliente/ClienteResponse.java). Errores: `400` (sin campos / imagen inválida), `409` (CI duplicada), `422` (dirección inválida). |
+| `GET` | `/clientes/yo/foto` | Descargar avatar propio. *(No implementado; usar `GET /clientes/{id}/foto`.)* |
 | `DELETE` | `/clientes/yo` | Baja lógica: `estado = BLOQUEADO`. `204 No Content`. |
 | `GET` | `/clientes/{id}` | Lectura por id solo si el JWT es el propietario. |
 
@@ -362,6 +361,12 @@ TOKEN=$(curl -s -X POST http://localhost:8080/login \
   -d '{"email":"maria@example.com","password":"Secret1!"}' | jq -r '.accessToken')
 
 curl -s http://localhost:8080/clientes/yo -H "Authorization: Bearer $TOKEN"
+
+# Actualizar perfil (parcial; avatar opcional)
+curl -s -X PUT http://localhost:8080/clientes/yo \
+  -H "Authorization: Bearer $TOKEN" \
+  -F 'datos={"nombre":"María","direccion":{"departamento":"MONTEVIDEO","localidad":"Centro","calle":"18 de Julio","numero":1234}};type=application/json' \
+  -F 'imagen=@/ruta/local/avatar.jpg;type=image/jpeg'
 ```
 
 Realizar pedido (CU-C4; `TOKEN` de cliente **verificado**; requiere `APP_MERCADOPAGO_ACCESS_TOKEN` si `metodoPago=MERCADO_PAGO`):
@@ -577,12 +582,13 @@ curl -s -X PUT http://localhost:8080/administradores/yo \
   -d '{"password":"Secret1!"}'
 ```
 
-Subir avatar del cliente autenticado:
+Actualizar perfil del cliente autenticado (avatar opcional en el mismo request):
 
 ```bash
-curl -s -X PUT http://localhost:8080/clientes/yo/foto \
+curl -s -X PUT http://localhost:8080/clientes/yo \
   -H "Authorization: Bearer $TOKEN" \
-  -F "foto=@/ruta/local/foto.jpg;type=image/jpeg"
+  -F 'datos={"nombre":"María"};type=application/json' \
+  -F 'imagen=@/ruta/local/foto.jpg;type=image/jpeg'
 ```
 
 ## Respuestas de error (RFC 7807)

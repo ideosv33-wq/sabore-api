@@ -13,4 +13,6 @@ public interface ClienteRepository extends JpaRepository<Cliente, Long>, JpaSpec
 	Optional<Cliente> findByEmail(String email);
 
 	boolean existsByCi(Long ci);
+
+	boolean existsByCiAndIdNot(Long ci, Long id);
 }

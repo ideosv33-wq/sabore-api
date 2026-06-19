@@ -89,6 +89,10 @@ public class Cliente extends Usuario {
 		return ci;
 	}
 
+	public void setCi(Long ci) {
+		this.ci = ci;
+	}
+
 	public float getCupon() {
 		return cupon;
 	}
