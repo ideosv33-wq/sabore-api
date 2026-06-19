@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 @RestController
 public class FotoUsuarioController {
 
@@ -30,6 +33,8 @@ public class FotoUsuarioController {
 	}
 
 	@GetMapping("clientes/{id}/foto")
+	@Tag(name = "Cliente", description = "Endpoints bajo /clientes/** (rol CLIENTE)")
+	@Operation(summary = "Descargar foto de cliente", description = "Devuelve la imagen de perfil del cliente indicado.")
 	public ResponseEntity<Resource> getFotoCliente(@PathVariable Long id) throws IOException {
 		return buildFotoResponse(fotoUsuarioService.getFoto(id));
 	}

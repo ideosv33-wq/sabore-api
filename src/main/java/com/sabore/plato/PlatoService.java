@@ -27,6 +27,7 @@ import com.sabore.exception.PromocionNotFoundException;
 import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.categoria.Categoria;
 import com.sabore.promocion.Promocion;
+import com.sabore.enums.DisponibilidadLocal;
 import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.Rol;
 import com.sabore.categoria.CategoriaRepository;
@@ -276,7 +277,9 @@ public class PlatoService {
 		Plato plato = platoRepository
 				.findByIdDisponibleWithLocal(idPlato)
 				.orElseThrow(() -> new PlatoNotFoundException("Plato no encontrado: " + idPlato));
-		if (plato.getLocal().getEstaHabilitado() != EstadoLocal.HABILITADO) {
+		Local local = plato.getLocal();
+		if (local.getEstaHabilitado() != EstadoLocal.HABILITADO
+				|| local.getEstaDisponible() != DisponibilidadLocal.DISPONIBLE) {
 			throw new PlatoNotFoundException("Plato no encontrado: " + idPlato);
 		}
 		return plato;
@@ -298,7 +301,9 @@ public class PlatoService {
 
 	@Transactional(readOnly = true)
 	public Page<PlatoResponse> getPlatosForCliente(String email, FilterPlatoClienteDTO filtro, Pageable pageable) {
-		List<Long> localIds = localService.getAllLocalIdsForCliente(email, new FilterSimpleLocalDTO());
+		FilterSimpleLocalDTO filtroLocales = new FilterSimpleLocalDTO();
+		filtroLocales.setSoloDisponibles(true);
+		List<Long> localIds = localService.getAllLocalIdsForCliente(email, filtroLocales);
 
 		Page<PlatoResponse> page = platoRepository.getPlatosFiltro(filtro, localIds, pageable);
 

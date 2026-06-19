@@ -27,7 +27,7 @@ import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/clientes/yo/pedidos")
-@Tag(name = "Pedidos del cliente", description = "Realizar y consultar pedidos del cliente autenticado (CU-C4)")
+@Tag(name = "Cliente", description = "Endpoints bajo /clientes/** (rol CLIENTE)")
 public class PedidoController {
 
 	private final PedidoService pedidoService;

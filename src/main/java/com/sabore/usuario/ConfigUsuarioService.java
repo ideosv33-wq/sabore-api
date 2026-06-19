@@ -10,8 +10,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.sabore.enums.Departamento;
@@ -19,6 +21,7 @@ import com.sabore.enums.DisponibilidadLocal;
 import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.EstadoUsuario;
 import com.sabore.enums.Rol;
+import com.sabore.exception.CiYaExisteException;
 import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.pedido.PedidoService;
 import com.sabore.plato.PlatoService;
@@ -30,6 +33,7 @@ import com.sabore.usuario.administrador.UsuarioAdministradorItemResponse;
 import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.cliente.ClienteResponse;
+import com.sabore.usuario.cliente.UpdateClienteRequest;
 import com.sabore.usuario.local.Local;
 import com.sabore.usuario.local.LocalRepository;
 import com.sabore.util.ImagenArchivoSupport;
@@ -42,6 +46,7 @@ public class ConfigUsuarioService {
 	private static final String MSG_SOLO_ADMIN = "Solo un administrador puede acceder a este recurso";
 	private static final String MSG_NO_BLOQUEAR_ADMIN = "No se puede bloquear un administrador";
 	private static final String MSG_ROL_INVALIDO = "Solo se pueden gestionar cuentas de cliente o local";
+	private static final String MSG_SIN_CAMPOS = "No hay campos para actualizar";
 
 	private final ClienteRepository clienteRepository;
 	private final LocalRepository localRepository;
@@ -49,6 +54,8 @@ public class ConfigUsuarioService {
 	private final ImagenArchivoSupport imagenArchivoSupport;
 	private final PedidoService pedidoService;
 	private final PlatoService platoService;
+	private final PasswordEncoder passwordEncoder;
+	private final RoutingAPIsService routingAPIsService;
 
 	public ConfigUsuarioService(
 			ClienteRepository clienteRepository,
@@ -56,19 +63,72 @@ public class ConfigUsuarioService {
 			UsuarioRepository usuarioRepository,
 			ImagenArchivoSupport imagenArchivoSupport,
 			PedidoService pedidoService,
-			PlatoService platoService) {
+			PlatoService platoService,
+			PasswordEncoder passwordEncoder,
+			RoutingAPIsService routingAPIsService) {
 		this.clienteRepository = clienteRepository;
 		this.localRepository = localRepository;
 		this.usuarioRepository = usuarioRepository;
 		this.imagenArchivoSupport = imagenArchivoSupport;
 		this.pedidoService = pedidoService;
 		this.platoService = platoService;
+		this.passwordEncoder = passwordEncoder;
+		this.routingAPIsService = routingAPIsService;
 	}
 
 	@Transactional(readOnly = true)
 	public ClienteResponse getClienteProfileForOwner(String principalEmail) {
 		Cliente cliente = getClienteByEmailOrDeny(principalEmail);
 		return ClienteResponse.from(cliente);
+	}
+
+	@Transactional
+	public ClienteResponse updateCliente(
+			String principalEmail, UpdateClienteRequest request, MultipartFile imagen) {
+		Cliente cliente = getClienteByEmailOrDeny(principalEmail);
+		boolean changed = false;
+
+		if (request.password() != null) {
+			cliente.setPasswordHash(passwordEncoder.encode(request.password()));
+			changed = true;
+		}
+		if (request.nombre() != null) {
+			cliente.setNombre(request.nombre());
+			changed = true;
+		}
+		if (request.apellido() != null) {
+			cliente.setApellido(request.apellido());
+			changed = true;
+		}
+		if (request.fechaNacimiento() != null) {
+			cliente.setFechaNacimiento(request.fechaNacimiento());
+			changed = true;
+		}
+		if (request.ci() != null && !request.ci().equals(cliente.getCi())) {
+			if (clienteRepository.existsByCiAndIdNot(request.ci(), cliente.getId())) {
+				throw new CiYaExisteException("La cédula ya está registrada");
+			}
+			cliente.setCi(request.ci());
+			changed = true;
+		}
+		if (request.direccion() != null) {
+			Direccion direccion = request.direccion().toDireccion();
+			routingAPIsService.validarDireccion(direccion);
+			RoutingAPIsService.Coordenada coordenada = routingAPIsService.geocodificar(direccion);
+			direccion.setLat(coordenada.lat());
+			direccion.setLon(coordenada.lon());
+			cliente.setDireccion(direccion);
+			changed = true;
+		}
+		if (imagen != null && !imagen.isEmpty()) {
+			updateFotoCliente(cliente, imagen);
+			changed = true;
+		}
+		if (!changed) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, MSG_SIN_CAMPOS);
+		}
+
+		return ClienteResponse.from(clienteRepository.save(cliente));
 	}
 
 	@Transactional(readOnly = true)
@@ -137,6 +197,17 @@ public class ConfigUsuarioService {
 			throw new AccessDeniedException("Solo un cliente puede acceder a este recurso");
 		}
 		return cliente;
+	}
+
+	private void updateFotoCliente(Cliente cliente, MultipartFile imagen) {
+		String ext = ImagenArchivoSupport.resolveExtension(imagen);
+		String relativePath = "usuarios/cliente/" + cliente.getEmail() + "/profile." + ext;
+		String oldPath = cliente.getFotoPath();
+		imagenArchivoSupport.saveImage(imagen, relativePath);
+		if (oldPath != null && !oldPath.equals(relativePath)) {
+			imagenArchivoSupport.deleteIfExists(oldPath);
+		}
+		cliente.setFotoPath(relativePath);
 	}
 
 	private Specification<Cliente> buildClienteSpecification(FilterClienteAdministradorDTO filter) {
