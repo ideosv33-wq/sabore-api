@@ -1,5 +1,5 @@
 /*
- * Servicio de configuración, perfil y gestión administrativa de cuentas de usuario.
+ * Servicio de configuración y perfil de cuentas de usuario.
  */
 package com.sabore.usuario;
 
@@ -17,19 +17,13 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.sabore.enums.Departamento;
-import com.sabore.enums.DisponibilidadLocal;
-import com.sabore.enums.EstadoLocal;
-import com.sabore.enums.EstadoUsuario;
 import com.sabore.enums.Rol;
 import com.sabore.exception.CiYaExisteException;
 import com.sabore.exception.UsuarioNotFoundException;
-import com.sabore.pedido.PedidoService;
-import com.sabore.plato.PlatoService;
 import com.sabore.usuario.administrador.ClienteAdministradorResponse;
 import com.sabore.usuario.administrador.FilterClienteAdministradorDTO;
 import com.sabore.usuario.administrador.FilterLocalAdministradorDTO;
 import com.sabore.usuario.administrador.LocalAdministradorResponse;
-import com.sabore.usuario.administrador.UsuarioAdministradorItemResponse;
 import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.cliente.ClienteResponse;
@@ -44,16 +38,12 @@ import jakarta.persistence.criteria.Path;
 public class ConfigUsuarioService {
 
 	private static final String MSG_SOLO_ADMIN = "Solo un administrador puede acceder a este recurso";
-	private static final String MSG_NO_BLOQUEAR_ADMIN = "No se puede bloquear un administrador";
-	private static final String MSG_ROL_INVALIDO = "Solo se pueden gestionar cuentas de cliente o local";
 	private static final String MSG_SIN_CAMPOS = "No hay campos para actualizar";
 
 	private final ClienteRepository clienteRepository;
 	private final LocalRepository localRepository;
 	private final UsuarioRepository usuarioRepository;
 	private final ImagenArchivoSupport imagenArchivoSupport;
-	private final PedidoService pedidoService;
-	private final PlatoService platoService;
 	private final PasswordEncoder passwordEncoder;
 	private final RoutingAPIsService routingAPIsService;
 
@@ -62,16 +52,12 @@ public class ConfigUsuarioService {
 			LocalRepository localRepository,
 			UsuarioRepository usuarioRepository,
 			ImagenArchivoSupport imagenArchivoSupport,
-			PedidoService pedidoService,
-			PlatoService platoService,
 			PasswordEncoder passwordEncoder,
 			RoutingAPIsService routingAPIsService) {
 		this.clienteRepository = clienteRepository;
 		this.localRepository = localRepository;
 		this.usuarioRepository = usuarioRepository;
 		this.imagenArchivoSupport = imagenArchivoSupport;
-		this.pedidoService = pedidoService;
-		this.platoService = platoService;
 		this.passwordEncoder = passwordEncoder;
 		this.routingAPIsService = routingAPIsService;
 	}
@@ -157,32 +143,6 @@ public class ConfigUsuarioService {
 		Specification<Local> spec = buildLocalSpecification(criteria);
 		return localRepository.findAll(spec, pageable)
 				.map(local -> LocalAdministradorResponse.from(local, incluirFoto, imagenArchivoSupport));
-	}
-
-	@Transactional
-	public UsuarioAdministradorItemResponse blockUsuario(
-			String principalEmail, Long id, boolean incluirFoto) {
-		assertAdministrador(principalEmail);
-		Usuario usuario = getUsuarioGestionableOrDeny(id);
-		usuario.setEstado(EstadoUsuario.BLOQUEADO);
-		usuarioRepository.save(usuario);
-		if (usuario instanceof Local local) {
-			applyLocalBlockCascade(local);
-		}
-		else if (usuario instanceof Cliente cliente) {
-			pedidoService.rejectActivePedidosByClienteId(cliente.getId());
-		}
-		return toItemResponse(usuario, incluirFoto);
-	}
-
-	@Transactional
-	public UsuarioAdministradorItemResponse unblockUsuario(
-			String principalEmail, Long id, boolean incluirFoto) {
-		assertAdministrador(principalEmail);
-		Usuario usuario = getUsuarioGestionableOrDeny(id);
-		usuario.setEstado(EstadoUsuario.HABILITADO);
-		usuarioRepository.save(usuario);
-		return toItemResponse(usuario, incluirFoto);
 	}
 
 	private Cliente getClienteByEmailOrDeny(String principalEmail) {
@@ -331,38 +291,6 @@ public class ConfigUsuarioService {
 			spec = spec.and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("creadoEn"), filter.getCreadoEnHasta()));
 		}
 		return spec;
-	}
-
-	private Usuario getUsuarioGestionableOrDeny(Long id) {
-		Usuario usuario = usuarioRepository
-				.findById(id)
-				.orElseThrow(() -> new UsuarioNotFoundException("Usuario no encontrado: " + id));
-		if (usuario.getRol() == Rol.ADMINISTRADOR) {
-			throw new AccessDeniedException(MSG_NO_BLOQUEAR_ADMIN);
-		}
-		if (usuario.getRol() != Rol.CLIENTE && usuario.getRol() != Rol.LOCAL) {
-			throw new AccessDeniedException(MSG_ROL_INVALIDO);
-		}
-		return usuario;
-	}
-
-	private UsuarioAdministradorItemResponse toItemResponse(Usuario usuario, boolean incluirFoto) {
-		if (usuario instanceof Cliente cliente) {
-			return ClienteAdministradorResponse.from(cliente, incluirFoto, imagenArchivoSupport);
-		}
-		if (usuario instanceof Local local) {
-			return LocalAdministradorResponse.from(local, incluirFoto, imagenArchivoSupport);
-		}
-		throw new AccessDeniedException(MSG_ROL_INVALIDO);
-	}
-
-	private void applyLocalBlockCascade(Local local) {
-		if (local.getEstaDisponible() != DisponibilidadLocal.NO_DISPONIBLE) {
-			local.setEstaDisponible(DisponibilidadLocal.NO_DISPONIBLE);
-			localRepository.save(local);
-		}
-		platoService.markAllUnavailableByLocalId(local.getId());
-		pedidoService.rejectActivePedidosByLocalId(local.getId());
 	}
 
 	private void assertAdministrador(String principalEmail) {

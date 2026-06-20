@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.sabore.config.openapi.AutorizadoPara;
 import com.sabore.enums.Rol;
-import com.sabore.usuario.ConfigUsuarioService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,10 +23,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 		description = "Endpoints bajo /administradores/** (rol ADMINISTRADOR)")
 public class UsuarioAdministradorController {
 
-	private final ConfigUsuarioService configUsuarioService;
+	private final AdministradorService administradorService;
 
-	public UsuarioAdministradorController(ConfigUsuarioService configUsuarioService) {
-		this.configUsuarioService = configUsuarioService;
+	public UsuarioAdministradorController(AdministradorService administradorService) {
+		this.administradorService = administradorService;
 	}
 
 	@PutMapping("/{id}/bloquear")
@@ -36,15 +35,15 @@ public class UsuarioAdministradorController {
 			summary = "Bloquear cuenta",
 			description = "Marca la cuenta como BLOQUEADO (idempotente). Rechaza administradores. "
 					+ "Impide login y corta JWT activos en la siguiente petición. "
-					+ "Si es local: marca estaDisponible=NO_DISPONIBLE, deshabilita todos sus platos "
-					+ "y rechaza pedidos EN_ESPERA/EN_PREPARACION. "
-					+ "Si es cliente: rechaza sus pedidos EN_ESPERA/EN_PREPARACION. "
+					+ "Si es local: marca estaDisponible=NO_DISPONIBLE, deshabilita todos sus platos, "
+					+ "rechaza pedidos EN_ESPERA/EN_PREPARACION y reintegra el total como cupones a cada cliente afectado. "
+					+ "Si es cliente: rechaza sus pedidos EN_ESPERA/EN_PREPARACION y notifica por email. "
 					+ "Requiere JWT de administrador.")
 	public UsuarioAdministradorItemResponse bloquearUsuario(
 			@PathVariable("id") Long id,
 			@RequestParam(defaultValue = "true") boolean incluirFoto,
 			Authentication authentication) {
-		return configUsuarioService.blockUsuario(
+		return administradorService.blockUsuario(
 				authentication.getName(), id, incluirFoto);
 	}
 
@@ -58,7 +57,7 @@ public class UsuarioAdministradorController {
 			@PathVariable("id") Long id,
 			@RequestParam(defaultValue = "true") boolean incluirFoto,
 			Authentication authentication) {
-		return configUsuarioService.unblockUsuario(
+		return administradorService.unblockUsuario(
 				authentication.getName(), id, incluirFoto);
 	}
 }
