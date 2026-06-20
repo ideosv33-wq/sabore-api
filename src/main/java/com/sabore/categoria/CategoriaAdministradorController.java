@@ -72,6 +72,17 @@ public class CategoriaAdministradorController {
 		return categoriaService.updateForAdministrador(authentication.getName(), id, request);
 	}
 
+	@PutMapping("/{id}/activar")
+	@AutorizadoPara(Rol.ADMINISTRADOR)
+	@Operation(
+			summary = "Reactivar categoría",
+			description = "Marca la categoría como activa; vuelve a estar disponible para nuevos platos. "
+					+ "Idempotente si ya estaba activa. Requiere JWT de administrador.")
+	public CategoriaResponse activateCategoria(
+			@PathVariable("id") Long id, Authentication authentication) {
+		return categoriaService.activateForAdministrador(authentication.getName(), id);
+	}
+
 	@DeleteMapping("/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	@AutorizadoPara(Rol.ADMINISTRADOR)

@@ -10,12 +10,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -28,6 +30,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.sabore.enums.Departamento;
@@ -36,6 +42,7 @@ import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.EstadoPago;
 import com.sabore.enums.EstadoPedido;
 import com.sabore.enums.MetodoPago;
+import com.sabore.enums.PeriodoHistorialPedido;
 import com.sabore.exception.LocalNoHabilitadoException;
 import com.sabore.exception.MetodoPagoNoSoportadoException;
 import com.sabore.exception.PagoMercadoPagoException;
@@ -350,25 +357,49 @@ class PedidoServiceTest {
 	@Test
 	void getPedidosByFilter_propagaEstadoYMapeaResultados() {
 		Pedido pedido = pedidoMercadoPagoPendiente();
-		when(pedidoRepository.findByClienteIdAndEstadoPedido(CLIENTE_ID, EstadoPedido.EN_ESPERA))
-				.thenReturn(List.of(pedido));
+		Pageable pageable = PageRequest.of(0, 20);
+		when(pedidoRepository.findByClienteWithFilters(
+						eq(CLIENTE_ID), eq(EstadoPedido.EN_ESPERA), isNull(), eq(""), eq(pageable)))
+				.thenReturn(new PageImpl<>(List.of(pedido)));
 
-		List<PedidoResponse> responses =
-				pedidoService.getPedidosByFilter(EMAIL_CLIENTE, new FilterPedidoDTO(EstadoPedido.EN_ESPERA));
+		Page<PedidoResponse> responses =
+				pedidoService.getPedidosByFilter(EMAIL_CLIENTE, filtroConEstado(EstadoPedido.EN_ESPERA), pageable);
 
-		assertThat(responses).hasSize(1);
-		assertThat(responses.get(0).id()).isEqualTo(pedido.getId());
-		verify(pedidoRepository).findByClienteIdAndEstadoPedido(CLIENTE_ID, EstadoPedido.EN_ESPERA);
+		assertThat(responses.getContent()).hasSize(1);
+		assertThat(responses.getContent().get(0).id()).isEqualTo(pedido.getId());
+		verify(pedidoRepository)
+				.findByClienteWithFilters(eq(CLIENTE_ID), eq(EstadoPedido.EN_ESPERA), isNull(), eq(""), eq(pageable));
 	}
 
 	@Test
-	void getPedidosByFilter_filtroNulo_usaEstadoNulo() {
-		when(pedidoRepository.findByClienteIdAndEstadoPedido(CLIENTE_ID, null)).thenReturn(List.of());
+	void getPedidosByFilter_filtroNulo_usaCriteriosVacios() {
+		Pageable pageable = PageRequest.of(0, 20);
+		when(pedidoRepository.findByClienteWithFilters(
+						eq(CLIENTE_ID), isNull(), isNull(), eq(""), eq(pageable)))
+				.thenReturn(new PageImpl<>(List.of()));
 
-		List<PedidoResponse> responses = pedidoService.getPedidosByFilter(EMAIL_CLIENTE, null);
+		Page<PedidoResponse> responses = pedidoService.getPedidosByFilter(EMAIL_CLIENTE, null, pageable);
 
-		assertThat(responses).isEmpty();
-		verify(pedidoRepository).findByClienteIdAndEstadoPedido(CLIENTE_ID, null);
+		assertThat(responses.getContent()).isEmpty();
+		verify(pedidoRepository)
+				.findByClienteWithFilters(eq(CLIENTE_ID), isNull(), isNull(), eq(""), eq(pageable));
+	}
+
+	@Test
+	void getPedidosByFilter_propagaPeriodoYNombreLocal() {
+		Pageable pageable = PageRequest.of(1, 10);
+		FilterPedidoDTO filtro = new FilterPedidoDTO();
+		filtro.setPeriodo(PeriodoHistorialPedido.ULTIMO_MES);
+		filtro.setNombreLocal("pizza");
+
+		when(pedidoRepository.findByClienteWithFilters(
+						eq(CLIENTE_ID), isNull(), any(LocalDateTime.class), eq("pizza"), eq(pageable)))
+				.thenReturn(new PageImpl<>(List.of()));
+
+		pedidoService.getPedidosByFilter(EMAIL_CLIENTE, filtro, pageable);
+
+		verify(pedidoRepository)
+				.findByClienteWithFilters(eq(CLIENTE_ID), isNull(), any(LocalDateTime.class), eq("pizza"), eq(pageable));
 	}
 
 	// ── Helpers ───────────────────────────────────────────────────────────────
@@ -394,6 +425,12 @@ class PedidoServiceTest {
 		pedido.setEstadoPago(EstadoPago.PENDIENTE);
 		ReflectionTestUtils.setField(pedido, "id", 600L);
 		return pedido;
+	}
+
+	private static FilterPedidoDTO filtroConEstado(EstadoPedido estadoPedido) {
+		FilterPedidoDTO filtro = new FilterPedidoDTO();
+		filtro.setEstadoPedido(estadoPedido);
+		return filtro;
 	}
 
 	private Cliente buildCliente(boolean verificado, float cupon) {

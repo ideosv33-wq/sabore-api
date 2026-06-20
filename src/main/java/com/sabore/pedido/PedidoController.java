@@ -4,12 +4,13 @@
  */
 package com.sabore.pedido;
 
-import java.util.List;
-
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -19,6 +20,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.sabore.config.openapi.AutorizadoPara;
+import com.sabore.enums.EstadoPedido;
+import com.sabore.enums.PeriodoHistorialPedido;
 import com.sabore.enums.Rol;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -74,9 +77,24 @@ public class PedidoController {
 	@AutorizadoPara(Rol.CLIENTE)
 	@Operation(
 			summary = "Listar pedidos",
-			description = "Lista los pedidos del cliente autenticado; filtro opcional por estado del pedido.")
-	public List<PedidoResponse> getPedidos(
-			@ModelAttribute FilterPedidoDTO filter, Authentication authentication) {
-		return pedidoService.getPedidosByFilter(authentication.getName(), filter);
+			description =
+					"Historial paginado del cliente autenticado. Filtros opcionales: estadoPedido, "
+							+ "periodo (ULTIMA_SEMANA, ULTIMOS_15_DIAS, ULTIMO_MES, ULTIMOS_3_MESES) y "
+							+ "nombreLocal (subcadena case-insensitive). Orden: fecha descendente.")
+	public ResponseEntity<Page<PedidoResponse>> getPedidos(
+			@RequestParam(required = false) EstadoPedido estadoPedido,
+			@RequestParam(required = false) PeriodoHistorialPedido periodo,
+			@RequestParam(required = false, defaultValue = "") String nombreLocal,
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size,
+			Authentication authentication) {
+		FilterPedidoDTO filtro = new FilterPedidoDTO();
+		filtro.setEstadoPedido(estadoPedido);
+		filtro.setPeriodo(periodo);
+		filtro.setNombreLocal(nombreLocal);
+
+		Pageable pageable = PageRequest.of(page, size);
+		return ResponseEntity.ok(
+				pedidoService.getPedidosByFilter(authentication.getName(), filtro, pageable));
 	}
 }

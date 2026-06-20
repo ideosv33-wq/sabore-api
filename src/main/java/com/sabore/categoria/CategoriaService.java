@@ -75,6 +75,17 @@ public class CategoriaService {
 		categoriaRepository.save(categoria);
 	}
 
+	@Transactional
+	public CategoriaResponse activateForAdministrador(String principalEmail, Long id) {
+		assertAdministrador(principalEmail);
+		Categoria categoria = getCategoriaOrThrow(id);
+		if (!categoria.isActiva()) {
+			categoria.setActiva(true);
+			categoria = categoriaRepository.save(categoria);
+		}
+		return CategoriaResponse.from(categoria);
+	}
+
 	private Categoria getCategoriaOrThrow(Long id) {
 		return categoriaRepository
 				.findById(id)
