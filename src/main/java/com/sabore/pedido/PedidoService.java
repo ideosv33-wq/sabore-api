@@ -5,8 +5,11 @@
  */
 package com.sabore.pedido;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +19,7 @@ import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.EstadoPago;
 import com.sabore.enums.EstadoPedido;
 import com.sabore.enums.MetodoPago;
+import com.sabore.enums.PeriodoHistorialPedido;
 import com.sabore.enums.Rol;
 import com.sabore.exception.LocalNoHabilitadoException;
 import com.sabore.exception.MetodoPagoNoSoportadoException;
@@ -164,14 +168,35 @@ public class PedidoService {
 		return PedidoResponse.from(pedido);
 	}
 
-	/* Lista los pedidos del cliente autenticado, con filtro opcional por estado del pedido. */
+	/**
+	 * Lista pedidos del cliente autenticado con filtros opcionales (estado, periodo, nombre del local)
+	 * y paginación. Orden en repositorio: fecha descendente.
+	 */
 	@Transactional(readOnly = true)
-	public List<PedidoResponse> getPedidosByFilter(String emailCliente, FilterPedidoDTO filtro) {
+	public Page<PedidoResponse> getPedidosByFilter(
+			String emailCliente, FilterPedidoDTO filtro, Pageable pageable) {
 		Cliente cliente = getClienteByEmail(emailCliente);
-		EstadoPedido estado = filtro != null ? filtro.estadoPedido() : null;
-		return pedidoRepository.findByClienteIdAndEstadoPedido(cliente.getId(), estado).stream()
-				.map(PedidoResponse::from)
-				.toList();
+		FilterPedidoDTO criteria = filtro != null ? filtro : new FilterPedidoDTO();
+		LocalDateTime fechaDesde = resolveFechaDesde(criteria.getPeriodo());
+		return pedidoRepository
+				.findByClienteWithFilters(
+						cliente.getId(),
+						criteria.getEstadoPedido(),
+						fechaDesde,
+						criteria.getNombreLocal(),
+						pageable)
+				.map(PedidoResponse::from);
+	}
+
+	/**
+	 * Convierte un periodo relativo en la fecha mínima inclusive del filtro.
+	 * {@code null} indica que no se acota por fecha.
+	 */
+	private LocalDateTime resolveFechaDesde(PeriodoHistorialPedido periodo) {
+		if (periodo == null) {
+			return null;
+		}
+		return LocalDateTime.now().minusDays(periodo.getDias());
 	}
 
 	/* Rechaza pedidos activos del cliente (EN_ESPERA o EN_PREPARACION). Idempotente. */

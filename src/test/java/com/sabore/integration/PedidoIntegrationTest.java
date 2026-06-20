@@ -1,6 +1,6 @@
 /*
- * Tests HTTP del controlador de pedidos del cliente (CU-C4 Realizar pedido): seguridad
- * (JWT requerido) y contrato del endpoint (cálculo de montos, estados y errores).
+ * Tests HTTP del controlador de pedidos del cliente (CU-C4 Realizar pedido): seguridad,
+ * contrato del endpoint, historial filtrado/paginado y cálculo de montos.
  * Mercado Pago y las notificaciones se mockean para no contactar servicios externos.
  */
 package com.sabore.integration;
@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Set;
 import java.util.UUID;
 
@@ -29,9 +30,12 @@ import com.sabore.auth.JwtService;
 import com.sabore.enums.Departamento;
 import com.sabore.enums.DisponibilidadLocal;
 import com.sabore.enums.EstadoLocal;
+import com.sabore.enums.EstadoPago;
+import com.sabore.enums.EstadoPedido;
 import com.sabore.enums.MetodoPago;
 import com.sabore.pedido.PagoService;
 import com.sabore.pedido.Pedido;
+import com.sabore.pedido.PedidoRepository;
 import com.sabore.plato.Plato;
 import com.sabore.plato.PlatoRepository;
 import com.sabore.usuario.Direccion;
@@ -60,6 +64,9 @@ class PedidoIntegrationTest {
 
 	@Autowired
 	private PlatoRepository platoRepository;
+
+	@Autowired
+	private PedidoRepository pedidoRepository;
 
 	@MockitoBean
 	private PagoService pagoService;
@@ -165,6 +172,87 @@ class PedidoIntegrationTest {
 				.andExpect(jsonPath("$.title").value("Pedido no encontrado"));
 	}
 
+	@Test
+	void listPedidos_sinToken_returnsUnauthorized() throws Exception {
+		mockMvc.perform(get("/clientes/yo/pedidos")).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void listPedidos_estadoPedido_filtraResultados() throws Exception {
+		Cliente cliente = persistCliente(true);
+		Local local = persistLocal(Set.of(MetodoPago.EFECTIVO), 10f, "Local Filtro");
+		persistPedido(cliente, local, EstadoPedido.EN_ESPERA, LocalDateTime.now());
+		persistPedido(cliente, local, EstadoPedido.ENTREGADO, LocalDateTime.now());
+		String token = jwtService.generateToken(cliente.getEmail());
+
+		mockMvc.perform(get("/clientes/yo/pedidos")
+						.param("estadoPedido", "EN_ESPERA")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalElements").value(1))
+				.andExpect(jsonPath("$.content[0].estadoPedido").value("EN_ESPERA"));
+	}
+
+	@Test
+	void listPedidos_periodoUltimaSemana_excluyePedidosViejos() throws Exception {
+		Cliente cliente = persistCliente(true);
+		Local local = persistLocal(Set.of(MetodoPago.EFECTIVO), 10f, "Local Periodo");
+		persistPedido(cliente, local, EstadoPedido.ENTREGADO, LocalDateTime.now().minusDays(10));
+		persistPedido(cliente, local, EstadoPedido.EN_ESPERA, LocalDateTime.now().minusDays(2));
+		String token = jwtService.generateToken(cliente.getEmail());
+
+		mockMvc.perform(get("/clientes/yo/pedidos")
+						.param("periodo", "ULTIMA_SEMANA")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalElements").value(1))
+				.andExpect(jsonPath("$.content[0].estadoPedido").value("EN_ESPERA"));
+	}
+
+	@Test
+	void listPedidos_nombreLocal_filtraPorSubcadena() throws Exception {
+		Cliente cliente = persistCliente(true);
+		Local pizzeria = persistLocal(Set.of(MetodoPago.EFECTIVO), 10f, "Pizzeria Centro");
+		Local burger = persistLocal(Set.of(MetodoPago.EFECTIVO), 10f, "Burger House");
+		persistPedido(cliente, pizzeria, EstadoPedido.ENTREGADO, LocalDateTime.now());
+		persistPedido(cliente, burger, EstadoPedido.ENTREGADO, LocalDateTime.now());
+		String token = jwtService.generateToken(cliente.getEmail());
+
+		mockMvc.perform(get("/clientes/yo/pedidos")
+						.param("nombreLocal", "Pizzeria")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalElements").value(1))
+				.andExpect(jsonPath("$.content[0].nombreLocal").value("Pizzeria Centro"));
+	}
+
+	@Test
+	void listPedidos_paginacion_devuelvePaginasCorrectas() throws Exception {
+		Cliente cliente = persistCliente(true);
+		Local local = persistLocal(Set.of(MetodoPago.EFECTIVO), 10f, "Local Pagina");
+		persistPedido(cliente, local, EstadoPedido.EN_ESPERA, LocalDateTime.now().minusDays(1));
+		persistPedido(cliente, local, EstadoPedido.ENTREGADO, LocalDateTime.now());
+		String token = jwtService.generateToken(cliente.getEmail());
+
+		mockMvc.perform(get("/clientes/yo/pedidos")
+						.param("page", "0")
+						.param("size", "1")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalElements").value(2))
+				.andExpect(jsonPath("$.content.length()").value(1))
+				.andExpect(jsonPath("$.content[0].estadoPedido").value("ENTREGADO"));
+
+		mockMvc.perform(get("/clientes/yo/pedidos")
+						.param("page", "1")
+						.param("size", "1")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalElements").value(2))
+				.andExpect(jsonPath("$.content.length()").value(1))
+				.andExpect(jsonPath("$.content[0].estadoPedido").value("EN_ESPERA"));
+	}
+
 	// ── Helpers de persistencia ───────────────────────────────────────────────
 
 	private Cliente persistCliente(boolean verificado) {
@@ -186,6 +274,10 @@ class PedidoIntegrationTest {
 	}
 
 	private Local persistLocal(Set<MetodoPago> metodos, float precioKM) {
+		return persistLocal(metodos, precioKM, "LocalTest");
+	}
+
+	private Local persistLocal(Set<MetodoPago> metodos, float precioKM, String nombre) {
 		String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
 		String rut = String.format("%012d", Math.abs(UUID.randomUUID().getMostSignificantBits()) % 1_000_000_000_000L);
 		Direccion direccion = new Direccion(Departamento.MONTEVIDEO, "Centro", "Rivera", 200, 2);
@@ -195,7 +287,7 @@ class PedidoIntegrationTest {
 		Local local = new Local(
 				"local-" + suffix + "@test.com",
 				"$2a$10$dummyhashdummyhashdummyhashdummyhashdummy",
-				"LocalTest",
+				nombre,
 				direccion,
 				"Razon Social Test",
 				rut,
@@ -207,6 +299,18 @@ class PedidoIntegrationTest {
 		local.setEstaHabilitado(EstadoLocal.HABILITADO);
 		local.setEstaDisponible(DisponibilidadLocal.DISPONIBLE);
 		return localRepository.save(local);
+	}
+
+	private Pedido persistPedido(
+			Cliente cliente, Local local, EstadoPedido estadoPedido, LocalDateTime fecha) {
+		Pedido pedido = new Pedido(cliente, local, MetodoPago.EFECTIVO);
+		pedido.setFecha(fecha);
+		pedido.setSubtotal(100f);
+		pedido.setCostoEnvio(10f);
+		pedido.setTotal(110f);
+		pedido.setEstadoPedido(estadoPedido);
+		pedido.setEstadoPago(EstadoPago.APROBADO);
+		return pedidoRepository.save(pedido);
 	}
 
 	private Plato persistPlato(Local local, String nombre, float precio) {
