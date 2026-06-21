@@ -147,6 +147,26 @@ Errores habituales del flujo de pedido:
 - Fallo de Mercado Pago (token ausente, preferencia rechazada, `payment_id` inválido, etc.) → `502` (`Error al realizar pago`; sin detalles internos de MP).
 - Pedido inexistente o de otro cliente → `404` (`Pedido no encontrado`).
 
+#### Reclamos del cliente
+
+JWT de rol `CLIENTE`. Controlador: [`ClienteReclamoController`](../src/main/java/com/sabore/postventa/ClienteReclamoController.java). Estados: [`EstadoReclamo`](../src/main/java/com/sabore/enums/EstadoReclamo.java) (`EN_ESPERA`, `PROCESADO`).
+
+> **Breaking change:** los endpoints de reclamo del cliente ya no están en `/reclamos`; usen `/clientes/yo/reclamos`.
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| `POST` | `/clientes/yo/reclamos` | Registrar reclamo. Body [`NewReclamoDTO`](../src/main/java/com/sabore/postventa/NewReclamoDTO.java): `idPedido`, `motivo`. Pedido propio y `estadoPedido=ENTREGADO`. `200 OK` + [`ReclamoSimpleResponse`](../src/main/java/com/sabore/postventa/ReclamoSimpleResponse.java). Estado inicial `EN_ESPERA`. |
+| `GET` | `/clientes/yo/reclamos` | Listado paginado del cliente. `200 OK` + `Page<ReclamoSimpleResponse>`. Query: `estado`, `page`, `size`. |
+| `GET` | `/clientes/yo/reclamos/{id}` | Detalle propio. `200 OK` + [`ReclamoResponse`](../src/main/java/com/sabore/postventa/ReclamoResponse.java) (incluye items del pedido). |
+
+Errores habituales:
+
+- JWT de otro rol (p. ej. `LOCAL`) → `403` (`Solo un cliente puede acceder a este recurso`).
+- Pedido ajeno o inexistente → `404` (`Pedido no encontrado`).
+- Pedido no `ENTREGADO` → `400` (`No se puede añadir a un reclamo a un pedido no completado`).
+- Reclamo duplicado (mismo cliente y pedido) → `409`.
+- Reclamo inexistente o ajeno → `400` (`El reclamo no existe`).
+
 ### Rol LOCAL
 
 JWT de una cuenta con rol `LOCAL`. Perfil y disponibilidad operativa bajo `/locales/yo` ([`LocalController`](../src/main/java/com/sabore/usuario/local/LocalController.java)); menú y promociones en subrutas `/locales/yo/platos` y `/locales/yo/promociones`.
@@ -160,6 +180,18 @@ Mientras `estaHabilitado=BLOQUEADO` (pendiente de aprobación o solicitud rechaz
 | `PUT` | `/locales/yo/disponibilidad/activar` | Marca el local como disponible para pedidos (`estaDisponible=DISPONIBLE`). Sin body. Requiere `EstadoLocal=HABILITADO`. **Idempotente** si ya estaba disponible. |
 | `PUT` | `/locales/yo/disponibilidad/cerrar` | Marca el local como no disponible (`estaDisponible=NO_DISPONIBLE`). Mismas reglas e idempotencia que activar. |
 | `GET` | `/categorias` | Catálogo global de categorías **activas** ordenado por nombre ([`CategoriaController`](../src/main/java/com/sabore/categoria/CategoriaController.java)). `200 OK` + lista de [`CategoriaResponse`](../src/main/java/com/sabore/categoria/CategoriaResponse.java) (`id`, `nombre`, `activa`). Requiere `EstadoLocal=HABILITADO`. Al arrancar, [`CategoriaInitializer`](../src/main/java/com/sabore/categoria/CategoriaInitializer.java) crea las categorías base si la tabla está vacía. |
+
+#### Reclamos del local
+
+Controlador: [`ReclamoController`](../src/main/java/com/sabore/postventa/ReclamoController.java).
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| `GET` | `/reclamos` | Listado paginado de reclamos del local. Query: `estado`, `page`, `size`. `200 OK` + `Page<ReclamoSimpleResponse>`. |
+| `PUT` | `/reclamos/{reclamoId}/estado` | Actualiza estado del reclamo. Body [`UpdateReclamoDTO`](../src/main/java/com/sabore/postventa/UpdateReclamoDTO.java) (`estadoReclamo`). |
+| `GET` | `/reclamos/local/{reclamoId}` | Detalle de un reclamo del local. `200 OK` + `ReclamoResponse`. |
+
+- Reclamo de otro local → `403` (`El local no tiene acceso a este reclamo`).
 
 #### Solicitud de habilitación del local
 
@@ -424,6 +456,24 @@ curl -s "http://localhost:8080/clientes/yo/pedidos?page=0&size=20" \
 
 # Filtros combinables: estado, periodo y nombre del local
 curl -s "http://localhost:8080/clientes/yo/pedidos?estadoPedido=ENTREGADO&periodo=ULTIMO_MES&nombreLocal=pizza&page=0&size=10" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Reclamos del cliente (`TOKEN` de cliente; pedido propio en estado `ENTREGADO`):
+
+```bash
+curl -s -X POST http://localhost:8080/clientes/yo/reclamos \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"idPedido":42,"motivo":"El pedido llegó incompleto"}'
+
+curl -s "http://localhost:8080/clientes/yo/reclamos?page=0&size=20" \
+  -H "Authorization: Bearer $TOKEN"
+
+curl -s "http://localhost:8080/clientes/yo/reclamos?estado=EN_ESPERA" \
+  -H "Authorization: Bearer $TOKEN"
+
+curl -s http://localhost:8080/clientes/yo/reclamos/1 \
   -H "Authorization: Bearer $TOKEN"
 ```
 

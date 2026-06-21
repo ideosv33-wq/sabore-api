@@ -34,6 +34,22 @@ public interface ReclamoRepository extends JpaRepository<Reclamo, Long> {
                                       @Param("estado") EstadoReclamo estado,
                                       Pageable pageable);
 
+    @Query(
+            value = """
+            SELECT r FROM Reclamo r
+            WHERE r.cliente.id = :clienteId
+              AND (:estado IS NULL OR r.estadoReclamo = :estado)
+            ORDER BY r.id DESC
+            """,
+            countQuery = """
+            SELECT COUNT(r) FROM Reclamo r
+            WHERE r.cliente.id = :clienteId
+              AND (:estado IS NULL OR r.estadoReclamo = :estado)
+            """)
+    Page<Reclamo> findByClienteId(@Param("clienteId") Long clienteId,
+                                  @Param("estado") EstadoReclamo estado,
+                                  Pageable pageable);
+
     @Query("SELECT r FROM Reclamo r WHERE r.id = :reclamoId AND r.cliente.id = :clienteId")
     Optional<Reclamo> findByIdAndClienteId(@Param("reclamoId") Long reclamoId, @Param("clienteId") Long clienteId);
 
@@ -44,8 +60,8 @@ public interface ReclamoRepository extends JpaRepository<Reclamo, Long> {
             "JOIN FETCH r.cliente c " +
             "JOIN FETCH r.pedido p " +
             "JOIN FETCH p.local l " +
-            "JOIN FETCH p.items i " +
-            "JOIN FETCH i.plato " +
+            "LEFT JOIN FETCH p.items i " +
+            "LEFT JOIN FETCH i.plato " +
             "WHERE r.id = :reclamoId AND r.cliente.id = :clienteId")
     Optional<Reclamo> findByIdAndClienteIdWithItems(@Param("reclamoId") Long reclamoId,
                                                     @Param("clienteId") Long clienteId);
@@ -54,8 +70,8 @@ public interface ReclamoRepository extends JpaRepository<Reclamo, Long> {
             "JOIN FETCH r.cliente c " +
             "JOIN FETCH r.pedido p " +
             "JOIN FETCH p.local l " +
-            "JOIN FETCH p.items i " +
-            "JOIN FETCH i.plato " +
+            "LEFT JOIN FETCH p.items i " +
+            "LEFT JOIN FETCH i.plato " +
             "WHERE r.id = :reclamoId AND r.pedido.local.id = :localId")
     Optional<Reclamo> findByIdAndLocalIdWithItems(@Param("reclamoId") Long reclamoId,
                                                   @Param("localId") Long localId);
