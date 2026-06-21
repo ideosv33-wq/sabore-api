@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import com.sabore.enums.EstadoPago;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -39,6 +40,22 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long>, PedidoRep
 	List<Pedido> findByClienteIdAndEstadoPedido(
 			@Param("clienteId") Long clienteId, @Param("estadoPedido") EstadoPedido estadoPedido);
 
+	@Query(
+			"""
+			SELECT DISTINCT p FROM Pedido p
+			JOIN FETCH p.local
+			LEFT JOIN FETCH p.items i
+			LEFT JOIN FETCH i.plato
+			WHERE p.local.id = :localId
+				AND (:estadoPedido IS NULL OR p.estadoPedido = :estadoPedido)
+				AND p.estadoPago = :estadoPago
+			ORDER BY p.fecha DESC
+			""")
+	List<Pedido> findByLocalIdAndEstadoPedido(
+			@Param("localId") Long localId,
+			@Param("estadoPedido") EstadoPedido estadoPedido,
+			@Param("estadoPago") EstadoPago estadoPago);
+
 
 	@Query(
 			"SELECT count(p) > 0 " +
@@ -52,5 +69,7 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long>, PedidoRep
 	List<Pedido> findByClienteIdAndEstadoPedidoIn(Long clienteId, Collection<EstadoPedido> estados);
 
 	List<Pedido> findByLocalIdAndEstadoPedidoIn(Long localId, Collection<EstadoPedido> estados);
+
+	Optional<Pedido> findByIdAndLocalId(Long id, Long localId);
 
 }

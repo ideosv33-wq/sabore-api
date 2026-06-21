@@ -5,8 +5,26 @@
  */
 package com.sabore.pedido;
 
+import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+
+import com.itextpdf.kernel.colors.ColorConstants;
+import com.itextpdf.kernel.pdf.canvas.draw.SolidLine;
+import com.itextpdf.layout.borders.Border;
+import com.itextpdf.layout.borders.SolidBorder;
+import com.itextpdf.layout.element.Cell;
+import com.itextpdf.layout.element.LineSeparator;
+import com.itextpdf.layout.properties.HorizontalAlignment;
+import com.itextpdf.layout.properties.TextAlignment;
+import com.itextpdf.layout.properties.UnitValue;
+import com.itextpdf.layout.properties.VerticalAlignment;
+import com.sabore.enums.*;
+import com.sabore.exception.*;
+import com.sabore.usuario.Direccion;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -39,6 +57,16 @@ import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.local.Local;
 import com.sabore.usuario.local.LocalRepository;
 
+
+import com.itextpdf.kernel.pdf.PdfDocument;
+import com.itextpdf.kernel.pdf.PdfWriter;
+import com.itextpdf.layout.Document;
+import com.itextpdf.layout.element.Paragraph;
+import com.itextpdf.layout.element.Table;
+
+import static java.lang.Boolean.FALSE;
+
+
 @Service
 public class PedidoService {
 
@@ -55,6 +83,8 @@ public class PedidoService {
 	private final RoutingAPIsService routingAPIsService;
 	private final PagoService pagoService;
 	private final NotificacionService notificacionService;
+
+
 
 	public PedidoService(
 			PedidoRepository pedidoRepository,
@@ -200,7 +230,94 @@ public class PedidoService {
 		return LocalDateTime.now().minusDays(periodo.getDias());
 	}
 
-	/* Rechaza pedidos activos del cliente (EN_ESPERA o EN_PREPARACION). Idempotente. */
+	/**
+	 * Lista pedidos del local autenticado con filtros opcionales (estado, periodo, nombre del local)
+	 * y paginación. Orden en repositorio: fecha descendente.
+	 */
+	@Transactional(readOnly = true)
+	public Page<PedidoLocalResponse> getPedidosLocalByFilter(String emailLocal, FilterPedidoDTO filtro, Pageable pageable) {
+
+		Local local = localRepository.findByEmail(emailLocal).orElseThrow(() -> new LocalNotFoundException("Local no encontrado"));
+		FilterPedidoDTO criteria = filtro != null ? filtro : new FilterPedidoDTO();
+		LocalDateTime fechaDesde = resolveFechaDesde(criteria.getPeriodo());
+
+		return pedidoRepository
+				.findByLocalWithFilters(
+						local.getId(),
+						criteria.getEstadoPedido(),
+						fechaDesde,
+						criteria.getNombreLocal(),
+						pageable)
+				.map(PedidoLocalResponse::from);
+	}
+
+	/**
+	 * Local autenticado acepta pedidos que tienen estado EN_ESPERA y pago APROBADO.
+	 * Notifica al cliente por mail con comprobante adjunto.
+	 * Pedidos pasan a estado EN_PREPARACION.
+	 */
+	@Transactional
+	public void acceptPedido(String localEmail, Long idPedido, Long tiempoEstimado) throws Exception{
+		Local local = localRepository.findByEmail(localEmail).orElseThrow(() -> new LocalNotFoundException("Local no encontrado"));
+		Pedido pedido = pedidoRepository.findByIdAndLocalId(idPedido, local.getId())
+						.orElseThrow(() -> new PedidoNotFoundException("Pedido no encontradao"));
+
+		validarPedido(pedido);
+		validarLocal(local);
+
+		pedido.setEstadoPedido(EstadoPedido.EN_PREPARACION);
+		pedido.setFechaEntregaEstimada(LocalDateTime.now().plusMinutes(tiempoEstimado));
+
+		byte[] comprobante = generarComprobantePdf(pedido);
+
+		notificacionService.enviarComprobanteCompra(pedido.getCliente().getEmail(), comprobante, idPedido, tiempoEstimado);
+	}
+
+	/**
+	 * Local autenticado rechaza pedidos que tienen estado EN_ESPERA y pago APROBADO.
+	 * Notifica al cliente por mail informando el reembolso mediante dinero de la aplicación.
+	 * Pedidos pasan a estado RECHAZADO.
+	 */
+    @Transactional
+	public void rejectPedido(String localEmail, Long idPedido){
+		Local local = localRepository.findByEmail(localEmail).orElseThrow(() -> new LocalNotFoundException("Local no encontrado"));
+		Pedido pedido = pedidoRepository.findByIdAndLocalId(idPedido, local.getId())
+				.orElseThrow(() -> new PedidoNotFoundException("Pedido no encontradao"));
+		Cliente cliente = pedido.getCliente();
+
+		if(cliente.getEstado() != EstadoUsuario.HABILITADO)
+			throw new UsuarioBloqueadoException("Usuario bloqueado");
+
+		validarPedido(pedido);
+		validarLocal(local);
+
+		pedido.setEstadoPedido(EstadoPedido.RECHAZADO);
+
+		float montoReembolsado = pedido.getTotal() + pedido.getCuponAplicado();
+
+		cliente.setCupon(cliente.getCupon() + montoReembolsado);
+		notificacionService.notifyClientePedidosCanceladosPorLocal(cliente.getEmail(), montoReembolsado);
+
+	}
+
+	/* comprueba estados de pedido */
+	public void validarPedido(Pedido pedido){
+		if(pedido.getEstadoPedido() != EstadoPedido.EN_ESPERA)
+			throw new PedidoEstadoInvalidoException("El estado del pedido debe ser 'EN_ESPERA'");
+
+		if(pedido.getEstadoPago() != EstadoPago.APROBADO)
+			throw new PagoNoAprobadoException("El pago del pedido aun no fue aprobado.");
+	}
+
+	public void validarLocal(Local local){
+		if(local.getEstado() != EstadoUsuario.HABILITADO)
+			throw new UsuarioBloqueadoException("El usuario está bloqueado.");
+		if(local.getEstaHabilitado() != EstadoLocal.HABILITADO)
+			throw new LocalNoHabilitadoException("El local no está habilitado.");
+		if(local.getEstaDisponible() != DisponibilidadLocal.DISPONIBLE)
+			throw new LocalNoHabilitadoException("Local debe estar abierto.");
+	}
+
 	@Transactional
 	public void rejectActivePedidosByClienteId(Long clienteId) {
 		rejectActivePedidos(pedidoRepository.findByClienteIdAndEstadoPedidoIn(clienteId, ESTADOS_RECHAZABLES));
@@ -332,6 +449,203 @@ public class PedidoService {
 	private void notificarLocalNuevoPedido(Pedido pedido) {
 		notificacionService.notifyNuevoPedido(pedido.getLocal().getEmail(), pedido.getId());
 	}
+
+	public byte[] generarComprobantePdf(Pedido pedido) throws Exception {
+		ByteArrayOutputStream baos = new ByteArrayOutputStream();
+
+		PdfWriter writer = new PdfWriter(baos);
+		PdfDocument pdfDoc = new PdfDocument(writer);
+		Document document = new Document(pdfDoc);
+		document.setMargins(40, 40, 40, 40);
+
+		// --- Extracción de variables repetidas ---
+		Local local = pedido.getLocal();
+		Direccion direccionLocal = local.getDireccion();
+		Cliente cliente = pedido.getCliente();
+		Direccion direccionCliente = cliente.getDireccion();
+
+		// --- NUEVA ESTRUCTURA: Encabezado Principal (Branding vs Tipo de Documento) ---
+		Table topHeader = new Table(UnitValue.createPercentArray(new float[]{1, 1}))
+				.setWidth(UnitValue.createPercentValue(100))
+				.setMarginBottom(20);
+
+		// Izquierda: Nombre de la Plataforma
+		Cell cellPlataforma = new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.LEFT);
+		cellPlataforma.add(new Paragraph("Sabore")
+				.setBold()
+				.setFontSize(22)
+				.setFontColor(ColorConstants.DARK_GRAY));
+		cellPlataforma.add(new Paragraph("Comprobante de Compra Online")
+				.setFontSize(11)
+				.setFontColor(ColorConstants.GRAY));
+
+		// Derecha: Número de Comprobante Destacado
+		Cell cellTituloDoc = new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.RIGHT);
+		cellTituloDoc.add(new Paragraph("COMPROBANTE")
+				.setBold()
+				.setFontSize(11)
+				.setFontColor(ColorConstants.GRAY));
+		cellTituloDoc.add(new Paragraph("N° " + pedido.getId())
+				.setBold()
+				.setFontSize(18)
+				.setFontColor(ColorConstants.DARK_GRAY));
+
+		DateTimeFormatter formato = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+		String fechaFormateada = (pedido.getFecha() != null)
+				? pedido.getFecha().format(formato)
+				: LocalDateTime.now().format(formato);
+
+		cellTituloDoc.add(new Paragraph(fechaFormateada).setFontSize(11).setFontColor(ColorConstants.DARK_GRAY).setMarginBottom(10));
+
+
+		topHeader.addCell(cellPlataforma);
+		topHeader.addCell(cellTituloDoc);
+		document.add(topHeader);
+
+		// Línea divisoria superior completa
+		document.add(new LineSeparator(new SolidLine(1f)).setFontColor(ColorConstants.DARK_GRAY).setMarginBottom(20));
+
+		// --- Header de 2 Columnas (Detalles del Local vs. Detalles del Cliente) ---
+		Table datosHeader = new Table(UnitValue.createPercentArray(new float[]{1, 1}))
+				.setWidth(UnitValue.createPercentValue(100));
+
+		// Columna Izquierda: Datos del Comercio (Vendedor)
+		Cell celdaIzq = new Cell()
+				.setBorder(Border.NO_BORDER)
+				.setVerticalAlignment(VerticalAlignment.TOP)
+				.setTextAlignment(TextAlignment.LEFT);
+
+		celdaIzq.add(new Paragraph("COMERCIO").setBold().setFontSize(10).setFontColor(ColorConstants.GRAY).setMarginBottom(2));
+		celdaIzq.add(new Paragraph(local.getNombre()).setBold().setFontSize(12).setFontColor(ColorConstants.DARK_GRAY));
+		celdaIzq.add(new Paragraph(local.getRazonSocial()).setFontSize(11).setFontColor(ColorConstants.GRAY));
+		celdaIzq.add(new Paragraph(direccionLocal.getCalle() + " " +
+				direccionLocal.getApto() + ", " +
+				direccionLocal.getDepartamento()).setFontSize(11).setFontColor(ColorConstants.DARK_GRAY));
+		celdaIzq.add(new Paragraph("RUT: " + local.getRut()).setFontSize(11).setFontColor(ColorConstants.DARK_GRAY));
+
+		// Columna Derecha: Datos de la Fecha y el Cliente (Comprador)
+		Cell celdaDer = new Cell()
+				.setBorder(Border.NO_BORDER)
+				.setVerticalAlignment(VerticalAlignment.TOP)
+				.setTextAlignment(TextAlignment.RIGHT);
+
+//		celdaDer.add(new Paragraph("FECHA Y HORA").setBold().setFontSize(10).setFontColor(ColorConstants.GRAY).setMarginBottom(2));
+
+		celdaDer.add(new Paragraph("CLIENTE").setBold().setFontSize(10).setFontColor(ColorConstants.GRAY).setMarginBottom(2));
+		celdaDer.add(new Paragraph(cliente.getNombre() + " " + cliente.getApellido()).setBold().setFontSize(12).setFontColor(ColorConstants.DARK_GRAY));
+		celdaDer.add(new Paragraph("CI: " + cliente.getCi() + "  |  " + cliente.getEmail()).setFontSize(11).setFontColor(ColorConstants.DARK_GRAY));
+		celdaDer.add(new Paragraph(direccionCliente.getCalle() + " " + direccionCliente.getApto()).setFontSize(11).setFontColor(ColorConstants.DARK_GRAY));
+		celdaDer.add(new Paragraph("Método de Pago: " + pedido.getMetodoPago()).setFontSize(11).setItalic().setFontColor(ColorConstants.DARK_GRAY).setMarginTop(4));
+
+		datosHeader.addCell(celdaIzq);
+		datosHeader.addCell(celdaDer);
+		document.add(datosHeader);
+
+		// --- Tabla de Ítems (Fuentes Agrandadas) ---
+		Table table = new Table(UnitValue.createPercentArray(new float[]{4, 1, 2}))
+				.setWidth(UnitValue.createPercentValue(100))
+				.setHorizontalAlignment(HorizontalAlignment.CENTER)
+				.setMarginTop(40);
+
+		table.addHeaderCell(celdaHeader("Producto", TextAlignment.LEFT));
+		table.addHeaderCell(celdaHeader("Cant.", TextAlignment.CENTER));
+		table.addHeaderCell(celdaHeader("Subtotal", TextAlignment.RIGHT));
+
+		for (ItemPedido item : pedido.getItems()) {
+			int cantidad = item.getCantidad();
+			BigDecimal precioUnitario = BigDecimal.valueOf(item.getPrecioUnitario());
+			BigDecimal subtotalItem = precioUnitario.multiply(BigDecimal.valueOf(cantidad));
+
+			table.addCell(celdaItem(item.getPlato().getNombre(), TextAlignment.LEFT));
+			table.addCell(celdaItem(String.valueOf(cantidad), TextAlignment.CENTER));
+			table.addCell(celdaItem("$ " + subtotalItem.setScale(2, RoundingMode.HALF_UP), TextAlignment.RIGHT));
+		}
+
+		document.add(table);
+
+		// --- Bloque de Totales (Fuentes Agrandadas) ---
+		Table totalTable = new Table(UnitValue.createPercentArray(new float[]{5, 2}))
+				.setWidth(UnitValue.createPercentValue(100))
+				.setHorizontalAlignment(HorizontalAlignment.CENTER)
+				.setMarginTop(15);
+
+		totalTable.addCell(new Cell(1, 2)
+				.setBorder(Border.NO_BORDER)
+				.setBorderTop(new SolidBorder(ColorConstants.GRAY, 0.5f))
+				.setPaddingTop(5));
+
+		totalTable.addCell(celdaLabel("Subtotal:"));
+		totalTable.addCell(celdaValor(pedido.getSubtotal()));
+
+		if (pedido.getCuponAplicado() > 0) {
+			totalTable.addCell(celdaLabel("Descuento (cupón):"));
+			totalTable.addCell(celdaValor(pedido.getCuponAplicado() * -1));
+		}
+
+		totalTable.addCell(celdaLabel("Costo envío:"));
+		totalTable.addCell(celdaValor(pedido.getCostoEnvio()));
+
+		totalTable.addCell(celdaLabel("Propina:"));
+		totalTable.addCell(celdaValor(pedido.getPropina()));
+
+
+		totalTable.addCell(new Cell(1, 2)
+				.setBorder(Border.NO_BORDER)
+				.setBorderTop(new SolidBorder(ColorConstants.GRAY, 0.5f))
+				.setPaddingTop(5));
+
+		totalTable.addCell(new Cell()
+				.add(new Paragraph("Total:").setBold().setFontSize(14).setFontColor(ColorConstants.DARK_GRAY))
+				.setBorder(Border.NO_BORDER)
+				.setTextAlignment(TextAlignment.RIGHT));
+
+		totalTable.addCell(new Cell()
+				.add(new Paragraph("$ " + String.format("%.2f", pedido.getTotal())).setBold().setFontSize(14).setFontColor(ColorConstants.DARK_GRAY))
+				.setBorder(Border.NO_BORDER)
+				.setTextAlignment(TextAlignment.RIGHT));
+
+		document.add(totalTable);
+
+		document.close();
+		return baos.toByteArray();
+	}
+
+// --- Métodos Helper con Fuentes Actualizadas (Base 11pt) ---
+
+	private Cell celdaLabel(String texto) {
+		return new Cell()
+				.add(new Paragraph(texto).setFontSize(11).setFontColor(ColorConstants.DARK_GRAY))
+				.setBorder(Border.NO_BORDER)
+				.setTextAlignment(TextAlignment.RIGHT)
+				.setPaddingBottom(3);
+	}
+
+	private Cell celdaValor(Float valor) {
+		String valorFormateado = (valor != null) ? String.format("%.2f", valor) : "0.00";
+		return new Cell()
+				.add(new Paragraph("$ " + valorFormateado).setFontSize(11).setFontColor(ColorConstants.DARK_GRAY))
+				.setBorder(Border.NO_BORDER)
+				.setTextAlignment(TextAlignment.RIGHT)
+				.setPaddingBottom(3);
+	}
+
+	private Cell celdaHeader(String texto, TextAlignment align) {
+		return new Cell()
+				.add(new Paragraph(texto).setFontSize(12).setBold().setFontColor(ColorConstants.DARK_GRAY))
+				.setBorder(Border.NO_BORDER)
+				.setBorderBottom(new SolidBorder(ColorConstants.DARK_GRAY, 1.5f))
+				.setTextAlignment(align)
+				.setPaddingBottom(6);
+	}
+
+	private Cell celdaItem(String texto, TextAlignment align) {
+		return new Cell()
+				.add(new Paragraph(texto).setFontSize(11).setFontColor(ColorConstants.DARK_GRAY))
+				.setBorder(Border.NO_BORDER)
+				.setTextAlignment(align)
+				.setPaddingTop(6)
+				.setPaddingBottom(6);
+	}	/* Rechaza pedidos activos del cliente (EN_ESPERA o EN_PREPARACION). Idempotente. */
 
 	/*
 	 * Cancela un pedido del cliente autenticado: solo si está EN_ESPERA (el local aún no lo aceptó).

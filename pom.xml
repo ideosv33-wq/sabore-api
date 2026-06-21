@@ -63,6 +63,21 @@
 			<version>${springdoc.version}</version>
 		</dependency>
 
+		<dependency>
+			<groupId>com.itextpdf</groupId>
+			<artifactId>kernel</artifactId>
+			<version>8.0.5</version>
+		</dependency>
+		<dependency>
+			<groupId>com.itextpdf</groupId>
+			<artifactId>layout</artifactId>
+			<version>8.0.5</version>
+		</dependency>
+		<dependency>
+			<groupId>com.itextpdf</groupId>
+			<artifactId>io</artifactId>
+			<version>8.0.5</version>
+		</dependency>
 		<!-- Mercado Pago (Checkout Pro): integración de pagos del CU-C4 Realizar pedido. -->
 		<dependency>
 			<groupId>com.mercadopago</groupId>

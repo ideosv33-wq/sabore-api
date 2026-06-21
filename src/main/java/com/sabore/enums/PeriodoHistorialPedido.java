@@ -8,6 +8,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Schema(description = "Periodo relativo para acotar pedidos por fecha")
 public enum PeriodoHistorialPedido {
 
+	@Schema(description = "Pedidos de las últimos 24 horas")
+	ULTIMAS_24_HORAS(1),
+
 	@Schema(description = "Pedidos de los últimos 7 días")
 	ULTIMA_SEMANA(7),
 

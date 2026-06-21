@@ -1,6 +1,3 @@
-/*
- * Implementación Criteria del historial de pedidos del cliente con filtros y paginación.
- */
 package com.sabore.pedido;
 
 import java.time.LocalDateTime;
@@ -36,13 +33,22 @@ public class PedidoRepositoryImpl implements PedidoRepositoryCustom {
 	private static final String SQL_LOCALES_POR_NOMBRE_POSTGRES =
 			"SELECT id FROM locales WHERE nombre ILIKE '%' || :nombre || '%'";
 
+	private static final String SQL_CLIENTES_POR_NOMBRE_H2 =
+			"SELECT id FROM clientes WHERE LOWER(nombre || ' ' || apellido) LIKE LOWER('%' || :nombre || '%')";
+
+	private static final String SQL_CLIENTES_POR_NOMBRE_POSTGRES =
+			"SELECT id FROM clientes WHERE (nombre || ' ' || apellido) ILIKE '%' || :nombre || '%'";
+
 	@PersistenceContext
 	private EntityManager em;
 
 	@Value("${spring.datasource.url:}")
 	private String datasourceUrl;
 
-	/** Ejecuta la consulta paginada y devuelve la página de entidades Pedido. */
+	// =========================================================================
+	// 1. FLUJO CLIENTE (Devuelve Entidad Pedido)
+	// =========================================================================
+
 	@Override
 	public Page<Pedido> findByClienteWithFilters(
 			Long clienteId,
@@ -52,10 +58,17 @@ public class PedidoRepositoryImpl implements PedidoRepositoryCustom {
 			Pageable pageable) {
 		List<Long> localIds = resolveLocalIdsPorNombre(nombreLocal);
 
+		// Si buscó un nombre y no encontró nada, devolvemos página vacía directo sin ir a la base
+		if (StringUtils.hasText(nombreLocal) && localIds.isEmpty()) {
+			return new PageImpl<>(new ArrayList<>(), pageable, 0);
+		}
+
 		CriteriaBuilder cb = em.getCriteriaBuilder();
 		CriteriaQuery<Pedido> cq = cb.createQuery(Pedido.class);
 		Root<Pedido> root = cq.from(Pedido.class);
-		Join<Pedido, Local> localJoin = root.join("local", JoinType.INNER);
+
+		// Usamos LEFT JOIN para evitar que restrinja filas si no hay filtro de texto activo
+		Join<Pedido, Local> localJoin = root.join("local", JoinType.LEFT);
 
 		Predicate[] predicates =
 				buildPredicates(cb, root, localJoin, clienteId, estadoPedido, fechaDesde, localIds);
@@ -78,7 +91,7 @@ public class PedidoRepositoryImpl implements PedidoRepositoryCustom {
 			List<Long> localIds) {
 		CriteriaQuery<Long> countQuery = cb.createQuery(Long.class);
 		Root<Pedido> root = countQuery.from(Pedido.class);
-		Join<Pedido, Local> localJoin = root.join("local", JoinType.INNER);
+		Join<Pedido, Local> localJoin = root.join("local", JoinType.LEFT);
 
 		Predicate[] predicates =
 				buildPredicates(cb, root, localJoin, clienteId, estadoPedido, fechaDesde, localIds);
@@ -95,24 +108,125 @@ public class PedidoRepositoryImpl implements PedidoRepositoryCustom {
 			LocalDateTime fechaDesde,
 			List<Long> localIds) {
 		List<Predicate> predicates = new ArrayList<>();
+
 		predicates.add(cb.equal(root.get("cliente").get("id"), clienteId));
+
 		if (estadoPedido != null) {
 			predicates.add(cb.equal(root.get("estadoPedido"), estadoPedido));
 		}
 		if (fechaDesde != null) {
 			predicates.add(cb.greaterThanOrEqualTo(root.get("fecha"), fechaDesde));
 		}
-		if (localIds != null) {
+		if (localIds != null && !localIds.isEmpty()) {
 			predicates.add(localJoin.get("id").in(localIds));
 		}
 		return predicates.toArray(Predicate[]::new);
 	}
 
-	/**
-	 * Resuelve ids de locales cuyo nombre comercial contiene el término.
-	 * Postgres: {@code ILIKE} (case-insensitive). H2 (tests): {@code LIKE} case-sensitive.
-	 * {@code null} si no hay filtro por nombre; lista vacía si ningún local coincide.
-	 */
+	// =========================================================================
+	// 2. FLUJO LOCAL (Corregido para devolver Entidad Pedido)
+	// =========================================================================
+// =========================================================================
+	// FLUJO LOCAL
+	// =========================================================================
+
+	@Override
+	public Page<Pedido> findByLocalWithFilters(
+			Long localId,
+			EstadoPedido estadoPedido,
+			LocalDateTime fechaDesde,
+			String nombreCliente,
+			Pageable pageable) {
+
+		List<Long> clienteIds = resolveClienteIdsPorNombre(nombreCliente);
+
+		// Si se filtró por nombre de cliente pero no hubo coincidencias, evitamos la consulta
+		if (StringUtils.hasText(nombreCliente) && (clienteIds == null || clienteIds.isEmpty())) {
+			return new PageImpl<>(new ArrayList<>(), pageable, 0);
+		}
+
+		CriteriaBuilder cb = em.getCriteriaBuilder();
+		CriteriaQuery<Pedido> cq = cb.createQuery(Pedido.class);
+		Root<Pedido> root = cq.from(Pedido.class);
+
+		// El Join solo se acopla si existen IDs de clientes para filtrar
+		Join<Pedido, ?> clienteJoin = null;
+		if (clienteIds != null && !clienteIds.isEmpty()) {
+			clienteJoin = root.join("cliente", JoinType.INNER);
+		}
+
+		Predicate[] predicates =
+				createLocalPredicates(cb, root, clienteJoin, localId, estadoPedido, fechaDesde, clienteIds);
+
+		cq.select(root).where(predicates).orderBy(cb.desc(root.get("fecha")));
+
+		TypedQuery<Pedido> query = em.createQuery(cq);
+		query.setFirstResult((int) pageable.getOffset());
+		query.setMaxResults(pageable.getPageSize());
+
+		List<Pedido> pedidos = query.getResultList();
+		long total = countTotalForLocal(cb, localId, estadoPedido, fechaDesde, clienteIds);
+
+		return new PageImpl<>(pedidos, pageable, total);
+	}
+
+	private long countTotalForLocal(
+			CriteriaBuilder cb,
+			Long localId,
+			EstadoPedido estadoPedido,
+			LocalDateTime fechaDesde,
+			List<Long> clienteIds) {
+
+		CriteriaQuery<Long> countQuery = cb.createQuery(Long.class);
+		Root<Pedido> root = countQuery.from(Pedido.class);
+
+		Join<Pedido, ?> clienteJoin = null;
+		if (clienteIds != null && !clienteIds.isEmpty()) {
+			clienteJoin = root.join("cliente", JoinType.INNER);
+		}
+
+		Predicate[] predicates =
+				createLocalPredicates(cb, root, clienteJoin, localId, estadoPedido, fechaDesde, clienteIds);
+
+		countQuery.select(cb.count(root)).where(predicates);
+		return em.createQuery(countQuery).getSingleResult();
+	}
+
+	private static Predicate[] createLocalPredicates(
+			CriteriaBuilder cb,
+			Root<Pedido> root,
+			Join<Pedido, ?> clienteJoin,
+			Long localId,
+			EstadoPedido estadoPedido,
+			LocalDateTime fechaDesde,
+			List<Long> clienteIds) {
+
+		List<Predicate> predicates = new ArrayList<>();
+
+		// Filtro base requerido
+		predicates.add(cb.equal(root.get("local").get("id"), localId));
+
+		if (estadoPedido != null) {
+			predicates.add(cb.equal(root.get("estadoPedido"), estadoPedido));
+		}
+
+		if (fechaDesde != null) {
+			// Rango adaptado para capturar el día completo sin conflictos de hora/milisegundos
+			LocalDateTime inicioDiaLimite = fechaDesde.toLocalDate().atStartOfDay();
+			LocalDateTime finDiaHoy = LocalDateTime.now().toLocalDate().atTime(23, 59, 59, 999999999);
+			predicates.add(cb.between(root.get("fecha"), inicioDiaLimite, finDiaHoy));
+		}
+
+		if (clienteJoin != null && clienteIds != null && !clienteIds.isEmpty()) {
+			predicates.add(clienteJoin.get("id").in(clienteIds));
+		}
+
+		return predicates.toArray(Predicate[]::new);
+	}
+	// =========================================================================
+	// 3. RESOLUTORES NATIVOS Y UTILS
+	// =========================================================================
+
 	@SuppressWarnings("unchecked")
 	private List<Long> resolveLocalIdsPorNombre(String nombreLocal) {
 		if (!StringUtils.hasText(nombreLocal)) {
@@ -121,6 +235,20 @@ public class PedidoRepositoryImpl implements PedidoRepositoryCustom {
 		String sql = usesH2() ? SQL_LOCALES_POR_NOMBRE_H2 : SQL_LOCALES_POR_NOMBRE_POSTGRES;
 		return em.createNativeQuery(sql)
 				.setParameter("nombre", nombreLocal.trim())
+				.getResultList()
+				.stream()
+				.map(id -> ((Number) id).longValue())
+				.toList();
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Long> resolveClienteIdsPorNombre(String nombreCliente) {
+		if (!StringUtils.hasText(nombreCliente)) {
+			return null;
+		}
+		String sql = usesH2() ? SQL_CLIENTES_POR_NOMBRE_H2 : SQL_CLIENTES_POR_NOMBRE_POSTGRES;
+		return em.createNativeQuery(sql)
+				.setParameter("nombre", nombreCliente.trim())
 				.getResultList()
 				.stream()
 				.map(id -> ((Number) id).longValue())

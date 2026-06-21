@@ -8,6 +8,7 @@ import com.sabore.usuario.cliente.Cliente;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -116,6 +117,17 @@ public class NotificacionService {
         mailSender.send(message);
     }
 
+    public void enviarComprobanteCompra(String emailDestino, byte[] comprobante, Long idPedido, Long demora) throws MessagingException {
+
+        MimeMessage message = mailSender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+        helper.setFrom(mailFrom);
+        helper.setTo(emailDestino);
+        helper.setSubject("Tu comprobante - Sabore");
+        helper.setText(htmlPedidoConfirmadoConComprobante(idPedido, demora), true);
+        helper.addAttachment("eticket-sabore.pdf", new ByteArrayResource(comprobante));
+        mailSender.send(message);
+    }
     // ── Administrador ─────────────────────────────────────────
 
     public void notifyClienteBloqueado(String email, boolean tienePedidosActivos) {
@@ -159,6 +171,7 @@ public class NotificacionService {
             log.warn("No se pudo enviar el correo a {}: {}", email, ex.getMessage());
         }
     }
+
 
     // ── Helpers privados ──────────────────────────────────────
 
@@ -251,4 +264,55 @@ public class NotificacionService {
                 "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>" +
                 "</div></div>";
     }
+    private String htmlPedidoConfirmadoConComprobante(Long idPedido, Long tiempoEstimado) {
+        return "<div style='background:#f4f4f4;padding:2rem 1rem;font-family:Arial,sans-serif;'> "
+                + "<div style='max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #ddd;'>"
+                + ""
+                + "<div style='background:#1a5c3a;padding:2rem 1.5rem;text-align:center;'>"
+                + "<h1 style='color:#fff;font-size:22px;letter-spacing:2px;margin:0;'>SABORE</h1></div>"
+                + ""
+                + "<div style='padding:2rem 1.5rem;'>"
+                + "<h2 style='color:#1a5c3a;font-size:20px;margin-top:0;'>¡Tu pedido está en preparación!</h2>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'>¡Hola! El local ya aceptó tu orden y está preparando tu pedido. "
+                + ""
+                + "<div style='background:#e8f5ee;border:1.5px dashed #1D9E75;border-radius:8px;text-align:center;padding:1.5rem;margin:1.5rem 0;'>"
+                + "<p style='font-size:12px;color:#666;text-transform:uppercase;letter-spacing:1px;margin:0 0 5px;'>Pedido N° " + idPedido + "</p>"
+                + "<p style='font-size:14px;color:#444;margin:0 0 4px;'>Tiempo estimado de llegada</p>"
+                + "<span style='font-size:28px;font-weight:700;color:#0F6E56;'>" + tiempoEstimado + " min</span></div>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'>Adjunto a este correo vas a encontrar el comprobante de compra.</p>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;margin-bottom:0;'>¡Que disfrutes tu comida!</p>"
+                + "</div>"
+                + ""
+                + "<div style='background:#f9f9f9;border-top:1px solid #e0e0e0;padding:1rem 1.5rem;text-align:center;'>"
+                + "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>"
+                + "</div></div>";
+    }
+
+    private String htmlPedidoRechazadoConReembolso(Long idPedido) {
+        return "<div style='background:#f4f4f4;padding:2rem 1rem;font-family:Arial,sans-serif;'> "
+                + "<div style='max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #ddd;'>"
+                + ""
+                + "<div style='background:#bc3b3b;padding:2rem 1.5rem;text-align:center;'>" // 💡 Rojo sutil para alertas
+                + "<h1 style='color:#fff;font-size:22px;letter-spacing:2px;margin:0;'>SABORE</h1></div>"
+                + ""
+                + "<div style='padding:2rem 1.5rem;'>"
+                + "<h2 style='color:#bc3b3b;font-size:20px;margin-top:0;'>Tu pedido no pudo ser aceptado</h2>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'>¡Hola! Lamentamos informarte que el local no pudo procesar tu orden en este momento y el pedido tuvo que ser cancelado.</p>"
+                + ""
+                + "<div style='background:#fdf2f2;border:1.5px dashed #e53e3e;border-radius:8px;text-align:center;padding:1.5rem;margin:1.5rem 0;'>"
+                + "<p style='font-size:12px;color:#666;text-transform:uppercase;letter-spacing:1px;margin:0 0 5px;'>Pedido N° " + idPedido + "</p>"
+                + "<p style='font-size:14px;color:#444;margin:0 0 4px;'>Estado del pago</p>"
+                + "<span style='font-size:22px;font-weight:700;color:#c53030;'>Dinero Reembolsado</span></div>"
+                + ""
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'><strong>¡No te preocupes por tu dinero!</strong> El importe total abonado ya fue acreditado de forma inmediata en la **billetera virtual** de tu cuenta en la aplicación.</p>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'>Vas a poder usar este saldo disponible para cualquier otra compra que realices en Sabore.</p>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;margin-bottom:0;'>Te pedimos disculpas por los inconvenientes ocasionados.</p>"
+                + "</div>"
+                + ""
+                + "<div style='background:#f9f9f9;border-top:1px solid #e0e0e0;padding:1rem 1.5rem;text-align:center;'>"
+                + "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>"
+                + "</div></div>";
+    }
+
+
 }
