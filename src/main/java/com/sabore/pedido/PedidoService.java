@@ -23,6 +23,7 @@ import com.sabore.enums.PeriodoHistorialPedido;
 import com.sabore.enums.Rol;
 import com.sabore.exception.LocalNoHabilitadoException;
 import com.sabore.exception.MetodoPagoNoSoportadoException;
+import com.sabore.exception.PedidoNoCancelableException;
 import com.sabore.exception.PedidoNotFoundException;
 import com.sabore.exception.PlatoNoDisponibleException;
 import com.sabore.exception.PlatoNotFoundException;
@@ -318,5 +319,32 @@ public class PedidoService {
 	/* Avisa al local del pedido (pago confirmado) reutilizando NotificacionService. */
 	private void notificarLocalNuevoPedido(Pedido pedido) {
 		notificacionService.notifyNuevoPedido(pedido.getLocal().getEmail(), pedido.getId());
+	}
+
+	/*
+	 * Cancela un pedido del cliente autenticado: solo si está EN_ESPERA (el local aún no lo aceptó).
+	 * Acredita el valor íntegro del pedido (total + cuponAplicado) al cupón del cliente
+	 * y notifica al local con el email del cliente para que pueda contactarlo.
+	 */
+	@Transactional
+	public PedidoResponse cancelarPedido(String emailCliente, Long idPedido) {
+		Cliente cliente = getClienteByEmail(emailCliente);
+		Pedido pedido = pedidoRepository
+				.findByIdAndClienteId(idPedido, cliente.getId())
+				.orElseThrow(() -> new PedidoNotFoundException("Pedido no encontrado: " + idPedido));
+
+		if (pedido.getEstadoPedido() != EstadoPedido.EN_ESPERA) {
+			throw new PedidoNoCancelableException(
+					"El pedido solo puede cancelarse si está en estado EN_ESPERA");
+		}
+
+		pedido.setEstadoPedido(EstadoPedido.CANCELADO);
+		cliente.setCupon(cliente.getCupon() + pedido.getTotal() + pedido.getCuponAplicado());
+
+		pedido = pedidoRepository.save(pedido);
+		notificacionService.notifyPedidoCanceladoLocal(
+				pedido.getLocal().getEmail(), pedido.getId(), cliente.getEmail());
+
+		return PedidoResponse.from(pedido);
 	}
 }

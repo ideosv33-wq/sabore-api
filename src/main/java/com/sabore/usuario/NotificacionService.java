@@ -62,6 +62,17 @@ public class NotificacionService {
         sendSafely(message, emailLocal);
     }
 
+    public void notifyPedidoCanceladoLocal(String emailLocal, Long pedidoId, String emailCliente) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(mailFrom);
+        message.setTo(emailLocal);
+        message.setSubject("Pedido cancelado - Sabore");
+        message.setText("Hola,\n\nEl pedido #" + pedidoId + " fue cancelado. "
+                + "Podés contactar al cliente al correo: " + emailCliente
+                + "\n\nEl equipo de Sabore");
+        sendSafely(message, emailLocal);
+    }
+
     public void notifyResolucionSolicitud(String emailDestino, EstadoSolicitud resolucion) {
         if (resolucion == EstadoSolicitud.APROBADO) {
             sendResolucionSafely(emailDestino,

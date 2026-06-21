@@ -7,5 +7,6 @@ public enum EstadoPedido {
 	EN_ESPERA,
 	EN_PREPARACION,
 	ENTREGADO,
-	RECHAZADO
+	RECHAZADO,
+	CANCELADO
 }

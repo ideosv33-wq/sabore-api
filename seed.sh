@@ -171,6 +171,7 @@ RESULT_FILE=""
 HTTP_LAST_BODY=""
 LOGIN_LAST_TOKEN=""
 SEED_PLATOS_COUNT=0
+SEED_PEDIDOS_COUNT=0
 
 die() {
   echo "Error: $*" >&2
@@ -324,6 +325,12 @@ json_field() {
   local json="$1"
   local field="$2"
   echo "$json" | sed -n "s/.*\"${field}\":\"\\([^\"]*\\)\".*/\\1/p" | head -1
+}
+
+json_num_field() {
+  local json="$1"
+  local field="$2"
+  echo "$json" | sed -n "s/.*\"${field}\":\([0-9][0-9]*\).*/\1/p" | head -1
 }
 
 json_page_first_id() {
@@ -643,6 +650,49 @@ EOF
   http_request POST "/locales/yo/platos" "201" "$local_token" "$tmp" "multipart" >/dev/null
 }
 
+crear_pedido_api() {
+  local token="$1" local_id="$2" plato_id="$3" metodo="$4"
+  local tmp body
+  tmp="$(mktemp "$TMPDIR_SEED/pedido.XXXXXX.json")"
+  cat >"$tmp" <<EOF
+{"localId":${local_id},"metodoPago":"${metodo}","items":[{"platoId":${plato_id},"cantidad":1}]}
+EOF
+  body="$(http_request POST "/clientes/yo/pedidos" "201" "$token" "$tmp")"
+  json_num_field "$body" "pedidoId"
+}
+
+insertar_pedido_sql() {
+  local email_cliente="$1" email_local="$2"
+  local costo_envio="$3" propina="$4" metodo="$5" estado="$6" plato_offset="${7:-0}"
+  local esc_cli esc_loc
+  esc_cli="$(sql_escape "$email_cliente")"
+  esc_loc="$(sql_escape "$email_local")"
+  psql_query "
+WITH platos_sel AS (
+    SELECT p.id, p.precio
+    FROM platos p
+    JOIN usuarios u ON u.id = p.local_id
+    WHERE u.email = '${esc_loc}' AND p.esta_disponible = true
+    ORDER BY p.id OFFSET ${plato_offset} LIMIT 2
+),
+subtotal_calc AS (SELECT COALESCE(SUM(precio), 0) AS v FROM platos_sel),
+nuevo AS (
+    INSERT INTO pedidos (cliente_id, local_id, fecha, subtotal, costo_envio, total,
+                         cupon_aplicado, propina, metodo_pago, estado_pedido, estado_pago)
+    SELECT
+        (SELECT id FROM usuarios WHERE email = '${esc_cli}'),
+        (SELECT id FROM usuarios WHERE email = '${esc_loc}'),
+        NOW(),
+        subtotal_calc.v, ${costo_envio}, subtotal_calc.v + ${costo_envio} + ${propina},
+        0, ${propina}, '${metodo}', '${estado}', 'APROBADO'
+    FROM subtotal_calc
+    RETURNING id
+)
+INSERT INTO items_pedido (pedido_id, plato_id, cantidad, precio_unitario)
+SELECT nuevo.id, platos_sel.id, 1, platos_sel.precio
+FROM nuevo, platos_sel;" >/dev/null
+}
+
 seed_platos() {
   local local_token="$1"
   local slug="$2"
@@ -743,6 +793,115 @@ seed_local() {
   append_result "$email" "LOCAL" "$platos" "$detalle"
 }
 
+seed_pedidos() {
+  echo
+  echo "--- Pedidos ---"
+
+  local email_c_hab email_local_a email_local_b
+  email_c_hab="$(build_email "c-habilitado")"
+  email_local_a="$(build_email "l-aprobado-hab-disp")"
+  email_local_b="$(build_email "l-aprobado-hab-nodisp")"
+
+  # ─── Tokens e IDs ───
+  echo "  Preparando tokens e IDs ..."
+  login "/login" "$email_c_hab"
+  local TOKEN_C_HAB="$LOGIN_LAST_TOKEN"
+  login "/login-local" "$email_local_a"
+  local TOKEN_LOCAL_A="$LOGIN_LAST_TOKEN"
+  login "/login-local" "$email_local_b"
+  local TOKEN_LOCAL_B="$LOGIN_LAST_TOKEN"
+
+  local LOCAL_A_ID LOCAL_B_ID
+  LOCAL_A_ID="$(psql_query "SELECT id FROM usuarios WHERE email = '$(sql_escape "$email_local_a")';")"
+  LOCAL_B_ID="$(psql_query "SELECT id FROM usuarios WHERE email = '$(sql_escape "$email_local_b")';")"
+
+  local PLATO_A1 PLATO_A2 PLATO_A3 PLATO_B1 PLATO_B2 PLATO_B3
+  PLATO_A1="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_A_ID} AND esta_disponible = true ORDER BY id OFFSET 0 LIMIT 1;")"
+  PLATO_A2="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_A_ID} AND esta_disponible = true ORDER BY id OFFSET 1 LIMIT 1;")"
+  PLATO_A3="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_A_ID} AND esta_disponible = true ORDER BY id OFFSET 2 LIMIT 1;")"
+  PLATO_B1="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_B_ID} AND esta_disponible = true ORDER BY id OFFSET 0 LIMIT 1;")"
+  PLATO_B2="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_B_ID} AND esta_disponible = true ORDER BY id OFFSET 1 LIMIT 1;")"
+  PLATO_B3="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_B_ID} AND esta_disponible = true ORDER BY id OFFSET 2 LIMIT 1;")"
+
+  # ─── Pedidos TEST: c-habilitado en l-aprobado-hab-disp (vía API) ───
+  # Un pedido en cada uno de los 5 estados posibles.
+  echo "  Creando pedidos test de $email_c_hab en l-aprobado-hab-disp ..."
+  local ID_PE ID_PP ID_PEN ID_PR ID_PC
+  ID_PE="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A1" "EFECTIVO")"  # → EN_ESPERA
+  ID_PP="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → EN_PREPARACION
+  ID_PEN="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A3" "CREDITO")"   # → ENTREGADO
+  ID_PR="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A1" "EFECTIVO")"  # → RECHAZADO
+  ID_PC="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → CANCELADO (local cancela)
+  http_request PATCH "/locales/yo/pedidos/${ID_PC}/cancelar" "200" "$TOKEN_LOCAL_A" >/dev/null
+
+  # ─── Pedidos c-habilitado en l-aprobado-hab-nodisp (activar disponibilidad temporalmente) ───
+  echo "  Creando pedidos de $email_c_hab en l-aprobado-hab-nodisp ..."
+  http_request PUT "/locales/yo/disponibilidad/activar" "200" "$TOKEN_LOCAL_B" >/dev/null
+  local B_ID1 B_ID2 B_ID3 B_ID4 B_ID5
+  B_ID1="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_B_ID" "$PLATO_B1" "EFECTIVO")"
+  B_ID2="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_B_ID" "$PLATO_B2" "DEBITO")"
+  B_ID3="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_B_ID" "$PLATO_B3" "CREDITO")"
+  B_ID4="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_B_ID" "$PLATO_B1" "EFECTIVO")"
+  B_ID5="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_B_ID" "$PLATO_B2" "DEBITO")"
+  http_request PUT "/locales/yo/disponibilidad/cerrar" "200" "$TOKEN_LOCAL_B" >/dev/null
+
+  # ─── SQL: actualizar estados de pedidos API ───
+  echo "  Actualizando estados ..."
+  psql_query "UPDATE pedidos SET estado_pedido = 'EN_PREPARACION' WHERE id = ${ID_PP};"  >/dev/null
+  psql_query "UPDATE pedidos SET estado_pedido = 'ENTREGADO'      WHERE id = ${ID_PEN};" >/dev/null
+  psql_query "UPDATE pedidos SET estado_pedido = 'RECHAZADO'      WHERE id = ${ID_PR};"  >/dev/null
+  psql_query "UPDATE pedidos SET estado_pedido = 'ENTREGADO'      WHERE id = ${B_ID1};"  >/dev/null
+  psql_query "UPDATE pedidos SET estado_pedido = 'ENTREGADO'      WHERE id = ${B_ID2};"  >/dev/null
+  psql_query "UPDATE pedidos SET estado_pedido = 'RECHAZADO'      WHERE id = ${B_ID3};"  >/dev/null
+  psql_query "UPDATE pedidos SET estado_pedido = 'CANCELADO'      WHERE id = ${B_ID4};"  >/dev/null
+
+  # ─── SQL: bulk insert para los otros 3 clientes (30 pedidos) ───
+  echo "  Insertando pedidos via BD para otros clientes ..."
+  local email_c_noveri email_c_bloq email_c_bloq_noveri
+  email_c_noveri="$(build_email "c-noverificado")"
+  email_c_bloq="$(build_email "c-bloqueado")"
+  email_c_bloq_noveri="$(build_email "c-bloqueado-noverificado")"
+
+  # c-noverificado — local A (5)
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 35.5 0  "EFECTIVO" "ENTREGADO"       0
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 42.0 0  "DEBITO"   "ENTREGADO"       2
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 28.5 0  "CREDITO"  "RECHAZADO"       4
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 50.0 30 "EFECTIVO" "CANCELADO"       6
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 33.0 0  "DEBITO"   "EN_PREPARACION"  8
+  # c-noverificado — local B (5)
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_b" 40.0 0  "EFECTIVO" "ENTREGADO"       0
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_b" 45.5 0  "CREDITO"  "ENTREGADO"       2
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_b" 32.0 0  "DEBITO"   "RECHAZADO"       4
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_b" 55.0 0  "EFECTIVO" "CANCELADO"       6
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_b" 38.0 0  "CREDITO"  "EN_ESPERA"       8
+  # c-bloqueado — local A (5)
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_a" 30.0 0  "EFECTIVO" "ENTREGADO"       0
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_a" 48.0 0  "DEBITO"   "ENTREGADO"       2
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_a" 35.0 0  "CREDITO"  "RECHAZADO"       4
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_a" 42.5 50 "EFECTIVO" "RECHAZADO"       6
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_a" 28.0 0  "DEBITO"   "CANCELADO"       8
+  # c-bloqueado — local B (5)
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 37.5 0  "EFECTIVO" "ENTREGADO"       0
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 43.0 0  "CREDITO"  "RECHAZADO"       2
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 31.0 0  "DEBITO"   "RECHAZADO"       4
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 52.0 0  "EFECTIVO" "CANCELADO"       6
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 36.0 0  "CREDITO"  "EN_PREPARACION"  8
+  # c-bloqueado-noverificado — local A (5)
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_a" 32.0 0  "EFECTIVO" "ENTREGADO"       0
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_a" 46.5 0  "DEBITO"   "ENTREGADO"       2
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_a" 29.0 0  "CREDITO"  "ENTREGADO"       4
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_a" 41.0 0  "EFECTIVO" "RECHAZADO"       6
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_a" 26.5 0  "DEBITO"   "CANCELADO"       8
+  # c-bloqueado-noverificado — local B (5)
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_b" 39.0 0  "EFECTIVO" "ENTREGADO"       0
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_b" 44.0 0  "CREDITO"  "RECHAZADO"       2
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_b" 33.5 0  "DEBITO"   "CANCELADO"       4
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_b" 48.0 0  "EFECTIVO" "CANCELADO"       6
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_b" 37.0 0  "CREDITO"  "EN_ESPERA"       8
+
+  SEED_PEDIDOS_COUNT=40
+}
+
 assert_prerrequisitos() {
   local pattern esc existentes count
   if [[ -n "$USE_PLUS_EMAIL" ]]; then
@@ -775,7 +934,7 @@ print_resumen() {
     total_platos=$((total_platos + platos))
   done <"$RESULT_FILE"
   echo
-  echo "Total: ${total_usuarios} usuarios, ${total_platos} platos creados."
+  echo "Total: ${total_usuarios} usuarios, ${total_platos} platos, ${SEED_PEDIDOS_COUNT} pedidos creados."
 }
 
 ADMIN_TOKEN=""
@@ -822,6 +981,8 @@ main() {
   seed_local "l-aprobado-hab-nodisp" aprobado false false
   seed_local "l-aprobado-bloq-disp" aprobado true true
   seed_local "l-aprobado-bloq-nodisp" aprobado true false
+
+  seed_pedidos
 
   print_resumen
 }
