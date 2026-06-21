@@ -33,8 +33,12 @@ chmod +x seed.sh   # una sola vez
 
 ./seed.sh --env .env
 
+# Seed mínimo para desarrollo rápido:
+./seed.sh --quick --env .env
+
 # Plus-addressing con tu email real (ej. Gmail):
 ./seed.sh --email tu@gmail.com --env .env
+./seed.sh --quick --email tu@gmail.com --env .env
 ```
 
 ### Opciones
@@ -42,6 +46,7 @@ chmod +x seed.sh   # una sola vez
 | Flag | Obligatorio | Descripción |
 |------|-------------|-------------|
 | `--env` | Sí | Ruta al `.env` del repo |
+| `--quick` | No | Seed mínimo: solo `c-habilitado` y `l-aprobado-hab-disp` con 5 pedidos (uno por estado). Mucho más rápido para desarrollo. Compatible con `--email`. |
 | `--email` | No | Activa plus-addressing: `tu+<slug>@dominio`. Sin flag: `<slug>@sabore.com` |
 | `--base-url` | No | URL de la API (default: `APP_BASE_URL` o `http://localhost:8080`) |
 | `--admin-email` | No | Admin (default: `APP_ADMIN_EMAIL` o `admin@sabore.com`) |
@@ -177,11 +182,27 @@ Todos los locales seed aceptan **DEBITO**, **CREDITO**, **EFECTIVO** y **MERCADO
 
 ---
 
-## Pedidos (40)
+## Pedidos
+
+### Modo `--quick` (5 pedidos)
+
+Solo `c-habilitado` contra `l-aprobado-hab-disp`, uno por cada estado:
+
+| Estado | Método de pago |
+|--------|---------------|
+| EN_ESPERA | EFECTIVO |
+| EN_PREPARACION | DEBITO |
+| ENTREGADO | CREDITO |
+| RECHAZADO | EFECTIVO |
+| CANCELADO | DEBITO |
+
+El CANCELADO lo genera el propio cliente vía `PATCH /clientes/yo/pedidos/{id}/cancelar`. Los demás estados intermedios se fijan directamente en BD.
+
+### Modo completo (40 pedidos)
 
 **40 pedidos** entre los 4 clientes y los 2 locales APROBADO + HABILITADO (`l-aprobado-hab-disp` y `l-aprobado-hab-nodisp`). Las fechas reflejan el momento real de ejecución del script.
 
-### Distribución por cliente
+#### Distribución por cliente
 
 | Cliente | Local | Pedidos | Estados |
 |---------|-------|---------|---------|
@@ -194,24 +215,12 @@ Todos los locales seed aceptan **DEBITO**, **CREDITO**, **EFECTIVO** y **MERCADO
 | `c-bloqueado-noverificado` | `l-aprobado-hab-disp` | 5 | ENTREGADO ×3, RECHAZADO, CANCELADO |
 | `c-bloqueado-noverificado` | `l-aprobado-hab-nodisp` | 5 | ENTREGADO, RECHAZADO, CANCELADO ×2, EN_ESPERA |
 
-### Usuario de test (c-habilitado en l-aprobado-hab-disp)
+#### Cómo se generan los pedidos
 
-Los 5 pedidos de `c-habilitado` en `l-aprobado-hab-disp` cubren **exactamente uno por cada estado posible**. Son útiles para probar todos los flujos de la pantalla de historial:
-
-| Estado | Método de pago |
-|--------|---------------|
-| EN_ESPERA | EFECTIVO |
-| EN_PREPARACION | DEBITO |
-| ENTREGADO | CREDITO |
-| RECHAZADO | EFECTIVO |
-| CANCELADO | DEBITO |
-
-### Cómo se generan los pedidos
-
-- **c-habilitado en `l-aprobado-hab-disp` (10 pedidos, 5 con API):** Los 5 pedidos test se crean vía `POST /clientes/yo/pedidos`. El estado CANCELADO lo produce el local mediante `PATCH /locales/yo/pedidos/{id}/cancelar`; los estados EN_PREPARACION, ENTREGADO y RECHAZADO se fijan directamente en BD.
+- **c-habilitado en `l-aprobado-hab-disp` (5 pedidos, API):** Los pedidos test se crean vía `POST /clientes/yo/pedidos`. El CANCELADO lo produce el cliente con `PATCH /clientes/yo/pedidos/{id}/cancelar`; EN_PREPARACION, ENTREGADO y RECHAZADO se fijan en BD.
 - **c-habilitado en `l-aprobado-hab-nodisp` (5 pedidos, API):** El script activa temporalmente la disponibilidad de ese local (`PUT /locales/yo/disponibilidad/activar`), crea los 5 pedidos y la desactiva de nuevo (`/cerrar`). El local vuelve a su estado NO_DISPONIBLE al finalizar.
 - **Otros 3 clientes (30 pedidos, BD):** Los clientes bloqueados o no verificados no pueden autenticarse, por lo que sus pedidos se insertan directamente con `INSERT INTO pedidos` + `items_pedido`. Los precios se calculan desde los platos reales en BD para mantener consistencia de datos.
-- **Fechas:** Todos los pedidos (tanto los creados vía API como los insertados directamente en BD) conservan la fecha real del momento de ejecución del script.
+- **Fechas:** Todos los pedidos conservan la fecha real del momento de ejecución del script.
 
 ---
 
