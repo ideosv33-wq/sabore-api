@@ -275,7 +275,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(ClienteYaCalificoEseLocal.class)
 	ResponseEntity<ProblemDetail> handleClienteYaCalificoEseLocal(ClienteYaCalificoEseLocal ex) {
-		// No se exponen detalles internos de Mercado Pago al usuario (flujo "Error al realizar pago").
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
 		pd.setTitle("Cliente ya calificó ese local");
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
@@ -283,7 +282,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(CalificacionNoPerteneceACliente.class)
 	ResponseEntity<ProblemDetail> handleCalificacionNoPerteneceACliente(CalificacionNoPerteneceACliente ex) {
-		// No se exponen detalles internos de Mercado Pago al usuario (flujo "Error al realizar pago").
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
 		pd.setTitle("Calificacion no le pertenece al cliente");
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
@@ -291,10 +289,23 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(PedidoEntregadoNotFoundException.class)
 	ResponseEntity<ProblemDetail> handlePedidoEntregadoNotFound(PedidoEntregadoNotFoundException ex) {
-		// No se exponen detalles internos de Mercado Pago al usuario (flujo "Error al realizar pago").
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
-		pd.setTitle("Cliente no puede calificar el local");
+		pd.setTitle("No se encontro un pedido con estado entregado");
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+	}
+
+	@ExceptionHandler(PagoNoAprobadoException.class)
+	ResponseEntity<ProblemDetail> handlePagoNoAprobadoException(PagoNoAprobadoException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		pd.setTitle("El pago del pedido no fue aprobado aun.");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+
+	@ExceptionHandler(PedidoEstadoInvalidoException.class)
+	ResponseEntity<ProblemDetail> handlePedidoEstadoInvalidoException(PedidoEstadoInvalidoException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		pd.setTitle("El estado del pedido es invalido.");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
 	}
 
 	@Override

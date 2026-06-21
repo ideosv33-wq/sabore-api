@@ -8,6 +8,7 @@ import com.sabore.usuario.cliente.Cliente;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -102,6 +103,18 @@ public class NotificacionService {
         helper.setSubject("Código de verificación - Sabore");
         helper.setText(htmlCodigoVerificacion(nuevoCodigo.getCodigo()), true);
 
+        mailSender.send(message);
+    }
+
+    public void enviarComprobanteCompra(String emailDestino, byte[] comprobante) throws MessagingException{
+
+        MimeMessage message = mailSender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8") ;
+        helper.setFrom(mailFrom);
+        helper.setTo(emailDestino);
+        helper.setSubject("Tu comprobante - Sabore");
+        helper.setText("Adjuntamos el e-ticket de tu compra.", true);
+        helper.addAttachment("eticket-sabore.pdf", new ByteArrayResource(comprobante));
         mailSender.send(message);
     }
 

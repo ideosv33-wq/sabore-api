@@ -46,6 +46,9 @@ public class Pedido {
 	@Column(name = "fecha", nullable = false)
 	private LocalDateTime fecha;
 
+	@Column(name = "fecha_estimada_entrega", nullable = true)
+	private LocalDateTime fechaEntregaEstimada;
+
 	@Column(name = "subtotal", nullable = false)
 	private float subtotal;
 
@@ -218,5 +221,13 @@ public class Pedido {
 
 	public void setItems(List<ItemPedido> items) {
 		this.items = items != null ? new ArrayList<>(items) : new ArrayList<>();
+	}
+
+	public LocalDateTime getFechaEntregaEstimada() {
+		return fechaEntregaEstimada;
+	}
+
+	public void setFechaEntregaEstimada(LocalDateTime fechaEntregaEstimada) {
+		this.fechaEntregaEstimada = fechaEntregaEstimada;
 	}
 }
