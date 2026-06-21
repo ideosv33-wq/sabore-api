@@ -36,11 +36,11 @@ public class FavoritoService {
 
         // 1. Fetch Cliente
         Cliente cliente = clienteRepository.findByEmail(clienteEmail)
-                .orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: " + clienteEmail));
+                .orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado"));
 
         // 2. Fetch Plato
         Plato plato = platoRepository.findById(platoId)
-                .orElseThrow(() -> new PlatoNotFoundException("Plato no encontrado: " + platoId));
+                .orElseThrow(() -> new PlatoNotFoundException("Plato no encontrado"));
 
         // 3. Esto es para que no se puedan mandar ids de platos no validas
         if (!plato.isEstaDisponible()) {
@@ -72,11 +72,11 @@ public class FavoritoService {
     public FavoritoResponse removeFavorito(String clienteEmail, Long platoId) {
         // 1. Fetch Cliente
         Cliente cliente = clienteRepository.findByEmail(clienteEmail)
-                .orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: " + clienteEmail));
+                .orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado"));
 
         // 2. Fetch Plato
         Plato plato = platoRepository.findById(platoId)
-                .orElseThrow(() -> new PlatoNotFoundException("Plato no encontrado: " + platoId));
+                .orElseThrow(() -> new PlatoNotFoundException("Plato no encontrado"));
 
         // 3. Agarro el favorito favorito antes de eliminarlo asi lo puede volver
         Favorito favorito = favoritoRepository.findByClienteAndPlato(cliente, plato)
@@ -92,7 +92,7 @@ public class FavoritoService {
     @Transactional(readOnly = true)
     public Page<PlatoResponse> getFavoritoPlatos(String clienteEmail, Pageable pageable) {
         Cliente cliente = clienteRepository.findByEmail(clienteEmail)
-                .orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: " + clienteEmail));
+                .orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado"));
 
         return favoritoRepository.findAllByClienteWithPlato(cliente, pageable)
                 .map(favorito -> PlatoResponse.from(favorito.getPlato(), imagenUrlForCliente(favorito.getPlato().getId())));
@@ -113,4 +113,8 @@ public class FavoritoService {
             );
         }
     }
+
+
+
+
 }
