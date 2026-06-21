@@ -2,15 +2,17 @@ package com.sabore.postventa;
 
 import com.sabore.enums.EstadoPedido;
 import com.sabore.enums.EstadoReclamo;
+import com.sabore.enums.Rol;
 import com.sabore.exception.*;
 import com.sabore.pedido.ItemPedidoResponse;
 import com.sabore.pedido.Pedido;
 import com.sabore.pedido.PedidoRepository;
+import com.sabore.usuario.Usuario;
+import com.sabore.usuario.UsuarioRepository;
 import com.sabore.usuario.cliente.Cliente;
-import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.local.Local;
 import com.sabore.usuario.local.LocalRepository;
-import org.hibernate.Hibernate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
@@ -23,16 +25,16 @@ import java.util.Optional;
 public class ReclamoService {
 
     private final ReclamoRepository reclamoRepository;
-    private final ClienteRepository clienteRepository;
+    private final UsuarioRepository usuarioRepository;
     private final PedidoRepository pedidoRepository;
     private final LocalRepository localRepository;
 
     public ReclamoService(ReclamoRepository reclamoRepository,
-                          ClienteRepository clienteRepository,
+                          UsuarioRepository usuarioRepository,
                           PedidoRepository pedidoRepository,
                           LocalRepository localRepository){
         this.reclamoRepository = reclamoRepository;
-        this.clienteRepository = clienteRepository;
+        this.usuarioRepository = usuarioRepository;
         this.pedidoRepository = pedidoRepository;
         this.localRepository = localRepository;
     }
@@ -46,8 +48,7 @@ public class ReclamoService {
         String motivo = newReclamoDTO.motivo;
 
         // asegura cliente es dueno del pedido que reclama
-        Cliente cliente = clienteRepository.findByEmail(clienteEmail)
-                .orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado"));
+        Cliente cliente = getClienteByEmailOrDeny(clienteEmail);
         Optional<Pedido> pedidoOptional = pedidoRepository.findByIdAndClienteId(idPedido, cliente.getId());
         if(pedidoOptional.isEmpty()){
             throw new PedidoNotFoundException("El pedido no existe para este cliente");
@@ -96,10 +97,24 @@ public class ReclamoService {
     }
 
     @Transactional(readOnly = true)
+    public Page<ReclamoSimpleResponse> getReclamosCliente(
+            String clienteEmail, EstadoReclamo estado, Pageable pageable) {
+
+        Cliente cliente = getClienteByEmailOrDeny(clienteEmail);
+
+        return reclamoRepository.findByClienteId(cliente.getId(), estado, pageable)
+                .map(reclamo -> new ReclamoSimpleResponse(
+                        reclamo.getId(),
+                        reclamo.getPedido().getId(),
+                        reclamo.getMotivo(),
+                        reclamo.getEstadoReclamo(),
+                        reclamo.getCliente().getNombre()));
+    }
+
+    @Transactional(readOnly = true)
     public ReclamoResponse getReclamoForCliente(String clienteEmail, Long reclamoId) {
 
-        Cliente cliente = clienteRepository.findByEmail(clienteEmail)
-                .orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado"));
+        Cliente cliente = getClienteByEmailOrDeny(clienteEmail);
 
         Reclamo reclamo = reclamoRepository.findByIdAndClienteIdWithItems(reclamoId, cliente.getId())
                 .orElseThrow(() -> new ReclamoNotFoundException("El reclamo no existe"));
@@ -158,5 +173,16 @@ public class ReclamoService {
                         .map(ItemPedidoResponse::from)
                         .toList()
         );
+    }
+
+    private Cliente getClienteByEmailOrDeny(String principalEmail) {
+        String email = principalEmail.trim().toLowerCase();
+        Usuario usuario = usuarioRepository
+                .findByEmail(email)
+                .orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: " + email));
+        if (usuario.getRol() != Rol.CLIENTE || !(usuario instanceof Cliente cliente)) {
+            throw new AccessDeniedException("Solo un cliente puede acceder a este recurso");
+        }
+        return cliente;
     }
 }
