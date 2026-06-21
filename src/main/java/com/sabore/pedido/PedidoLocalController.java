@@ -53,9 +53,9 @@ public class PedidoLocalController {
             summary = "Aceptar pedido.",
             description = "Acepta pedido modificando su estado a EN_PREPARACION. Notifica por mail con comprobante adjunto"
     )
-    public void acceptPedido(@RequestParam Long pedidoId,
-                                                  @RequestParam Long demoraEstimada,
-                                                  @AuthenticationPrincipal String email) throws Exception{
+    public void acceptPedido(@PathVariable("id") Long pedidoId,
+                             @RequestParam Long demoraEstimada,
+                             @AuthenticationPrincipal String email) throws Exception {
         pedidoService.acceptPedido(email, pedidoId, demoraEstimada);
     }
 
@@ -67,10 +67,9 @@ public class PedidoLocalController {
                     "Reembolsa al ciente TOTAL + Cupon aplicado." +
                     "Notifica por mail rechazo y reembolso."
     )
-    public void rejectPedido(@RequestParam Long pedidoId,
-                             @AuthenticationPrincipal String email){
+    public void rejectPedido(@PathVariable("id") Long pedidoId,
+                             @AuthenticationPrincipal String email) {
         pedidoService.rejectPedido(email, pedidoId);
     }
-
 
 }

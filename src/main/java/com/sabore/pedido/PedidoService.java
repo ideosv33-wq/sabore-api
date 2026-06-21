@@ -467,7 +467,7 @@ public class PedidoService {
 		// --- NUEVA ESTRUCTURA: Encabezado Principal (Branding vs Tipo de Documento) ---
 		Table topHeader = new Table(UnitValue.createPercentArray(new float[]{1, 1}))
 				.setWidth(UnitValue.createPercentValue(100))
-				.setMarginBottom(15);
+				.setMarginBottom(20);
 
 		// Izquierda: Nombre de la Plataforma
 		Cell cellPlataforma = new Cell().setBorder(Border.NO_BORDER).setTextAlignment(TextAlignment.LEFT);
@@ -489,6 +489,14 @@ public class PedidoService {
 				.setBold()
 				.setFontSize(18)
 				.setFontColor(ColorConstants.DARK_GRAY));
+
+		DateTimeFormatter formato = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+		String fechaFormateada = (pedido.getFecha() != null)
+				? pedido.getFecha().format(formato)
+				: LocalDateTime.now().format(formato);
+
+		cellTituloDoc.add(new Paragraph(fechaFormateada).setFontSize(11).setFontColor(ColorConstants.DARK_GRAY).setMarginBottom(10));
+
 
 		topHeader.addCell(cellPlataforma);
 		topHeader.addCell(cellTituloDoc);
@@ -521,13 +529,7 @@ public class PedidoService {
 				.setVerticalAlignment(VerticalAlignment.TOP)
 				.setTextAlignment(TextAlignment.RIGHT);
 
-		DateTimeFormatter formato = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
-		String fechaFormateada = (pedido.getFecha() != null)
-				? pedido.getFecha().format(formato)
-				: LocalDateTime.now().format(formato);
-
-		celdaDer.add(new Paragraph("FECHA Y HORA").setBold().setFontSize(10).setFontColor(ColorConstants.GRAY).setMarginBottom(2));
-		celdaDer.add(new Paragraph(fechaFormateada).setFontSize(11).setFontColor(ColorConstants.DARK_GRAY).setMarginBottom(10));
+//		celdaDer.add(new Paragraph("FECHA Y HORA").setBold().setFontSize(10).setFontColor(ColorConstants.GRAY).setMarginBottom(2));
 
 		celdaDer.add(new Paragraph("CLIENTE").setBold().setFontSize(10).setFontColor(ColorConstants.GRAY).setMarginBottom(2));
 		celdaDer.add(new Paragraph(cliente.getNombre() + " " + cliente.getApellido()).setBold().setFontSize(12).setFontColor(ColorConstants.DARK_GRAY));
@@ -539,13 +541,11 @@ public class PedidoService {
 		datosHeader.addCell(celdaDer);
 		document.add(datosHeader);
 
-		// Separador sutil antes de los productos
-		document.add(new LineSeparator(new SolidLine(0.5f)).setFontColor(ColorConstants.GRAY).setMarginTop(20).setMarginBottom(20));
-
 		// --- Tabla de Ítems (Fuentes Agrandadas) ---
 		Table table = new Table(UnitValue.createPercentArray(new float[]{4, 1, 2}))
 				.setWidth(UnitValue.createPercentValue(100))
-				.setHorizontalAlignment(HorizontalAlignment.CENTER);
+				.setHorizontalAlignment(HorizontalAlignment.CENTER)
+				.setMarginTop(40);
 
 		table.addHeaderCell(celdaHeader("Producto", TextAlignment.LEFT));
 		table.addHeaderCell(celdaHeader("Cant.", TextAlignment.CENTER));
@@ -587,6 +587,7 @@ public class PedidoService {
 
 		totalTable.addCell(celdaLabel("Propina:"));
 		totalTable.addCell(celdaValor(pedido.getPropina()));
+
 
 		totalTable.addCell(new Cell(1, 2)
 				.setBorder(Border.NO_BORDER)
