@@ -113,7 +113,7 @@ public class NotificacionService {
         helper.setFrom(mailFrom);
         helper.setTo(emailDestino);
         helper.setSubject("Tu comprobante - Sabore");
-        helper.setText(htmlPedidoConfirmado(), true);
+        helper.setText(htmlPedidoConfirmadoConComprobante(idPedido, demora), true);
         helper.addAttachment("eticket-sabore.pdf", new ByteArrayResource(comprobante));
         mailSender.send(message);
     }
@@ -160,6 +160,7 @@ public class NotificacionService {
             log.warn("No se pudo enviar el correo a {}: {}", email, ex.getMessage());
         }
     }
+
 
     // ── Helpers privados ──────────────────────────────────────
 
@@ -261,14 +262,13 @@ public class NotificacionService {
                 + ""
                 + "<div style='padding:2rem 1.5rem;'>"
                 + "<h2 style='color:#1a5c3a;font-size:20px;margin-top:0;'>¡Tu pedido está en preparación!</h2>"
-                + "<p style='color:#444;font-size:14px;line-height:1.6;'>¡Hola! El local ya aceptó tu orden y se encuentra cocinando tus platos. "
-                + "A continuación podés revisar el tiempo estimado de entrega:</p>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'>¡Hola! El local ya aceptó tu orden y está preparando tu pedido. "
                 + ""
                 + "<div style='background:#e8f5ee;border:1.5px dashed #1D9E75;border-radius:8px;text-align:center;padding:1.5rem;margin:1.5rem 0;'>"
                 + "<p style='font-size:12px;color:#666;text-transform:uppercase;letter-spacing:1px;margin:0 0 5px;'>Pedido N° " + idPedido + "</p>"
                 + "<p style='font-size:14px;color:#444;margin:0 0 4px;'>Tiempo estimado de llegada</p>"
                 + "<span style='font-size:28px;font-weight:700;color:#0F6E56;'>" + tiempoEstimado + " min</span></div>"
-                + "<p style='color:#444;font-size:14px;line-height:1.6;'>Adjunto a este correo vas a encontrar el **comprobante oficial de compra** en formato PDF con el desglose de tu pago.</p>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'>Adjunto a este correo vas a encontrar el comprobante de compra.</p>"
                 + "<p style='color:#444;font-size:14px;line-height:1.6;margin-bottom:0;'>¡Que disfrutes tu comida!</p>"
                 + "</div>"
                 + ""
@@ -276,4 +276,32 @@ public class NotificacionService {
                 + "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>"
                 + "</div></div>";
     }
+
+    private String htmlPedidoRechazadoConReembolso(Long idPedido) {
+        return "<div style='background:#f4f4f4;padding:2rem 1rem;font-family:Arial,sans-serif;'> "
+                + "<div style='max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #ddd;'>"
+                + ""
+                + "<div style='background:#bc3b3b;padding:2rem 1.5rem;text-align:center;'>" // 💡 Rojo sutil para alertas
+                + "<h1 style='color:#fff;font-size:22px;letter-spacing:2px;margin:0;'>SABORE</h1></div>"
+                + ""
+                + "<div style='padding:2rem 1.5rem;'>"
+                + "<h2 style='color:#bc3b3b;font-size:20px;margin-top:0;'>Tu pedido no pudo ser aceptado</h2>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'>¡Hola! Lamentamos informarte que el local no pudo procesar tu orden en este momento y el pedido tuvo que ser cancelado.</p>"
+                + ""
+                + "<div style='background:#fdf2f2;border:1.5px dashed #e53e3e;border-radius:8px;text-align:center;padding:1.5rem;margin:1.5rem 0;'>"
+                + "<p style='font-size:12px;color:#666;text-transform:uppercase;letter-spacing:1px;margin:0 0 5px;'>Pedido N° " + idPedido + "</p>"
+                + "<p style='font-size:14px;color:#444;margin:0 0 4px;'>Estado del pago</p>"
+                + "<span style='font-size:22px;font-weight:700;color:#c53030;'>Dinero Reembolsado</span></div>"
+                + ""
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'><strong>¡No te preocupes por tu dinero!</strong> El importe total abonado ya fue acreditado de forma inmediata en la **billetera virtual** de tu cuenta en la aplicación.</p>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'>Vas a poder usar este saldo disponible para cualquier otra compra que realices en Sabore.</p>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;margin-bottom:0;'>Te pedimos disculpas por los inconvenientes ocasionados.</p>"
+                + "</div>"
+                + ""
+                + "<div style='background:#f9f9f9;border-top:1px solid #e0e0e0;padding:1rem 1.5rem;text-align:center;'>"
+                + "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>"
+                + "</div></div>";
+    }
+
+
 }

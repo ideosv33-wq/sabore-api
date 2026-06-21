@@ -22,4 +22,11 @@ public interface PedidoRepositoryCustom {
 			LocalDateTime fechaDesde,
 			String nombreLocal,
 			Pageable pageable);
+
+	Page<Pedido> findByLocalWithFilters(
+			Long localId,
+			EstadoPedido estadoPedido,
+			LocalDateTime fechaDesde,
+			String nombreCliente,
+			Pageable pageable);
 }

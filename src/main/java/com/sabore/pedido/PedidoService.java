@@ -22,6 +22,7 @@ import com.itextpdf.layout.properties.HorizontalAlignment;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
 import com.itextpdf.layout.properties.VerticalAlignment;
+import com.sabore.enums.*;
 import com.sabore.exception.*;
 import com.sabore.usuario.Direccion;
 
@@ -31,13 +32,6 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.sabore.enums.DisponibilidadLocal;
-import com.sabore.enums.EstadoLocal;
-import com.sabore.enums.EstadoPago;
-import com.sabore.enums.EstadoPedido;
-import com.sabore.enums.MetodoPago;
-import com.sabore.enums.PeriodoHistorialPedido;
-import com.sabore.enums.Rol;
 import com.sabore.plato.Plato;
 import com.sabore.plato.PlatoRepository;
 import com.sabore.usuario.NotificacionService;
@@ -53,6 +47,8 @@ import com.itextpdf.kernel.pdf.PdfWriter;
 import com.itextpdf.layout.Document;
 import com.itextpdf.layout.element.Paragraph;
 import com.itextpdf.layout.element.Table;
+
+import static java.lang.Boolean.FALSE;
 
 
 @Service
@@ -218,30 +214,40 @@ public class PedidoService {
 		return LocalDateTime.now().minusDays(periodo.getDias());
 	}
 
+	/**
+	 * Lista pedidos del local autenticado con filtros opcionales (estado, periodo, nombre del local)
+	 * y paginación. Orden en repositorio: fecha descendente.
+	 */
 	@Transactional(readOnly = true)
-	public List<PedidoLocalResponse> getPedidosLocalByFilter(String emailLocal, FilterPedidoDTO filtro){
-		Local local = localRepository.findByEmail(emailLocal).orElseThrow(() -> new LocalNotFoundException("Local no encontrado"));
-		EstadoPedido estado = (filtro != null && filtro.getEstadoPedido() != null)
-				? filtro.getEstadoPedido()
-				: EstadoPedido.EN_ESPERA;
+	public Page<PedidoLocalResponse> getPedidosLocalByFilter(String emailLocal, FilterPedidoDTO filtro, Pageable pageable) {
 
-		return pedidoRepository.findByLocalIdAndEstadoPedido(local.getId(), estado, EstadoPago.APROBADO).stream()
-				.map(PedidoLocalResponse::from)
-				.toList();
+		Local local = localRepository.findByEmail(emailLocal).orElseThrow(() -> new LocalNotFoundException("Local no encontrado"));
+		FilterPedidoDTO criteria = filtro != null ? filtro : new FilterPedidoDTO();
+		LocalDateTime fechaDesde = resolveFechaDesde(criteria.getPeriodo());
+
+		return pedidoRepository
+				.findByLocalWithFilters(
+						local.getId(),
+						criteria.getEstadoPedido(),
+						fechaDesde,
+						criteria.getNombreLocal(),
+						pageable)
+				.map(PedidoLocalResponse::from);
 	}
 
+	/**
+	 * Local autenticado acepta pedidos que tienen estado EN_ESPERA y pago APROBADO.
+	 * Notifica al cliente por mail con comprobante adjunto.
+	 * Pedidos pasan a estado EN_PREPARACION.
+	 */
 	@Transactional
 	public void acceptPedido(String localEmail, Long idPedido, Long tiempoEstimado) throws Exception{
-
 		Local local = localRepository.findByEmail(localEmail).orElseThrow(() -> new LocalNotFoundException("Local no encontrado"));
 		Pedido pedido = pedidoRepository.findByIdAndLocalId(idPedido, local.getId())
 						.orElseThrow(() -> new PedidoNotFoundException("Pedido no encontradao"));
 
-		if(pedido.getEstadoPedido() != EstadoPedido.EN_ESPERA)
-			throw new PedidoEstadoInvalidoException("El estado del pedido debe ser 'EN_ESPERA'");
-
-		if(pedido.getEstadoPago() != EstadoPago.APROBADO)
-			throw new PagoNoAprobadoException("El pago del pedido aun no fue aprobado.");
+		validarPedido(pedido);
+		validarLocal(local);
 
 		pedido.setEstadoPedido(EstadoPedido.EN_PREPARACION);
 		pedido.setFechaEntregaEstimada(LocalDateTime.now().plusMinutes(tiempoEstimado));
@@ -249,6 +255,183 @@ public class PedidoService {
 		byte[] comprobante = generarComprobantePdf(pedido);
 
 		notificacionService.enviarComprobanteCompra(pedido.getCliente().getEmail(), comprobante, idPedido, tiempoEstimado);
+	}
+
+	/**
+	 * Local autenticado rechaza pedidos que tienen estado EN_ESPERA y pago APROBADO.
+	 * Notifica al cliente por mail informando el reembolso mediante dinero de la aplicación.
+	 * Pedidos pasan a estado RECHAZADO.
+	 */
+    @Transactional
+	public void rejectPedido(String localEmail, Long idPedido){
+		Local local = localRepository.findByEmail(localEmail).orElseThrow(() -> new LocalNotFoundException("Local no encontrado"));
+		Pedido pedido = pedidoRepository.findByIdAndLocalId(idPedido, local.getId())
+				.orElseThrow(() -> new PedidoNotFoundException("Pedido no encontradao"));
+		Cliente cliente = pedido.getCliente();
+
+		if(cliente.getEstado() != EstadoUsuario.HABILITADO)
+			throw new UsuarioBloqueadoException("Usuario bloqueado");
+
+		validarPedido(pedido);
+		validarLocal(local);
+
+		pedido.setEstadoPedido(EstadoPedido.RECHAZADO);
+
+		float montoReembolsado = pedido.getTotal() + pedido.getCuponAplicado();
+
+		cliente.setCupon(cliente.getCupon() + montoReembolsado);
+		notificacionService.notifyClientePedidosCanceladosPorLocal(cliente.getEmail(), montoReembolsado);
+
+	}
+
+	/* comprueba estados de pedido */
+	public void validarPedido(Pedido pedido){
+		if(pedido.getEstadoPedido() != EstadoPedido.EN_ESPERA)
+			throw new PedidoEstadoInvalidoException("El estado del pedido debe ser 'EN_ESPERA'");
+
+		if(pedido.getEstadoPago() != EstadoPago.APROBADO)
+			throw new PagoNoAprobadoException("El pago del pedido aun no fue aprobado.");
+	}
+
+	public void validarLocal(Local local){
+		if(local.getEstado() != EstadoUsuario.HABILITADO)
+			throw new UsuarioBloqueadoException("El usuario está bloqueado.");
+		if(local.getEstaHabilitado() != EstadoLocal.HABILITADO)
+			throw new LocalNoHabilitadoException("El local no está habilitado.");
+		if(local.getEstaDisponible() != DisponibilidadLocal.DISPONIBLE)
+			throw new LocalNoHabilitadoException("Local debe estar abierto.");
+	}
+
+	@Transactional
+	public void rejectActivePedidosByClienteId(Long clienteId) {
+		rejectActivePedidos(pedidoRepository.findByClienteIdAndEstadoPedidoIn(clienteId, ESTADOS_RECHAZABLES));
+	}
+
+	/* Rechaza pedidos activos del local (EN_ESPERA o EN_PREPARACION). Idempotente. */
+	@Transactional
+	public void rejectActivePedidosByLocalId(Long localId) {
+		rejectActivePedidos(pedidoRepository.findByLocalIdAndEstadoPedidoIn(localId, ESTADOS_RECHAZABLES));
+	}
+
+	/* Devuelve los pedidos activos (EN_ESPERA o EN_PREPARACION) del cliente. */
+	@Transactional(readOnly = true)
+	public List<Pedido> getActivePedidosByClienteId(Long clienteId) {
+		return pedidoRepository.findByClienteIdAndEstadoPedidoIn(clienteId, ESTADOS_RECHAZABLES);
+	}
+
+	/* Devuelve los pedidos activos (EN_ESPERA o EN_PREPARACION) del local. */
+	@Transactional(readOnly = true)
+	public List<Pedido> getActivePedidosByLocalId(Long localId) {
+		return pedidoRepository.findByLocalIdAndEstadoPedidoIn(localId, ESTADOS_RECHAZABLES);
+	}
+
+	private void rejectActivePedidos(List<Pedido> pedidos) {
+		boolean changed = false;
+		for (Pedido pedido : pedidos) {
+			if (pedido.getEstadoPedido() != EstadoPedido.RECHAZADO) {
+				pedido.setEstadoPedido(EstadoPedido.RECHAZADO);
+				changed = true;
+			}
+		}
+		if (changed) {
+			pedidoRepository.saveAll(pedidos);
+		}
+	}
+
+	/* Resuelve el cliente autenticado por email (sin exigir verificación; para consultas). */
+	private Cliente getClienteByEmail(String emailCliente) {
+		String email = emailCliente.trim().toLowerCase();
+		return clienteRepository
+				.findByEmail(email)
+				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: " + email));
+	}
+
+	/* Resuelve el cliente autenticado y exige que su cuenta esté verificada (para realizar pedidos). */
+	private Cliente getClienteVerificado(String emailCliente) {
+		Cliente cliente = getClienteByEmail(emailCliente);
+		if (!cliente.isVerificado()) {
+			throw new UsuarioNoVerificadoException("El cliente debe verificar su cuenta para realizar pedidos");
+		}
+		return cliente;
+	}
+
+	/* Resuelve el local destino y exige que esté habilitado y disponible para recibir pedidos. */
+	private Local getLocalOperativo(Long localId) {
+		Local local = localRepository
+				.findById(localId)
+				.orElseThrow(() -> new UsuarioNotFoundException("Local no encontrado: " + localId));
+		if (local.getRol() != Rol.LOCAL) {
+			throw new AccessDeniedException("El destino del pedido no es un local");
+		}
+		if (local.getEstaHabilitado() != EstadoLocal.HABILITADO) {
+			throw new LocalNoHabilitadoException("El local no está habilitado para recibir pedidos");
+		}
+		if (local.getEstaDisponible() != DisponibilidadLocal.DISPONIBLE) {
+			throw new LocalNoHabilitadoException("El local no está disponible para recibir pedidos");
+		}
+		return local;
+	}
+
+	/* Verifica que el método de pago elegido esté entre los aceptados por el local. */
+	private void assertMetodoPagoAceptado(Local local, MetodoPago metodoPago) {
+		if (!local.getMetodosDePago().contains(metodoPago)) {
+			throw new MetodoPagoNoSoportadoException(
+					"El local no acepta el método de pago seleccionado: " + metodoPago);
+		}
+	}
+
+	/* Resuelve un plato del menú del local y exige que esté disponible. */
+	private Plato resolvePlatoDisponible(Long localId, Long platoId) {
+		Plato plato = platoRepository
+				.findByIdAndLocalId(platoId, localId)
+				.orElseThrow(() -> new PlatoNotFoundException(
+						"Plato no encontrado en el menú del local: " + platoId));
+		if (!plato.isEstaDisponible()) {
+			throw new PlatoNoDisponibleException("El plato no está disponible: " + plato.getNombre());
+		}
+		return plato;
+	}
+
+	/*
+	 * Costo de envío a partir de la distancia lineal: mínimo 1 km facturable y tope de 99
+	 * (misma fórmula que SimpleLocalDTO: min(max(distanciaKm, 1) * precioKM, 99)).
+	 */
+	private float calcularCostoEnvio(double distanciaKm, float precioKM) {
+		double costo = Math.min(Math.max(distanciaKm, DISTANCIA_MINIMA_KM) * precioKM, COSTO_ENVIO_MAXIMO);
+		return (float) costo;
+	}
+
+	/*
+	 * Aplica el cupón del cliente sin superar el monto a pagar y descuenta el saldo usado.
+	 * Devuelve el monto efectivamente aplicado.
+	 */
+	private float aplicarCupon(Cliente cliente, float montoAPagar) {
+		float saldoCupon = cliente.getCupon();
+		if (saldoCupon <= 0f || montoAPagar <= 0f) {
+			return 0f;
+		}
+		float aplicado = Math.min(saldoCupon, montoAPagar);
+		cliente.setCupon(saldoCupon - aplicado);
+		return aplicado;
+	}
+
+	/*
+	 * Estados iniciales: Mercado Pago deja el pago PENDIENTE (la preferencia se genera aparte);
+	 * los demás métodos quedan APROBADO. En ambos casos el ciclo de vida arranca en EN_ESPERA.
+	 */
+	private void aplicarEstadosIniciales(Pedido pedido) {
+		pedido.setEstadoPedido(EstadoPedido.EN_ESPERA);
+		if (pedido.getMetodoPago() == MetodoPago.MERCADO_PAGO) {
+			pedido.setEstadoPago(EstadoPago.PENDIENTE);
+		}
+		else {
+			pedido.setEstadoPago(EstadoPago.APROBADO);
+		}
+	}
+
+	/* Avisa al local del pedido (pago confirmado) reutilizando NotificacionService. */
+	private void notificarLocalNuevoPedido(Pedido pedido) {
+		notificacionService.notifyNuevoPedido(pedido.getLocal().getEmail(), pedido.getId());
 	}
 
 	public byte[] generarComprobantePdf(Pedido pedido) throws Exception {
@@ -446,135 +629,7 @@ public class PedidoService {
 				.setPaddingTop(6)
 				.setPaddingBottom(6);
 	}	/* Rechaza pedidos activos del cliente (EN_ESPERA o EN_PREPARACION). Idempotente. */
-	@Transactional
-	public void rejectActivePedidosByClienteId(Long clienteId) {
-		rejectActivePedidos(pedidoRepository.findByClienteIdAndEstadoPedidoIn(clienteId, ESTADOS_RECHAZABLES));
-	}
 
-	/* Rechaza pedidos activos del local (EN_ESPERA o EN_PREPARACION). Idempotente. */
-	@Transactional
-	public void rejectActivePedidosByLocalId(Long localId) {
-		rejectActivePedidos(pedidoRepository.findByLocalIdAndEstadoPedidoIn(localId, ESTADOS_RECHAZABLES));
-	}
 
-	/* Devuelve los pedidos activos (EN_ESPERA o EN_PREPARACION) del cliente. */
-	@Transactional(readOnly = true)
-	public List<Pedido> getActivePedidosByClienteId(Long clienteId) {
-		return pedidoRepository.findByClienteIdAndEstadoPedidoIn(clienteId, ESTADOS_RECHAZABLES);
-	}
 
-	/* Devuelve los pedidos activos (EN_ESPERA o EN_PREPARACION) del local. */
-	@Transactional(readOnly = true)
-	public List<Pedido> getActivePedidosByLocalId(Long localId) {
-		return pedidoRepository.findByLocalIdAndEstadoPedidoIn(localId, ESTADOS_RECHAZABLES);
-	}
-
-	private void rejectActivePedidos(List<Pedido> pedidos) {
-		boolean changed = false;
-		for (Pedido pedido : pedidos) {
-			if (pedido.getEstadoPedido() != EstadoPedido.RECHAZADO) {
-				pedido.setEstadoPedido(EstadoPedido.RECHAZADO);
-				changed = true;
-			}
-		}
-		if (changed) {
-			pedidoRepository.saveAll(pedidos);
-		}
-	}
-
-	/* Resuelve el cliente autenticado por email (sin exigir verificación; para consultas). */
-	private Cliente getClienteByEmail(String emailCliente) {
-		String email = emailCliente.trim().toLowerCase();
-		return clienteRepository
-				.findByEmail(email)
-				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado: " + email));
-	}
-
-	/* Resuelve el cliente autenticado y exige que su cuenta esté verificada (para realizar pedidos). */
-	private Cliente getClienteVerificado(String emailCliente) {
-		Cliente cliente = getClienteByEmail(emailCliente);
-		if (!cliente.isVerificado()) {
-			throw new UsuarioNoVerificadoException("El cliente debe verificar su cuenta para realizar pedidos");
-		}
-		return cliente;
-	}
-
-	/* Resuelve el local destino y exige que esté habilitado y disponible para recibir pedidos. */
-	private Local getLocalOperativo(Long localId) {
-		Local local = localRepository
-				.findById(localId)
-				.orElseThrow(() -> new UsuarioNotFoundException("Local no encontrado: " + localId));
-		if (local.getRol() != Rol.LOCAL) {
-			throw new AccessDeniedException("El destino del pedido no es un local");
-		}
-		if (local.getEstaHabilitado() != EstadoLocal.HABILITADO) {
-			throw new LocalNoHabilitadoException("El local no está habilitado para recibir pedidos");
-		}
-		if (local.getEstaDisponible() != DisponibilidadLocal.DISPONIBLE) {
-			throw new LocalNoHabilitadoException("El local no está disponible para recibir pedidos");
-		}
-		return local;
-	}
-
-	/* Verifica que el método de pago elegido esté entre los aceptados por el local. */
-	private void assertMetodoPagoAceptado(Local local, MetodoPago metodoPago) {
-		if (!local.getMetodosDePago().contains(metodoPago)) {
-			throw new MetodoPagoNoSoportadoException(
-					"El local no acepta el método de pago seleccionado: " + metodoPago);
-		}
-	}
-
-	/* Resuelve un plato del menú del local y exige que esté disponible. */
-	private Plato resolvePlatoDisponible(Long localId, Long platoId) {
-		Plato plato = platoRepository
-				.findByIdAndLocalId(platoId, localId)
-				.orElseThrow(() -> new PlatoNotFoundException(
-						"Plato no encontrado en el menú del local: " + platoId));
-		if (!plato.isEstaDisponible()) {
-			throw new PlatoNoDisponibleException("El plato no está disponible: " + plato.getNombre());
-		}
-		return plato;
-	}
-
-	/*
-	 * Costo de envío a partir de la distancia lineal: mínimo 1 km facturable y tope de 99
-	 * (misma fórmula que SimpleLocalDTO: min(max(distanciaKm, 1) * precioKM, 99)).
-	 */
-	private float calcularCostoEnvio(double distanciaKm, float precioKM) {
-		double costo = Math.min(Math.max(distanciaKm, DISTANCIA_MINIMA_KM) * precioKM, COSTO_ENVIO_MAXIMO);
-		return (float) costo;
-	}
-
-	/*
-	 * Aplica el cupón del cliente sin superar el monto a pagar y descuenta el saldo usado.
-	 * Devuelve el monto efectivamente aplicado.
-	 */
-	private float aplicarCupon(Cliente cliente, float montoAPagar) {
-		float saldoCupon = cliente.getCupon();
-		if (saldoCupon <= 0f || montoAPagar <= 0f) {
-			return 0f;
-		}
-		float aplicado = Math.min(saldoCupon, montoAPagar);
-		cliente.setCupon(saldoCupon - aplicado);
-		return aplicado;
-	}
-
-	/*
-	 * Estados iniciales: Mercado Pago deja el pago PENDIENTE (la preferencia se genera aparte);
-	 * los demás métodos quedan APROBADO. En ambos casos el ciclo de vida arranca en EN_ESPERA.
-	 */
-	private void aplicarEstadosIniciales(Pedido pedido) {
-		pedido.setEstadoPedido(EstadoPedido.EN_ESPERA);
-		if (pedido.getMetodoPago() == MetodoPago.MERCADO_PAGO) {
-			pedido.setEstadoPago(EstadoPago.PENDIENTE);
-		}
-		else {
-			pedido.setEstadoPago(EstadoPago.APROBADO);
-		}
-	}
-
-	/* Avisa al local del pedido (pago confirmado) reutilizando NotificacionService. */
-	private void notificarLocalNuevoPedido(Pedido pedido) {
-		notificacionService.notifyNuevoPedido(pedido.getLocal().getEmail(), pedido.getId());
-	}
 }
