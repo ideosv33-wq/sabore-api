@@ -15,7 +15,7 @@ import org.springframework.data.repository.query.Param;
 
 import com.sabore.enums.EstadoPedido;
 
-public interface PedidoRepository extends JpaRepository<Pedido, Long> {
+public interface PedidoRepository extends JpaRepository<Pedido, Long>, PedidoRepositoryCustom {
 
 	@Query(
 			"""

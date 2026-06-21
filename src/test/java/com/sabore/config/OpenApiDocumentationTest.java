@@ -69,4 +69,15 @@ class OpenApiDocumentationTest {
 								"$.paths['/locales/yo/platos'].post.requestBody.content['multipart/form-data'].encoding.datos.contentType")
 						.value("application/json"));
 	}
+
+	@Test
+	void apiDocs_endpointsBajoClientes_compartenTagCliente() throws Exception {
+		mockMvc.perform(get("/openapi.json"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.paths['/clientes/yo'].get.tags[0]").value("Cliente"))
+				.andExpect(jsonPath("$.paths['/clientes/yo'].put.tags[0]").value("Cliente"))
+				.andExpect(jsonPath("$.paths['/clientes/yo/pedidos'].post.tags[0]").value("Cliente"))
+				.andExpect(jsonPath("$.paths['/clientes/{id}/foto'].get.tags[0]").value("Cliente"))
+				.andExpect(jsonPath("$.paths['/cliente/locales'].get.tags[0]").value("Locales del cliente"));
+	}
 }

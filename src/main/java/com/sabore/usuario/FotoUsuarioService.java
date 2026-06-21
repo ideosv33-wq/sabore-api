@@ -1,39 +1,55 @@
+/*
+ * Servicio de descarga de avatares de usuarios (cliente y local) desde el directorio configurado.
+ */
 package com.sabore.usuario;
 
-import com.sabore.exception.ImagenInvalidaException;
-import com.sabore.exception.UsuarioNotFoundException;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
-import java.nio.file.Path;
+import com.sabore.exception.ImagenInvalidaException;
+import com.sabore.exception.UsuarioNotFoundException;
+import com.sabore.util.ImagenArchivoSupport;
 
 @Service
 public class FotoUsuarioService {
 
-    private final UsuarioRepository usuarioRepository;
+	private static final String FOTO_DEFAULT = "default.jpg";
 
-    FotoUsuarioService(UsuarioRepository usuarioRepository) {
-        this.usuarioRepository = usuarioRepository;
-    }
+	private final UsuarioRepository usuarioRepository;
+	private final ImagenArchivoSupport imagenArchivoSupport;
 
-    public Resource getFoto(Long id) throws IOException {
-        if (!usuarioRepository.existsById(id)) {
-            throw new UsuarioNotFoundException("Usuario no encontrado");
-        }
+	FotoUsuarioService(UsuarioRepository usuarioRepository, ImagenArchivoSupport imagenArchivoSupport) {
+		this.usuarioRepository = usuarioRepository;
+		this.imagenArchivoSupport = imagenArchivoSupport;
+	}
 
-        String fotoPath = usuarioRepository.findFotoPathById(id);
-        if (fotoPath == null || fotoPath.isBlank()) {
-            fotoPath = "default.jpg";
-        }
+	public record FotoDownload(Path path, Resource resource) {}
 
-        Resource resource = new UrlResource(Path.of("/app/imagenes/").resolve(fotoPath).toUri());
+	public FotoDownload getFoto(Long id) throws IOException {
+		if (!usuarioRepository.existsById(id)) {
+			throw new UsuarioNotFoundException("Usuario no encontrado");
+		}
 
-        if (!resource.exists() || !resource.isReadable()) {
-            throw new ImagenInvalidaException("Imagen no encontrada");
-        }
+		String fotoPath = usuarioRepository.findFotoPathById(id);
+		Path path = resolveExistingFotoPath(fotoPath);
+		Resource resource = new UrlResource(path.toUri());
+		if (!resource.exists() || !resource.isReadable()) {
+			throw new ImagenInvalidaException("Imagen no encontrada");
+		}
+		return new FotoDownload(path, resource);
+	}
 
-        return resource;
-    }
+	private Path resolveExistingFotoPath(String fotoPath) {
+		String relative = (fotoPath == null || fotoPath.isBlank()) ? FOTO_DEFAULT : fotoPath;
+		Path path = imagenArchivoSupport.resolvePath(relative);
+		if (!Files.isRegularFile(path)) {
+			throw new ImagenInvalidaException("Imagen no encontrada");
+		}
+		return path;
+	}
 }

@@ -73,9 +73,8 @@ JWT de una cuenta con rol `CLIENTE`. Cuenta y avatar solo bajo `/clientes/yo`.
 | Método | Ruta | Descripción |
 |--------|------|-------------|
 | `GET` | `/clientes/yo` | Perfil del cliente autenticado ([`ClienteYoController`](../src/main/java/com/sabore/usuario/cliente/ClienteYoController.java)). `200 OK` + [`ClienteResponse`](../src/main/java/com/sabore/usuario/cliente/ClienteResponse.java); el campo `cupon` es el **saldo disponible** (se descuenta al realizar pedidos). No exige cuenta verificada. |
-| `PUT` | `/clientes/yo` | Actualización parcial. **No** modifica `email` ni `ci`. |
-| `PUT` | `/clientes/yo/foto` | Subir avatar (`Usuario.ruta_foto`); JPG/JPEG/PNG; máx. 10 MB. |
-| `GET` | `/clientes/yo/foto` | Descargar avatar propio. |
+| `PUT` | `/clientes/yo` | Actualización parcial (`multipart/form-data`). Parts: `datos` (JSON [`UpdateClienteRequest`](../src/main/java/com/sabore/usuario/cliente/UpdateClienteRequest.java), campos opcionales) e `imagen` (avatar opcional; JPG/JPEG/PNG; máx. 10 MB). Campos editables: `password`, `nombre`, `apellido`, `ci`, `direccion`, `fechaNacimiento`, foto. **No** modifica `email`, `cupon` ni `verificado`. Si se envía `direccion`, se valida con TomTom y se actualizan `lat`/`lon`. `200 OK` + [`ClienteResponse`](../src/main/java/com/sabore/usuario/cliente/ClienteResponse.java). Errores: `400` (sin campos / imagen inválida), `409` (CI duplicada), `422` (dirección inválida). |
+| `GET` | `/clientes/yo/foto` | Descargar avatar propio. *(No implementado; usar `GET /clientes/{id}/foto`.)* |
 | `DELETE` | `/clientes/yo` | Baja lógica: `estado = BLOQUEADO`. `204 No Content`. |
 | `GET` | `/clientes/{id}` | Lectura por id solo si el JWT es el propietario. |
 
@@ -85,14 +84,14 @@ JWT de rol `CLIENTE` para detalle e imagen. Controlador: [`PlatoClienteControlle
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `GET` | `/cliente/platos/{id}` | Detalle de un plato **disponible** de un local **habilitado**. `200 OK` + [`PlatoResponse`](../src/main/java/com/sabore/plato/PlatoResponse.java). `imagenUrl` apunta a `/cliente/platos/{id}/imagen`. |
+| `GET` | `/cliente/platos` | Listado paginado con filtros query ([`FilterPlatoClienteDTO`](../src/main/java/com/sabore/plato/FilterPlatoClienteDTO.java)); solo platos `estaDisponible=true` de locales `estaHabilitado=HABILITADO` y `estaDisponible=DISPONIBLE` dentro del alcance del cliente. |
+| `GET` | `/cliente/platos/{id}` | Detalle de un plato **disponible** de un local **habilitado** y **operativamente disponible**. `200 OK` + [`PlatoResponse`](../src/main/java/com/sabore/plato/PlatoResponse.java). `imagenUrl` apunta a `/cliente/platos/{id}/imagen`. |
 | `GET` | `/cliente/platos/{id}/imagen` | Imagen del plato (JPG/PNG). `404` si el plato no es visible para el cliente o no tiene imagen. |
-| `POST` | `/cliente/platos` | Listado global con filtros (body [`FilterPlatoClienteDTO`](../src/main/java/com/sabore/plato/FilterPlatoClienteDTO.java)); solo platos `estaDisponible=true`. Público (sin JWT). |
 | `POST` | `/cliente/plato` | Detalle por id (legacy, público). Preferir `GET /cliente/platos/{id}` con JWT de cliente. |
 
 Errores habituales:
 
-- Plato inexistente, no disponible o local no habilitado → `404` (`Plato no encontrado`).
+- Plato inexistente, no disponible, local no habilitado o local no disponible operativamente → `404` (`Plato no encontrado`).
 - JWT de `LOCAL` u otro rol → `403` (`Prohibido`).
 - Cliente inexistente en el JWT → `404` (`Cliente no encontrado`).
 
@@ -105,7 +104,23 @@ JWT de rol `CLIENTE` con cuenta **verificada**. Controlador: [`PedidoController`
 | `POST` | `/clientes/yo/pedidos` | Realizar pedido a un local. `201 Created` + [`PedidoPagoResponse`](../src/main/java/com/sabore/pedido/PedidoPagoResponse.java). Si `metodoPago=MERCADO_PAGO` devuelve `initPoint` (Checkout Pro) y `estadoPago=PENDIENTE`; otros métodos nacen `estadoPago=APROBADO` y se notifica al local. |
 | `GET` | `/clientes/yo/pedidos/{id}/confirmar-pago?payment_id=` | Confirma pago de Mercado Pago tras el checkout. Query `payment_id` obligatorio. `200 OK` + [`PedidoResponse`](../src/main/java/com/sabore/pedido/PedidoResponse.java). Si MP aprueba → `estadoPago=APROBADO`, `estadoPedido=EN_ESPERA` y notifica al local. |
 | `GET` | `/clientes/yo/pedidos/{id}` | Detalle de un pedido propio. |
-| `GET` | `/clientes/yo/pedidos` | Historial del cliente. Query opcional: `estadoPedido` ([`FilterPedidoDTO`](../src/main/java/com/sabore/pedido/FilterPedidoDTO.java)). |
+| `GET` | `/clientes/yo/pedidos` | Historial paginado del cliente. `200 OK` + `Page` de [`PedidoResponse`](../src/main/java/com/sabore/pedido/PedidoResponse.java). Filtros y paginación en query string (ver abajo). Orden fijo: `fecha DESC`. |
+
+**`GET /clientes/yo/pedidos`** — historial paginado ([`PedidoController`](../src/main/java/com/sabore/pedido/PedidoController.java), [`FilterPedidoDTO`](../src/main/java/com/sabore/pedido/FilterPedidoDTO.java)):
+
+> **Breaking change:** la respuesta ya no es un array plano de pedidos; es un objeto paginado Spring (`content`, `totalElements`, `totalPages`, `number`, `size`, …). Los ítems siguen siendo [`PedidoResponse`](../src/main/java/com/sabore/pedido/PedidoResponse.java) dentro de `content`.
+
+| Query param | Default | Criterio |
+|-------------|---------|----------|
+| `estadoPedido` | — | [`EstadoPedido`](../src/main/java/com/sabore/enums/EstadoPedido.java) exacto (`EN_ESPERA`, `EN_PREPARACION`, `ENTREGADO`, `RECHAZADO`). |
+| `periodo` | — | Ventana relativa [`PeriodoHistorialPedido`](../src/main/java/com/sabore/enums/PeriodoHistorialPedido.java): `ULTIMA_SEMANA` (7 días), `ULTIMOS_15_DIAS`, `ULTIMO_MES` (30 días), `ULTIMOS_3_MESES` (90 días). Acota `fecha >= now − N días`. |
+| `nombreLocal` | `""` | Subcadena del nombre comercial del local (case-insensitive en Postgres). |
+| `page` | `0` | Índice de página (0-based). |
+| `size` | `20` | Tamaño de página. |
+
+- Si se envían varios filtros, se combinan con **AND**.
+- Sin `periodo` no se acota por fecha (todo el historial del cliente).
+- `nombreLocal` vacío u omitido no filtra por local.
 
 Validaciones en `POST /clientes/yo/pedidos` (body JSON, [`NewPedidoDTO`](../src/main/java/com/sabore/pedido/NewPedidoDTO.java)):
 
@@ -245,6 +260,7 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 | `POST` | `/administradores/categorias` | Alta de categoría global. Body JSON [`NewCategoriaDTO`](../src/main/java/com/sabore/categoria/NewCategoriaDTO.java): `nombre` (3–50 caracteres alfanuméricos, único case-insensitive). `201 Created` + [`CategoriaResponse`](../src/main/java/com/sabore/categoria/CategoriaResponse.java). |
 | `PUT` | `/administradores/categorias/{id}` | Modifica el nombre de una categoría. Body JSON [`UpdateCategoriaDTO`](../src/main/java/com/sabore/categoria/UpdateCategoriaDTO.java). `200 OK` + [`CategoriaResponse`](../src/main/java/com/sabore/categoria/CategoriaResponse.java). |
 | `DELETE` | `/administradores/categorias/{id}` | Baja lógica: marca `activa=false` sin borrar la fila ni desvincular platos existentes. `204 No Content`. Idempotente si ya estaba inactiva. |
+| `PUT` | `/administradores/categorias/{id}/activar` | Reactivación lógica: marca `activa=true`; la categoría vuelve a estar disponible para nuevos platos. `200 OK` + [`CategoriaResponse`](../src/main/java/com/sabore/categoria/CategoriaResponse.java). Idempotente si ya estaba activa. |
 | `GET` | `/administradores/clientes` | Listado paginado de clientes ([`ClienteAdministradorController`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorController.java)). `200 OK` + `Page` de [`ClienteAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorResponse.java). |
 | `GET` | `/administradores/locales` | Listado paginado de locales ([`LocalAdministradorController`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorController.java)). `200 OK` + `Page` de [`LocalAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorResponse.java). |
 | `PUT` | `/administradores/usuarios/{id}/bloquear` | Bloquea la cuenta (`EstadoUsuario=BLOQUEADO`; idempotente). Impide login y corta JWT activos en la siguiente petición. **Efectos colaterales:** local → `estaDisponible=NO_DISPONIBLE`, platos del local `estaDisponible=false`, pedidos del local en `EN_ESPERA`/`EN_PREPARACION` → `RECHAZADO`; cliente → pedidos activos del cliente → `RECHAZADO`. Desbloquear no revierte estos cambios ([`UsuarioAdministradorController`](../src/main/java/com/sabore/usuario/administrador/UsuarioAdministradorController.java)). `200 OK` + [`ClienteAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorResponse.java) o [`LocalAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorResponse.java). |
@@ -362,6 +378,12 @@ TOKEN=$(curl -s -X POST http://localhost:8080/login \
   -d '{"email":"maria@example.com","password":"Secret1!"}' | jq -r '.accessToken')
 
 curl -s http://localhost:8080/clientes/yo -H "Authorization: Bearer $TOKEN"
+
+# Actualizar perfil (parcial; avatar opcional)
+curl -s -X PUT http://localhost:8080/clientes/yo \
+  -H "Authorization: Bearer $TOKEN" \
+  -F 'datos={"nombre":"María","direccion":{"departamento":"MONTEVIDEO","localidad":"Centro","calle":"18 de Julio","numero":1234}};type=application/json' \
+  -F 'imagen=@/ruta/local/avatar.jpg;type=image/jpeg'
 ```
 
 Realizar pedido (CU-C4; `TOKEN` de cliente **verificado**; requiere `APP_MERCADOPAGO_ACCESS_TOKEN` si `metodoPago=MERCADO_PAGO`):
@@ -395,7 +417,13 @@ curl -s "http://localhost:8080/clientes/yo/pedidos/42/confirmar-pago?payment_id=
 
 # Detalle e historial
 curl -s http://localhost:8080/clientes/yo/pedidos/42 -H "Authorization: Bearer $TOKEN"
-curl -s "http://localhost:8080/clientes/yo/pedidos?estadoPedido=EN_ESPERA" \
+
+# Historial paginado (respuesta Page; ítems en content)
+curl -s "http://localhost:8080/clientes/yo/pedidos?page=0&size=20" \
+  -H "Authorization: Bearer $TOKEN"
+
+# Filtros combinables: estado, periodo y nombre del local
+curl -s "http://localhost:8080/clientes/yo/pedidos?estadoPedido=ENTREGADO&periodo=ULTIMO_MES&nombreLocal=pizza&page=0&size=10" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -503,6 +531,9 @@ curl -s -X PUT http://localhost:8080/administradores/categorias/7 \
 curl -s -X DELETE http://localhost:8080/administradores/categorias/7 \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 
+curl -s -X PUT http://localhost:8080/administradores/categorias/7/activar \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+
 # Listado y bloqueo de clientes/locales (admin)
 curl -s "http://localhost:8080/administradores/clientes?estado=HABILITADO&verificado=true&size=10" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
@@ -577,12 +608,13 @@ curl -s -X PUT http://localhost:8080/administradores/yo \
   -d '{"password":"Secret1!"}'
 ```
 
-Subir avatar del cliente autenticado:
+Actualizar perfil del cliente autenticado (avatar opcional en el mismo request):
 
 ```bash
-curl -s -X PUT http://localhost:8080/clientes/yo/foto \
+curl -s -X PUT http://localhost:8080/clientes/yo \
   -H "Authorization: Bearer $TOKEN" \
-  -F "foto=@/ruta/local/foto.jpg;type=image/jpeg"
+  -F 'datos={"nombre":"María"};type=application/json' \
+  -F 'imagen=@/ruta/local/foto.jpg;type=image/jpeg'
 ```
 
 ## Respuestas de error (RFC 7807)

@@ -24,7 +24,9 @@ import com.itextpdf.layout.properties.UnitValue;
 import com.itextpdf.layout.properties.VerticalAlignment;
 import com.sabore.exception.*;
 import com.sabore.usuario.Direccion;
-import jakarta.mail.FetchProfile;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +36,7 @@ import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.EstadoPago;
 import com.sabore.enums.EstadoPedido;
 import com.sabore.enums.MetodoPago;
+import com.sabore.enums.PeriodoHistorialPedido;
 import com.sabore.enums.Rol;
 import com.sabore.plato.Plato;
 import com.sabore.plato.PlatoRepository;
@@ -50,10 +53,6 @@ import com.itextpdf.kernel.pdf.PdfWriter;
 import com.itextpdf.layout.Document;
 import com.itextpdf.layout.element.Paragraph;
 import com.itextpdf.layout.element.Table;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-
-import javax.swing.text.html.HTMLDocument;
 
 
 @Service
@@ -188,21 +187,42 @@ public class PedidoService {
 		return PedidoResponse.from(pedido);
 	}
 
-	/* Lista los pedidos del cliente autenticado, con filtro opcional por estado del pedido. */
+	/**
+	 * Lista pedidos del cliente autenticado con filtros opcionales (estado, periodo, nombre del local)
+	 * y paginación. Orden en repositorio: fecha descendente.
+	 */
 	@Transactional(readOnly = true)
-	public List<PedidoResponse> getPedidosByFilter(String emailCliente, FilterPedidoDTO filtro) {
+	public Page<PedidoResponse> getPedidosByFilter(
+			String emailCliente, FilterPedidoDTO filtro, Pageable pageable) {
 		Cliente cliente = getClienteByEmail(emailCliente);
-		EstadoPedido estado = filtro != null ? filtro.estadoPedido() : null;
-		return pedidoRepository.findByClienteIdAndEstadoPedido(cliente.getId(), estado).stream()
-				.map(PedidoResponse::from)
-				.toList();
+		FilterPedidoDTO criteria = filtro != null ? filtro : new FilterPedidoDTO();
+		LocalDateTime fechaDesde = resolveFechaDesde(criteria.getPeriodo());
+		return pedidoRepository
+				.findByClienteWithFilters(
+						cliente.getId(),
+						criteria.getEstadoPedido(),
+						fechaDesde,
+						criteria.getNombreLocal(),
+						pageable)
+				.map(PedidoResponse::from);
+	}
+
+	/**
+	 * Convierte un periodo relativo en la fecha mínima inclusive del filtro.
+	 * {@code null} indica que no se acota por fecha.
+	 */
+	private LocalDateTime resolveFechaDesde(PeriodoHistorialPedido periodo) {
+		if (periodo == null) {
+			return null;
+		}
+		return LocalDateTime.now().minusDays(periodo.getDias());
 	}
 
 	@Transactional(readOnly = true)
 	public List<PedidoLocalResponse> getPedidosLocalByFilter(String emailLocal, FilterPedidoDTO filtro){
 		Local local = localRepository.findByEmail(emailLocal).orElseThrow(() -> new LocalNotFoundException("Local no encontrado"));
-		EstadoPedido estado = (filtro != null && filtro.estadoPedido() != null)
-				? filtro.estadoPedido()
+		EstadoPedido estado = (filtro != null && filtro.getEstadoPedido() != null)
+				? filtro.getEstadoPedido()
 				: EstadoPedido.EN_ESPERA;
 
 		return pedidoRepository.findByLocalIdAndEstadoPedido(local.getId(), estado, EstadoPago.APROBADO).stream()
@@ -228,8 +248,10 @@ public class PedidoService {
 
 		byte[] comprobante = generarComprobantePdf(pedido);
 
-		notificacionService.enviarComprobanteCompra(pedido.getCliente().getEmail(), comprobante);
-	}public byte[] generarComprobantePdf(Pedido pedido) throws Exception {
+		notificacionService.enviarComprobanteCompra(pedido.getCliente().getEmail(), comprobante, idPedido, tiempoEstimado);
+	}
+
+	public byte[] generarComprobantePdf(Pedido pedido) throws Exception {
 		ByteArrayOutputStream baos = new ByteArrayOutputStream();
 
 		PdfWriter writer = new PdfWriter(baos);
@@ -433,6 +455,18 @@ public class PedidoService {
 	@Transactional
 	public void rejectActivePedidosByLocalId(Long localId) {
 		rejectActivePedidos(pedidoRepository.findByLocalIdAndEstadoPedidoIn(localId, ESTADOS_RECHAZABLES));
+	}
+
+	/* Devuelve los pedidos activos (EN_ESPERA o EN_PREPARACION) del cliente. */
+	@Transactional(readOnly = true)
+	public List<Pedido> getActivePedidosByClienteId(Long clienteId) {
+		return pedidoRepository.findByClienteIdAndEstadoPedidoIn(clienteId, ESTADOS_RECHAZABLES);
+	}
+
+	/* Devuelve los pedidos activos (EN_ESPERA o EN_PREPARACION) del local. */
+	@Transactional(readOnly = true)
+	public List<Pedido> getActivePedidosByLocalId(Long localId) {
+		return pedidoRepository.findByLocalIdAndEstadoPedidoIn(localId, ESTADOS_RECHAZABLES);
 	}
 
 	private void rejectActivePedidos(List<Pedido> pedidos) {

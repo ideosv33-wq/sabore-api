@@ -2,6 +2,7 @@
 
     import com.sabore.enums.DisponibilidadLocal;
     import com.sabore.enums.EstadoLocal;
+    import com.sabore.enums.EstadoUsuario;
     import jakarta.persistence.EntityManager;
     import jakarta.persistence.PersistenceContext;
     import org.springframework.data.domain.Page;
@@ -40,6 +41,7 @@
 
         static final String WHERE =
                 "WHERE l.estaHabilitado = :habilitado " +
+                        "AND l.estado = :estadoCuenta " +
                         "AND (:estaDisponible IS NULL OR l.estaDisponible = :estaDisponible) " +
                         "AND (6371 * acos(cos(radians(:lat)) * cos(radians(l.direccion.lat)) * cos(radians(l.direccion.lon) - radians(:lon)) + sin(radians(:lat)) * sin(radians(l.direccion.lat)))) " +
                         "<= (CASE WHEN :dentroDeAlcance = false THEN 15.0 ELSE l.rangoKM END) " +
@@ -84,6 +86,7 @@
                     .setParameter("nombre", filtro.getNombre())
                     .setParameter("estaDisponible", disponibilidadLocal)
                     .setParameter("habilitado", EstadoLocal.HABILITADO)
+                    .setParameter("estadoCuenta", EstadoUsuario.HABILITADO)
                     .setParameter("dentroDeAlcance", filtro.isDentroDeAlcance())
                     .setParameter("lat", lat)
                     .setParameter("lon", lon)
@@ -111,6 +114,7 @@
                     "SELECT COUNT(DISTINCT l.id) FROM Local l " +
                             "LEFT JOIN l.platos p LEFT JOIN p.categorias cat " +
                             "WHERE l.estaHabilitado = :habilitado " +
+                            "AND l.estado = :estadoCuenta " +
                             "AND (:estaDisponible IS NULL OR l.estaDisponible = :estaDisponible) " +
                             whereCategoria +
                             "AND (6371 * acos(cos(radians(:lat)) * cos(radians(l.direccion.lat)) * cos(radians(l.direccion.lon) - radians(:lon)) + sin(radians(:lat)) * sin(radians(l.direccion.lat)))) " +
@@ -125,6 +129,7 @@
             var query = em.createQuery(countQuery, Long.class)
                     .setParameter("nombre", filtro.getNombre())
                     .setParameter("habilitado", EstadoLocal.HABILITADO)
+                    .setParameter("estadoCuenta", EstadoUsuario.HABILITADO)
                     .setParameter("estaDisponible", disponibilidadLocal)
                     .setParameter("dentroDeAlcance", filtro.isDentroDeAlcance())
                     .setParameter("lat", lat)

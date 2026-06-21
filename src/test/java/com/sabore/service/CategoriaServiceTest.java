@@ -114,6 +114,42 @@ class CategoriaServiceTest {
 	}
 
 	@Test
+	void activateForAdministrador_marcaActivaEIdempotente() {
+		String adminEmail = persistAdministrador();
+		Categoria categoria = categoriaRepository.save(new Categoria("ParaReactivar"));
+		categoria.setActiva(false);
+		categoriaRepository.save(categoria);
+
+		CategoriaResponse response =
+				categoriaService.activateForAdministrador(adminEmail, categoria.getId());
+		assertThat(response.activa()).isTrue();
+		assertThat(categoriaRepository.findById(categoria.getId()).orElseThrow().isActiva()).isTrue();
+
+		CategoriaResponse again =
+				categoriaService.activateForAdministrador(adminEmail, categoria.getId());
+		assertThat(again.activa()).isTrue();
+	}
+
+	@Test
+	void activateForAdministrador_inexistente_lanzaNotFound() {
+		String adminEmail = persistAdministrador();
+
+		assertThatThrownBy(() -> categoriaService.activateForAdministrador(adminEmail, 999999L))
+				.isInstanceOf(CategoriaNotFoundException.class);
+	}
+
+	@Test
+	void activateForAdministrador_conTokenLocal_lanzaForbidden() {
+		Local local = persistLocal();
+		Categoria categoria = categoriaRepository.save(new Categoria("InactivaForbidden"));
+		categoria.setActiva(false);
+		categoriaRepository.save(categoria);
+
+		assertThatThrownBy(() -> categoriaService.activateForAdministrador(local.getEmail(), categoria.getId()))
+				.isInstanceOf(AccessDeniedException.class);
+	}
+
+	@Test
 	void listActivasForLocal_excluyeInactivas() {
 		Local local = persistLocal();
 		Categoria activa = categoriaRepository.save(new Categoria("ActivaTest"));
