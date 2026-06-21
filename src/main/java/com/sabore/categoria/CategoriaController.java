@@ -28,11 +28,11 @@ public class CategoriaController {
 	}
 
 	@GetMapping
-	@AutorizadoPara(Rol.LOCAL)
+	@AutorizadoPara({Rol.LOCAL, Rol.CLIENTE})
 	@Operation(
 			summary = "Listar categorías activas",
-			description = "Devuelve las categorías globales activas ordenadas por nombre (rol LOCAL).")
+			description = "Devuelve las categorías globales activas ordenadas por nombre (roles LOCAL y CLIENTE).")
 	public List<CategoriaResponse> listCategorias(Authentication authentication) {
-		return categoriaService.listActivasForLocal(authentication.getName());
+		return categoriaService.listActivas(authentication.getName());
 	}
 }

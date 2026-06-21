@@ -1,5 +1,5 @@
 /*
- * Tests unitarios de CategoriaService: lectura para locales y CRUD para administrador.
+ * Tests unitarios de CategoriaService: lectura para locales y clientes, CRUD para administrador.
  */
 package com.sabore.service;
 
@@ -29,6 +29,8 @@ import com.sabore.exception.CategoriaNotFoundException;
 import com.sabore.usuario.Direccion;
 import com.sabore.usuario.administrador.Administrador;
 import com.sabore.usuario.administrador.AdministradorRepository;
+import com.sabore.usuario.cliente.Cliente;
+import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.local.Local;
 import com.sabore.usuario.local.LocalRepository;
 
@@ -44,6 +46,9 @@ class CategoriaServiceTest {
 
 	@Autowired
 	private LocalRepository localRepository;
+
+	@Autowired
+	private ClienteRepository clienteRepository;
 
 	@Autowired
 	private AdministradorRepository administradorRepository;
@@ -150,14 +155,28 @@ class CategoriaServiceTest {
 	}
 
 	@Test
-	void listActivasForLocal_excluyeInactivas() {
+	void listActivas_conTokenLocal_excluyeInactivas() {
 		Local local = persistLocal();
 		Categoria activa = categoriaRepository.save(new Categoria("ActivaTest"));
 		Categoria inactiva = categoriaRepository.save(new Categoria("InactivaTest"));
 		inactiva.setActiva(false);
 		categoriaRepository.save(inactiva);
 
-		var responses = categoriaService.listActivasForLocal(local.getEmail());
+		var responses = categoriaService.listActivas(local.getEmail());
+
+		assertThat(responses).extracting(CategoriaResponse::nombre).contains(activa.getNombre());
+		assertThat(responses).extracting(CategoriaResponse::nombre).doesNotContain(inactiva.getNombre());
+	}
+
+	@Test
+	void listActivas_conTokenCliente_excluyeInactivas() {
+		Cliente cliente = persistCliente();
+		Categoria activa = categoriaRepository.save(new Categoria("ActivaCliente"));
+		Categoria inactiva = categoriaRepository.save(new Categoria("InactivaCliente"));
+		inactiva.setActiva(false);
+		categoriaRepository.save(inactiva);
+
+		var responses = categoriaService.listActivas(cliente.getEmail());
 
 		assertThat(responses).extracting(CategoriaResponse::nombre).contains(activa.getNombre());
 		assertThat(responses).extracting(CategoriaResponse::nombre).doesNotContain(inactiva.getNombre());
@@ -190,10 +209,10 @@ class CategoriaServiceTest {
 	}
 
 	@Test
-	void listActivasForLocal_conTokenAdmin_lanzaForbidden() {
+	void listActivas_conTokenAdmin_lanzaForbidden() {
 		String adminEmail = persistAdministrador();
 
-		assertThatThrownBy(() -> categoriaService.listActivasForLocal(adminEmail))
+		assertThatThrownBy(() -> categoriaService.listActivas(adminEmail))
 				.isInstanceOf(AccessDeniedException.class);
 	}
 
@@ -203,6 +222,21 @@ class CategoriaServiceTest {
 		administradorRepository.save(new Administrador(
 				email, "$2a$10$dummyhashdummyhashdummyhashdummyhashdummy"));
 		return email;
+	}
+
+	private Cliente persistCliente() {
+		String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+		long ci = Math.abs(UUID.randomUUID().getMostSignificantBits()) % 100_000_000L;
+		Direccion direccion = new Direccion(Departamento.MONTEVIDEO, "Centro", "18 de Julio", 100, 1);
+		return clienteRepository.save(new Cliente(
+				"cliente-cat-" + suffix + "@test.com",
+				"$2a$10$dummyhashdummyhashdummyhashdummyhashdummy",
+				"NombreTest",
+				"ApellidoTest",
+				ci,
+				direccion,
+				java.time.LocalDate.of(1990, 1, 1),
+				true));
 	}
 
 	private Local persistLocal() {
