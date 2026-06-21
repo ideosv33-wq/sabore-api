@@ -39,6 +39,7 @@ import com.sabore.exception.SolicitudYaResueltaException;
 import com.sabore.exception.UsuarioBloqueadoException;
 import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.exception.ClienteYaVerificadoException;
+import com.sabore.exception.PedidoNoCancelableException;
 import jakarta.mail.MessagingException;
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
@@ -249,6 +250,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
 		pd.setTitle("Pedido no encontrado");
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+	}
+
+	@ExceptionHandler(PedidoNoCancelableException.class)
+	ResponseEntity<ProblemDetail> handlePedidoNoCancelable(PedidoNoCancelableException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		pd.setTitle("Pedido no cancelable");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
 	}
 
 	@ExceptionHandler(PlatoNoDisponibleException.class)

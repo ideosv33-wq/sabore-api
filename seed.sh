@@ -171,9 +171,60 @@ RESULT_FILE=""
 HTTP_LAST_BODY=""
 LOGIN_LAST_TOKEN=""
 SEED_PLATOS_COUNT=0
+SEED_PEDIDOS_COUNT=0
+QUICK_MODE=""
+
+# ── UI / Progreso ─────────────────────────────────────────────────────
+
+_SPINNER_PID=""
+_PASO_ACTUAL=0
+_PASO_TOTAL=0
+
+_do_spin() {
+  local label="$1" paso="$2" total="$3"
+  local i=0
+  local -a frames=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
+  while true; do
+    printf '\r  \033[36m%s\033[0m  \033[90m[%d/%d]\033[0m  %s\033[K' \
+      "${frames[$(( i % 10 ))]}" "$paso" "$total" "$label"
+    sleep 0.08
+    i=$(( i + 1 ))
+  done
+}
+
+spinner_start() {
+  _do_spin "$1" "$(( _PASO_ACTUAL + 1 ))" "$_PASO_TOTAL" &
+  _SPINNER_PID=$!
+}
+
+spinner_stop() {
+  [[ -n "$_SPINNER_PID" ]] || return 0
+  kill "$_SPINNER_PID" 2>/dev/null || true
+  wait "$_SPINNER_PID" 2>/dev/null || true
+  _SPINNER_PID=""
+  printf '\r\033[K'
+}
+
+paso_ok() {
+  spinner_stop
+  _PASO_ACTUAL=$(( _PASO_ACTUAL + 1 ))
+  local label="$1" detalle="${2:-}"
+  if [[ -n "$detalle" ]]; then
+    printf '  \033[32m✓\033[0m  %-46s \033[90m%s\033[0m\n' "$label" "$detalle"
+  else
+    printf '  \033[32m✓\033[0m  %s\n' "$label"
+  fi
+}
+
+ui_seccion() {
+  printf '\n  \033[1m%s\033[0m\n' "$1"
+}
+
+# ──────────────────────────────────────────────────────────────────────
 
 die() {
-  echo "Error: $*" >&2
+  spinner_stop
+  printf '\n  \033[31m✗\033[0m  %s\n\n' "$*" >&2
   exit 1
 }
 
@@ -185,6 +236,8 @@ Opciones obligatorias:
   --env RUTA             Ruta al .env del repo (credenciales BD y admin)
 
 Opciones:
+  --quick                Seed mínimo: solo c-habilitado y l-aprobado-hab-disp
+                         con sus pedidos. Ideal para desarrollo rápido.
   --email EMAIL          Email base para plus-addressing (default: <slug>@sabore.com)
   --base-url URL         API base (default: APP_BASE_URL del .env o http://localhost:8080)
   --admin-email EMAIL         Admin (default: APP_ADMIN_EMAIL o admin@sabore.com)
@@ -198,6 +251,7 @@ EOF
 }
 
 cleanup() {
+  spinner_stop
   if [[ -n "$TMPDIR_SEED" && -d "$TMPDIR_SEED" ]]; then
     rm -rf "$TMPDIR_SEED"
   fi
@@ -227,6 +281,10 @@ parse_args() {
       --admin-initial-password | --admin-password)
         ADMIN_INITIAL_PASSWORD="${2:-}"
         shift 2
+        ;;
+      --quick)
+        QUICK_MODE=1
+        shift
         ;;
       --db-container)
         DB_CONTAINER="${2:-}"
@@ -324,6 +382,12 @@ json_field() {
   local json="$1"
   local field="$2"
   echo "$json" | sed -n "s/.*\"${field}\":\"\\([^\"]*\\)\".*/\\1/p" | head -1
+}
+
+json_num_field() {
+  local json="$1"
+  local field="$2"
+  echo "$json" | sed -n "s/.*\"${field}\":\([0-9][0-9]*\).*/\1/p" | head -1
 }
 
 json_page_first_id() {
@@ -491,10 +555,8 @@ login() {
 
 ensure_admin_session() {
   local tmp
-  echo "  Preparando sesión de administrador ..."
   if try_login_with_password "/login-admin" "$ADMIN_EMAIL" "$PASSWORD"; then
     ADMIN_TOKEN="$LOGIN_LAST_TOKEN"
-    echo "  Admin autenticado (contraseña ya es ${PASSWORD})."
     return
   fi
 
@@ -506,7 +568,6 @@ ensure_admin_session() {
 {"password":"$(json_escape "$PASSWORD")"}
 EOF
   http_request PUT "/administradores/yo" "200" "$ADMIN_TOKEN" "$tmp" >/dev/null
-  echo "  Contraseña de admin actualizada a ${PASSWORD} (PUT /administradores/yo)."
 
   login_with_password "/login-admin" "$ADMIN_EMAIL" "$PASSWORD"
   ADMIN_TOKEN="$LOGIN_LAST_TOKEN"
@@ -643,6 +704,49 @@ EOF
   http_request POST "/locales/yo/platos" "201" "$local_token" "$tmp" "multipart" >/dev/null
 }
 
+crear_pedido_api() {
+  local token="$1" local_id="$2" plato_id="$3" metodo="$4"
+  local tmp body
+  tmp="$(mktemp "$TMPDIR_SEED/pedido.XXXXXX.json")"
+  cat >"$tmp" <<EOF
+{"localId":${local_id},"metodoPago":"${metodo}","items":[{"platoId":${plato_id},"cantidad":1}]}
+EOF
+  body="$(http_request POST "/clientes/yo/pedidos" "201" "$token" "$tmp")"
+  json_num_field "$body" "pedidoId"
+}
+
+insertar_pedido_sql() {
+  local email_cliente="$1" email_local="$2"
+  local costo_envio="$3" propina="$4" metodo="$5" estado="$6" plato_offset="${7:-0}"
+  local esc_cli esc_loc
+  esc_cli="$(sql_escape "$email_cliente")"
+  esc_loc="$(sql_escape "$email_local")"
+  psql_query "
+WITH platos_sel AS (
+    SELECT p.id, p.precio
+    FROM platos p
+    JOIN usuarios u ON u.id = p.local_id
+    WHERE u.email = '${esc_loc}' AND p.esta_disponible = true
+    ORDER BY p.id OFFSET ${plato_offset} LIMIT 2
+),
+subtotal_calc AS (SELECT COALESCE(SUM(precio), 0) AS v FROM platos_sel),
+nuevo AS (
+    INSERT INTO pedidos (cliente_id, local_id, fecha, subtotal, costo_envio, total,
+                         cupon_aplicado, propina, metodo_pago, estado_pedido, estado_pago)
+    SELECT
+        (SELECT id FROM usuarios WHERE email = '${esc_cli}'),
+        (SELECT id FROM usuarios WHERE email = '${esc_loc}'),
+        NOW(),
+        subtotal_calc.v, ${costo_envio}, subtotal_calc.v + ${costo_envio} + ${propina},
+        0, ${propina}, '${metodo}', '${estado}', 'APROBADO'
+    FROM subtotal_calc
+    RETURNING id
+)
+INSERT INTO items_pedido (pedido_id, plato_id, cantidad, precio_unitario)
+SELECT nuevo.id, platos_sel.id, 1, platos_sel.precio
+FROM nuevo, platos_sel;" >/dev/null
+}
+
 seed_platos() {
   local local_token="$1"
   local slug="$2"
@@ -673,7 +777,6 @@ seed_cliente() {
   apellido="${apellido//-/}"
   ci="$(ci_from_slug "$slug")"
 
-  echo "  Creando $email ..."
   registrar_cliente "$email" "$apellido" "$ci"
 
   if [[ "$verificado" == "true" ]]; then
@@ -705,10 +808,10 @@ seed_local() {
   local disp="$4"
   local email rut platos=0 detalle operativo cuenta_txt local_token solicitud_id
 
+  SEED_PLATOS_COUNT=0
   email="$(build_email "$slug")"
   rut="$(rut_from_slug "$slug")"
 
-  echo "  Creando $email ..."
   registrar_local "$email" "$slug" "$rut"
 
   if [[ "$solicitud" == "rechazado" || "$solicitud" == "aprobado" ]]; then
@@ -743,7 +846,150 @@ seed_local() {
   append_result "$email" "LOCAL" "$platos" "$detalle"
 }
 
+seed_pedidos() {
+  local email_c_hab email_local_a email_local_b
+  email_c_hab="$(build_email "c-habilitado")"
+  email_local_a="$(build_email "l-aprobado-hab-disp")"
+  email_local_b="$(build_email "l-aprobado-hab-nodisp")"
+
+  login "/login" "$email_c_hab"
+  local TOKEN_C_HAB="$LOGIN_LAST_TOKEN"
+  login "/login-local" "$email_local_a"
+  local TOKEN_LOCAL_A="$LOGIN_LAST_TOKEN"
+  login "/login-local" "$email_local_b"
+  local TOKEN_LOCAL_B="$LOGIN_LAST_TOKEN"
+
+  local LOCAL_A_ID LOCAL_B_ID
+  LOCAL_A_ID="$(psql_query "SELECT id FROM usuarios WHERE email = '$(sql_escape "$email_local_a")';")"
+  LOCAL_B_ID="$(psql_query "SELECT id FROM usuarios WHERE email = '$(sql_escape "$email_local_b")';")"
+
+  local PLATO_A1 PLATO_A2 PLATO_A3 PLATO_B1 PLATO_B2 PLATO_B3
+  PLATO_A1="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_A_ID} AND esta_disponible = true ORDER BY id OFFSET 0 LIMIT 1;")"
+  PLATO_A2="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_A_ID} AND esta_disponible = true ORDER BY id OFFSET 1 LIMIT 1;")"
+  PLATO_A3="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_A_ID} AND esta_disponible = true ORDER BY id OFFSET 2 LIMIT 1;")"
+  PLATO_B1="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_B_ID} AND esta_disponible = true ORDER BY id OFFSET 0 LIMIT 1;")"
+  PLATO_B2="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_B_ID} AND esta_disponible = true ORDER BY id OFFSET 1 LIMIT 1;")"
+  PLATO_B3="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_B_ID} AND esta_disponible = true ORDER BY id OFFSET 2 LIMIT 1;")"
+
+  # ─── Pedidos TEST: c-habilitado en l-aprobado-hab-disp (vía API) ───
+  # Un pedido en cada uno de los 5 estados posibles.
+  local ID_PE ID_PP ID_PEN ID_PR ID_PC
+  ID_PE="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A1" "EFECTIVO")"  # → EN_ESPERA
+  ID_PP="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → EN_PREPARACION
+  ID_PEN="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A3" "CREDITO")"   # → ENTREGADO
+  ID_PR="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A1" "EFECTIVO")"  # → RECHAZADO
+  ID_PC="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → CANCELADO (cliente cancela)
+  http_request PATCH "/clientes/yo/pedidos/${ID_PC}/cancelar" "200" "$TOKEN_C_HAB" >/dev/null
+
+  # ─── Pedidos c-habilitado en l-aprobado-hab-nodisp (activar disponibilidad temporalmente) ───
+  http_request PUT "/locales/yo/disponibilidad/activar" "200" "$TOKEN_LOCAL_B" >/dev/null
+  local B_ID1 B_ID2 B_ID3 B_ID4 B_ID5
+  B_ID1="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_B_ID" "$PLATO_B1" "EFECTIVO")"
+  B_ID2="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_B_ID" "$PLATO_B2" "DEBITO")"
+  B_ID3="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_B_ID" "$PLATO_B3" "CREDITO")"
+  B_ID4="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_B_ID" "$PLATO_B1" "EFECTIVO")"
+  B_ID5="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_B_ID" "$PLATO_B2" "DEBITO")"
+  http_request PUT "/locales/yo/disponibilidad/cerrar" "200" "$TOKEN_LOCAL_B" >/dev/null
+
+  # ─── SQL: actualizar estados de pedidos API ───
+  psql_query "UPDATE pedidos SET estado_pedido = 'EN_PREPARACION' WHERE id = ${ID_PP};"  >/dev/null
+  psql_query "UPDATE pedidos SET estado_pedido = 'ENTREGADO'      WHERE id = ${ID_PEN};" >/dev/null
+  psql_query "UPDATE pedidos SET estado_pedido = 'RECHAZADO'      WHERE id = ${ID_PR};"  >/dev/null
+  psql_query "UPDATE pedidos SET estado_pedido = 'ENTREGADO'      WHERE id = ${B_ID1};"  >/dev/null
+  psql_query "UPDATE pedidos SET estado_pedido = 'ENTREGADO'      WHERE id = ${B_ID2};"  >/dev/null
+  psql_query "UPDATE pedidos SET estado_pedido = 'RECHAZADO'      WHERE id = ${B_ID3};"  >/dev/null
+  psql_query "UPDATE pedidos SET estado_pedido = 'CANCELADO'      WHERE id = ${B_ID4};"  >/dev/null
+
+  # ─── SQL: bulk insert para los otros 3 clientes (30 pedidos) ───
+  local email_c_noveri email_c_bloq email_c_bloq_noveri
+  email_c_noveri="$(build_email "c-noverificado")"
+  email_c_bloq="$(build_email "c-bloqueado")"
+  email_c_bloq_noveri="$(build_email "c-bloqueado-noverificado")"
+
+  # c-noverificado — local A (5)
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 35.5 0  "EFECTIVO" "ENTREGADO"       0
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 42.0 0  "DEBITO"   "ENTREGADO"       2
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 28.5 0  "CREDITO"  "RECHAZADO"       4
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 50.0 30 "EFECTIVO" "CANCELADO"       6
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 33.0 0  "DEBITO"   "EN_PREPARACION"  8
+  # c-noverificado — local B (5)
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_b" 40.0 0  "EFECTIVO" "ENTREGADO"       0
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_b" 45.5 0  "CREDITO"  "ENTREGADO"       2
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_b" 32.0 0  "DEBITO"   "RECHAZADO"       4
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_b" 55.0 0  "EFECTIVO" "CANCELADO"       6
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_b" 38.0 0  "CREDITO"  "EN_ESPERA"       8
+  # c-bloqueado — local A (5)
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_a" 30.0 0  "EFECTIVO" "ENTREGADO"       0
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_a" 48.0 0  "DEBITO"   "ENTREGADO"       2
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_a" 35.0 0  "CREDITO"  "RECHAZADO"       4
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_a" 42.5 50 "EFECTIVO" "RECHAZADO"       6
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_a" 28.0 0  "DEBITO"   "CANCELADO"       8
+  # c-bloqueado — local B (5)
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 37.5 0  "EFECTIVO" "ENTREGADO"       0
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 43.0 0  "CREDITO"  "RECHAZADO"       2
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 31.0 0  "DEBITO"   "RECHAZADO"       4
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 52.0 0  "EFECTIVO" "CANCELADO"       6
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 36.0 0  "CREDITO"  "EN_PREPARACION"  8
+  # c-bloqueado-noverificado — local A (5)
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_a" 32.0 0  "EFECTIVO" "ENTREGADO"       0
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_a" 46.5 0  "DEBITO"   "ENTREGADO"       2
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_a" 29.0 0  "CREDITO"  "ENTREGADO"       4
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_a" 41.0 0  "EFECTIVO" "RECHAZADO"       6
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_a" 26.5 0  "DEBITO"   "CANCELADO"       8
+  # c-bloqueado-noverificado — local B (5)
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_b" 39.0 0  "EFECTIVO" "ENTREGADO"       0
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_b" 44.0 0  "CREDITO"  "RECHAZADO"       2
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_b" 33.5 0  "DEBITO"   "CANCELADO"       4
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_b" 48.0 0  "EFECTIVO" "CANCELADO"       6
+  insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_b" 37.0 0  "CREDITO"  "EN_ESPERA"       8
+
+  SEED_PEDIDOS_COUNT=40
+}
+
+seed_pedidos_quick() {
+  local email_c_hab email_local_a
+  email_c_hab="$(build_email "c-habilitado")"
+  email_local_a="$(build_email "l-aprobado-hab-disp")"
+
+  login "/login" "$email_c_hab"
+  local TOKEN_C_HAB="$LOGIN_LAST_TOKEN"
+  login "/login-local" "$email_local_a"
+  local TOKEN_LOCAL_A="$LOGIN_LAST_TOKEN"
+
+  local LOCAL_A_ID
+  LOCAL_A_ID="$(psql_query "SELECT id FROM usuarios WHERE email = '$(sql_escape "$email_local_a")';")"
+
+  local PLATO_A1 PLATO_A2 PLATO_A3
+  PLATO_A1="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_A_ID} AND esta_disponible = true ORDER BY id OFFSET 0 LIMIT 1;")"
+  PLATO_A2="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_A_ID} AND esta_disponible = true ORDER BY id OFFSET 1 LIMIT 1;")"
+  PLATO_A3="$(psql_query "SELECT id FROM platos WHERE local_id = ${LOCAL_A_ID} AND esta_disponible = true ORDER BY id OFFSET 2 LIMIT 1;")"
+
+  local ID_PE ID_PP ID_PEN ID_PR ID_PC
+  ID_PE="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A1" "EFECTIVO")"  # → EN_ESPERA
+  ID_PP="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → EN_PREPARACION
+  ID_PEN="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A3" "CREDITO")"   # → ENTREGADO
+  ID_PR="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A1" "EFECTIVO")"  # → RECHAZADO
+  ID_PC="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → CANCELADO (cliente cancela)
+  http_request PATCH "/clientes/yo/pedidos/${ID_PC}/cancelar" "200" "$TOKEN_C_HAB" >/dev/null
+
+  psql_query "UPDATE pedidos SET estado_pedido = 'EN_PREPARACION' WHERE id = ${ID_PP};"  >/dev/null
+  psql_query "UPDATE pedidos SET estado_pedido = 'ENTREGADO'      WHERE id = ${ID_PEN};" >/dev/null
+  psql_query "UPDATE pedidos SET estado_pedido = 'RECHAZADO'      WHERE id = ${ID_PR};"  >/dev/null
+
+  SEED_PEDIDOS_COUNT=5
+}
+
 assert_prerrequisitos() {
+  local esquema_listo
+  esquema_listo="$(docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -t -A \
+    -c "SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='usuarios';" \
+    2>/dev/null || true)"
+  if [[ "$esquema_listo" != "1" ]]; then
+    die "El esquema de la base de datos aún no existe. Levantá la API primero para que inicialice las tablas:
+       ./mvnw spring-boot:run
+       (o docker compose up si usás la pila completa)"
+  fi
+
   local pattern esc existentes count
   if [[ -n "$USE_PLUS_EMAIL" ]]; then
     local local_part domain
@@ -764,18 +1010,19 @@ assert_prerrequisitos() {
 
 print_resumen() {
   local total_usuarios=0 total_platos=0
-  echo
-  echo "=== Resumen seed ==="
-  printf '%-55s %-10s %-6s %s\n' "Email" "Rol" "Platos" "Detalle"
-  printf '%.0s-' {1..120}
-  echo
+  local sep
+  sep="$(printf '%.0s─' {1..96})"
+  printf '\n  \033[90m%s\033[0m\n' "$sep"
+  printf '  \033[90m%-50s %-10s %-8s %s\033[0m\n' "Email" "Rol" "Platos" "Detalle"
+  printf '  \033[90m%s\033[0m\n' "$sep"
   while IFS=$'\t' read -r email rol platos detalle; do
-    printf '%-55s %-10s %-6s %s\n' "$email" "$rol" "$platos" "$detalle"
-    total_usuarios=$((total_usuarios + 1))
-    total_platos=$((total_platos + platos))
+    printf '  %-50s %-10s %-8s %s\n' "$email" "$rol" "$platos" "$detalle"
+    total_usuarios=$(( total_usuarios + 1 ))
+    total_platos=$(( total_platos + platos ))
   done <"$RESULT_FILE"
-  echo
-  echo "Total: ${total_usuarios} usuarios, ${total_platos} platos creados."
+  printf '  \033[90m%s\033[0m\n\n' "$sep"
+  printf '  \033[32m✓\033[0m  Seed completado · \033[1m%d\033[0m usuarios · \033[1m%d\033[0m platos · \033[1m%d\033[0m pedidos\n\n' \
+    "$total_usuarios" "$total_platos" "$SEED_PEDIDOS_COUNT"
 }
 
 ADMIN_TOKEN=""
@@ -785,43 +1032,105 @@ main() {
   load_config
   require_docker_running
 
+  if [[ -n "$QUICK_MODE" ]]; then
+    _PASO_TOTAL=4   # admin + cliente + local + pedidos
+  else
+    _PASO_TOTAL=18  # admin + 4 clientes + 12 locales + pedidos
+  fi
+
   TMPDIR_SEED="$(mktemp -d)"
   RESULT_FILE="$(mktemp "$TMPDIR_SEED/results.XXXXXX")"
 
   assert_prerrequisitos
 
-  echo "API: $BASE_URL"
-  echo "BD:  docker exec $DB_CONTAINER psql -U $DB_USER -d $DB_NAME"
-  if [[ -n "$USE_PLUS_EMAIL" ]]; then
-    echo "Emails: plus-addressing con base $EMAIL_BASE"
-  else
-    echo "Emails: <slug>@${SEED_EMAIL_DOMAIN}"
-  fi
-  echo
+  printf '\n  \033[1mSabore · Seed de datos\033[0m\n'
+  printf '  API   %s\n' "$BASE_URL"
+  [[ -n "$QUICK_MODE" ]] && printf '  Modo  rápido\n'
 
-  echo "--- Admin ---"
+  # ── Admin ──────────────────────────────────────────────────────────
+  ui_seccion "Admin"
+  spinner_start "$ADMIN_EMAIL"
   ensure_admin_session
+  paso_ok "$ADMIN_EMAIL"
 
-  echo "--- Clientes ---"
-  seed_cliente "c-habilitado" true false
-  seed_cliente "c-noverificado" false false
-  seed_cliente "c-bloqueado" true true
-  seed_cliente "c-bloqueado-noverificado" false true
+  if [[ -n "$QUICK_MODE" ]]; then
 
-  echo
-  echo "--- Locales ---"
-  seed_local "l-pendiente-hab-nodisp" pendiente false false
-  seed_local "l-pendiente-hab-disp" pendiente false true
-  seed_local "l-pendiente-bloq-nodisp" pendiente true false
-  seed_local "l-pendiente-bloq-disp" pendiente true true
-  seed_local "l-rechazado-hab-nodisp" rechazado false false
-  seed_local "l-rechazado-hab-disp" rechazado false true
-  seed_local "l-rechazado-bloq-nodisp" rechazado true false
-  seed_local "l-rechazado-bloq-disp" rechazado true true
-  seed_local "l-aprobado-hab-disp" aprobado false true
-  seed_local "l-aprobado-hab-nodisp" aprobado false false
-  seed_local "l-aprobado-bloq-disp" aprobado true true
-  seed_local "l-aprobado-bloq-nodisp" aprobado true false
+    # ── Clientes (quick) ─────────────────────────────────────────────
+    local _em
+    ui_seccion "Clientes"
+    _em="$(build_email 'c-habilitado')"
+    spinner_start "$_em"
+    seed_cliente "c-habilitado" true false
+    paso_ok "$_em"
+
+    # ── Locales (quick) ──────────────────────────────────────────────
+    ui_seccion "Locales"
+    _em="$(build_email 'l-aprobado-hab-disp')"
+    spinner_start "$_em"
+    seed_local "l-aprobado-hab-disp" aprobado false true
+    local _det=""
+    [[ $SEED_PLATOS_COUNT -gt 0 ]] && _det="${SEED_PLATOS_COUNT} platos"
+    paso_ok "$_em" "$_det"
+
+    # ── Pedidos (quick) ──────────────────────────────────────────────
+    ui_seccion "Pedidos"
+    spinner_start "Creando pedidos..."
+    seed_pedidos_quick
+    paso_ok "${SEED_PEDIDOS_COUNT} pedidos  ·  EN_ESPERA, EN_PREPARACION, ENTREGADO, RECHAZADO, CANCELADO"
+
+  else
+
+    # ── Clientes (completo) ──────────────────────────────────────────
+    ui_seccion "Clientes"
+    local _clientes=(
+      "c-habilitado:true:false"
+      "c-noverificado:false:false"
+      "c-bloqueado:true:true"
+      "c-bloqueado-noverificado:false:true"
+    )
+    local _entry _slug _verif _bloq _em2
+    for _entry in "${_clientes[@]}"; do
+      IFS=: read -r _slug _verif _bloq <<< "$_entry"
+      _em2="$(build_email "$_slug")"
+      spinner_start "$_em2"
+      seed_cliente "$_slug" "$_verif" "$_bloq"
+      paso_ok "$_em2"
+    done
+
+    # ── Locales (completo) ───────────────────────────────────────────
+    ui_seccion "Locales"
+    local _locales=(
+      "l-pendiente-hab-nodisp:pendiente:false:false"
+      "l-pendiente-hab-disp:pendiente:false:true"
+      "l-pendiente-bloq-nodisp:pendiente:true:false"
+      "l-pendiente-bloq-disp:pendiente:true:true"
+      "l-rechazado-hab-nodisp:rechazado:false:false"
+      "l-rechazado-hab-disp:rechazado:false:true"
+      "l-rechazado-bloq-nodisp:rechazado:true:false"
+      "l-rechazado-bloq-disp:rechazado:true:true"
+      "l-aprobado-hab-disp:aprobado:false:true"
+      "l-aprobado-hab-nodisp:aprobado:false:false"
+      "l-aprobado-bloq-disp:aprobado:true:true"
+      "l-aprobado-bloq-nodisp:aprobado:true:false"
+    )
+    local _sol _disp _det2 _em3
+    for _entry in "${_locales[@]}"; do
+      IFS=: read -r _slug _sol _bloq _disp <<< "$_entry"
+      _em3="$(build_email "$_slug")"
+      spinner_start "$_em3"
+      seed_local "$_slug" "$_sol" "$_bloq" "$_disp"
+      _det2=""
+      [[ $SEED_PLATOS_COUNT -gt 0 ]] && _det2="${SEED_PLATOS_COUNT} platos"
+      paso_ok "$_em3" "$_det2"
+    done
+
+    # ── Pedidos (completo) ───────────────────────────────────────────
+    ui_seccion "Pedidos"
+    spinner_start "Creando pedidos..."
+    seed_pedidos
+    paso_ok "${SEED_PEDIDOS_COUNT} pedidos"
+
+  fi
 
   print_resumen
 }

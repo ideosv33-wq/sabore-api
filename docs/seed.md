@@ -8,8 +8,9 @@ Guía del script [`seed.sh`](../seed.sh): carga clientes, locales y platos en la
 2. **Clientes (4)** — registro, verificación de correo y bloqueo de cuenta vía `PUT /administradores/usuarios/{id}/bloquear` según el caso.
 3. **Locales (12)** — registro, aprobación o rechazo de solicitud por admin, disponibilidad operativa y bloqueo de cuenta vía el mismo endpoint.
 4. **Platos (120)** — 30 por cada local con solicitud **APROBADO** (18 disponibles, 12 no disponibles), con nombres y categorías reales del catálogo inicial.
+5. **Pedidos (40)** — cubriendo los 5 estados posibles en los 2 locales APROBADO + HABILITADO, con la fecha real de ejecución del script. Detalle en la sección [Pedidos](#pedidos-40).
 
-La mayoría de las operaciones van por HTTP (`curl`). PostgreSQL se usa **solo dentro de Docker** (`docker exec sabore-db psql`) para leer el código de verificación (`codigo_verificacion`).
+La mayoría de las operaciones van por HTTP (`curl`). PostgreSQL se usa dentro de Docker (`docker exec sabore-db psql`) para leer el código de verificación y para actualizar estados y fechas de pedidos (acciones sin endpoint disponible).
 
 Para bloquear cuentas, el script obtiene el `id` con `GET /administradores/clientes` o `GET /administradores/locales` (filtro `email`) y llama a `PUT /administradores/usuarios/{id}/bloquear?incluirFoto=false` con JWT de administrador. Detalle en [API — listados y bloqueo](api.md#gestión-de-clientes-y-locales-listados-y-bloqueo-de-cuenta).
 
@@ -32,8 +33,12 @@ chmod +x seed.sh   # una sola vez
 
 ./seed.sh --env .env
 
+# Seed mínimo para desarrollo rápido:
+./seed.sh --quick --env .env
+
 # Plus-addressing con tu email real (ej. Gmail):
 ./seed.sh --email tu@gmail.com --env .env
+./seed.sh --quick --email tu@gmail.com --env .env
 ```
 
 ### Opciones
@@ -41,6 +46,7 @@ chmod +x seed.sh   # una sola vez
 | Flag | Obligatorio | Descripción |
 |------|-------------|-------------|
 | `--env` | Sí | Ruta al `.env` del repo |
+| `--quick` | No | Seed mínimo: solo `c-habilitado` y `l-aprobado-hab-disp` con 5 pedidos (uno por estado). Mucho más rápido para desarrollo. Compatible con `--email`. |
 | `--email` | No | Activa plus-addressing: `tu+<slug>@dominio`. Sin flag: `<slug>@sabore.com` |
 | `--base-url` | No | URL de la API (default: `APP_BASE_URL` o `http://localhost:8080`) |
 | `--admin-email` | No | Admin (default: `APP_ADMIN_EMAIL` o `admin@sabore.com`) |
@@ -173,6 +179,48 @@ En todos los menús: 5 platos por categoría; **18** con `estaDisponible: true` 
 El listado completo está en [`seed.sh`](../seed.sh) (`SEED_PLATOS_MENU_A` … `SEED_PLATOS_MENU_D`).
 
 Todos los locales seed aceptan **DEBITO**, **CREDITO**, **EFECTIVO** y **MERCADO_PAGO**.
+
+---
+
+## Pedidos
+
+### Modo `--quick` (5 pedidos)
+
+Solo `c-habilitado` contra `l-aprobado-hab-disp`, uno por cada estado:
+
+| Estado | Método de pago |
+|--------|---------------|
+| EN_ESPERA | EFECTIVO |
+| EN_PREPARACION | DEBITO |
+| ENTREGADO | CREDITO |
+| RECHAZADO | EFECTIVO |
+| CANCELADO | DEBITO |
+
+El CANCELADO lo genera el propio cliente vía `PATCH /clientes/yo/pedidos/{id}/cancelar`. Los demás estados intermedios se fijan directamente en BD.
+
+### Modo completo (40 pedidos)
+
+**40 pedidos** entre los 4 clientes y los 2 locales APROBADO + HABILITADO (`l-aprobado-hab-disp` y `l-aprobado-hab-nodisp`). Las fechas reflejan el momento real de ejecución del script.
+
+#### Distribución por cliente
+
+| Cliente | Local | Pedidos | Estados |
+|---------|-------|---------|---------|
+| `c-habilitado` | `l-aprobado-hab-disp` | 5 | EN_ESPERA, EN_PREPARACION, ENTREGADO, RECHAZADO, CANCELADO |
+| `c-habilitado` | `l-aprobado-hab-nodisp` | 5 | ENTREGADO ×2, RECHAZADO, CANCELADO, EN_ESPERA |
+| `c-noverificado` | `l-aprobado-hab-disp` | 5 | ENTREGADO ×2, RECHAZADO, CANCELADO, EN_PREPARACION |
+| `c-noverificado` | `l-aprobado-hab-nodisp` | 5 | ENTREGADO ×2, RECHAZADO, CANCELADO, EN_ESPERA |
+| `c-bloqueado` | `l-aprobado-hab-disp` | 5 | ENTREGADO ×2, RECHAZADO ×2, CANCELADO |
+| `c-bloqueado` | `l-aprobado-hab-nodisp` | 5 | ENTREGADO, RECHAZADO ×2, CANCELADO, EN_PREPARACION |
+| `c-bloqueado-noverificado` | `l-aprobado-hab-disp` | 5 | ENTREGADO ×3, RECHAZADO, CANCELADO |
+| `c-bloqueado-noverificado` | `l-aprobado-hab-nodisp` | 5 | ENTREGADO, RECHAZADO, CANCELADO ×2, EN_ESPERA |
+
+#### Cómo se generan los pedidos
+
+- **c-habilitado en `l-aprobado-hab-disp` (5 pedidos, API):** Los pedidos test se crean vía `POST /clientes/yo/pedidos`. El CANCELADO lo produce el cliente con `PATCH /clientes/yo/pedidos/{id}/cancelar`; EN_PREPARACION, ENTREGADO y RECHAZADO se fijan en BD.
+- **c-habilitado en `l-aprobado-hab-nodisp` (5 pedidos, API):** El script activa temporalmente la disponibilidad de ese local (`PUT /locales/yo/disponibilidad/activar`), crea los 5 pedidos y la desactiva de nuevo (`/cerrar`). El local vuelve a su estado NO_DISPONIBLE al finalizar.
+- **Otros 3 clientes (30 pedidos, BD):** Los clientes bloqueados o no verificados no pueden autenticarse, por lo que sus pedidos se insertan directamente con `INSERT INTO pedidos` + `items_pedido`. Los precios se calculan desde los platos reales en BD para mantener consistencia de datos.
+- **Fechas:** Todos los pedidos conservan la fecha real del momento de ejecución del script.
 
 ---
 
