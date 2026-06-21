@@ -177,6 +177,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(pd);
 	}
 
+	@ExceptionHandler(ReclamoNoAutorizadoException.class)
+	ResponseEntity<ProblemDetail> handleReclamoNoAutorizado(ReclamoNoAutorizadoException e) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
+		pd.setTitle("El local no tiene acceso a este reclamo");
+		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(pd);
+	}
+
 	@ExceptionHandler(AccessDeniedException.class)
 	ResponseEntity<ProblemDetail> handleAccessDenied(AccessDeniedException ex) {
 		String detail = ex.getMessage() != null && !ex.getMessage().isBlank()
@@ -309,6 +316,28 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
 		pd.setTitle("Cliente no puede calificar el local");
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+	}
+
+	@ExceptionHandler(ReclamoYaExisteException.class)
+	ResponseEntity<ProblemDetail> handleReclamoYaExisteException(ReclamoYaExisteException e){
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+		pd.setTitle("No puede existir otro reclamo para este pedido y cliente");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+
+	@ExceptionHandler(ReclamoNotFoundException.class)
+	ResponseEntity<ProblemDetail> handleReclamoNotFoundException(ReclamoNotFoundException e){
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e. getMessage());
+		pd.setTitle("El reclamo no existe");
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
+	}
+
+
+	@ExceptionHandler(ReclamoNoAplicableException.class)
+	ResponseEntity<ProblemDetail> handleReclamoNoAplicableException(ReclamoNoAplicableException e){
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e. getMessage());
+		pd.setTitle("No se puede añadir a un reclamo a un pedido no completado");
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
 	}
 
 	@Override
