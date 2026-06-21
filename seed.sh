@@ -17,6 +17,9 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SEED_IMAGES_DIR="${SCRIPT_DIR}/docs/seed"
+
 PASSWORD="Secret1!"
 DB_CONTAINER="sabore-db"
 
@@ -471,6 +474,7 @@ http_request() {
   local body_file="${5:-}"
   local content_type="${6:-application/json}"
   local query="${7:-}"
+  local imagen_file="${8:-}"
 
   local url="${BASE_URL}${path}"
   [[ -n "$query" ]] && url="${url}?${query}"
@@ -481,6 +485,7 @@ http_request() {
   if [[ -n "$body_file" ]]; then
     if [[ "$content_type" == multipart* ]]; then
       curl_args+=(-F "datos=@${body_file};type=application/json")
+      [[ -n "$imagen_file" ]] && curl_args+=(-F "imagen=@${imagen_file};type=image/jpeg")
     else
       curl_args+=(-H "Content-Type: $content_type" -d @"$body_file")
     fi
@@ -596,7 +601,7 @@ registrar_cliente() {
   "fechaNacimiento": "15/05/1990"
 }
 EOF
-  http_request POST "/registrar-cliente" "200" "" "$tmp" "multipart" >/dev/null
+  http_request POST "/registrar-cliente" "200" "" "$tmp" "multipart" "" "${SEED_IMAGES_DIR}/avatar-cliente.jpg" >/dev/null
 }
 
 registrar_local() {
@@ -630,7 +635,7 @@ registrar_local() {
   "descripcion": "Descripcion gastronomica de prueba para ${slug}"
 }
 EOF
-  http_request POST "/registrar-local" "200" "" "$tmp" "multipart" >/dev/null
+  http_request POST "/registrar-local" "200" "" "$tmp" "multipart" "" "${SEED_IMAGES_DIR}/avatar-local.jpg" >/dev/null
 }
 
 codigo_verificacion() {
@@ -701,7 +706,7 @@ crear_plato() {
   "categoriaIds": [${categoria_id}]
 }
 EOF
-  http_request POST "/locales/yo/platos" "201" "$local_token" "$tmp" "multipart" >/dev/null
+  http_request POST "/locales/yo/platos" "201" "$local_token" "$tmp" "multipart" "" "${SEED_IMAGES_DIR}/plato.jpg" >/dev/null
 }
 
 crear_pedido_api() {

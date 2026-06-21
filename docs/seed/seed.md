@@ -16,6 +16,18 @@ Para bloquear cuentas, el script obtiene el `id` con `GET /administradores/clien
 
 El script **no es destructivo**: si ya existen usuarios seed (`<slug>@sabore.com` o el prefijo plus-addressing de `--email`), aborta sin borrar nada.
 
+## Imágenes placeholder
+
+El directorio `docs/seed/` contiene tres imágenes que el script sube automáticamente al crear cada entidad:
+
+| Archivo | Usado en |
+|---------|----------|
+| `avatar-cliente.jpg` | Avatar de cada cliente registrado (`imagen` en `/registrar-cliente`) |
+| `avatar-local.jpg` | Avatar de cada local registrado (`imagen` en `/registrar-local`) |
+| `plato.jpg` | Imagen de cada plato creado (`imagen` en `/locales/yo/platos`) |
+
+Las imágenes se pasan como `Content-Type: image/jpeg`. El API valida extensión y tipo MIME, no el contenido binario.
+
 ## Prerrequisitos
 
 | Requisito | Detalle |
