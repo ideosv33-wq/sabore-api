@@ -39,6 +39,7 @@ import com.sabore.exception.SolicitudYaResueltaException;
 import com.sabore.exception.UsuarioBloqueadoException;
 import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.exception.ClienteYaVerificadoException;
+import com.sabore.exception.PedidoNoCancelableException;
 import jakarta.mail.MessagingException;
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
@@ -177,6 +178,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(pd);
 	}
 
+	@ExceptionHandler(ReclamoNoAutorizadoException.class)
+	ResponseEntity<ProblemDetail> handleReclamoNoAutorizado(ReclamoNoAutorizadoException e) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
+		pd.setTitle("El local no tiene acceso a este reclamo");
+		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(pd);
+	}
+
 	@ExceptionHandler(AccessDeniedException.class)
 	ResponseEntity<ProblemDetail> handleAccessDenied(AccessDeniedException ex) {
 		String detail = ex.getMessage() != null && !ex.getMessage().isBlank()
@@ -242,6 +250,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
 		pd.setTitle("Pedido no encontrado");
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+	}
+
+	@ExceptionHandler(PedidoNoCancelableException.class)
+	ResponseEntity<ProblemDetail> handlePedidoNoCancelable(PedidoNoCancelableException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		pd.setTitle("Pedido no cancelable");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
 	}
 
 	@ExceptionHandler(PlatoNoDisponibleException.class)
@@ -320,6 +335,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
 		pd.setTitle("El estado del pedido es invalido.");
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+	@ExceptionHandler(ReclamoYaExisteException.class)
+	ResponseEntity<ProblemDetail> handleReclamoYaExisteException (ReclamoYaExisteException e){
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+		pd.setTitle("No puede existir otro reclamo para este pedido y cliente");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+	}
+
+	@ExceptionHandler(ReclamoNotFoundException.class)
+	ResponseEntity<ProblemDetail> handleReclamoNotFoundException (ReclamoNotFoundException e){
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+		pd.setTitle("El reclamo no existe");
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
+	}
+
+	@ExceptionHandler(ReclamoNoAplicableException.class)
+	ResponseEntity<ProblemDetail> handleReclamoNoAplicableException (ReclamoNoAplicableException e){
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+		pd.setTitle("No se puede añadir a un reclamo a un pedido no completado");
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
 	}
 
 	@Override

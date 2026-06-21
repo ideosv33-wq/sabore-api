@@ -32,6 +32,22 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.sabore.enums.DisponibilidadLocal;
+import com.sabore.enums.EstadoLocal;
+import com.sabore.enums.EstadoPago;
+import com.sabore.enums.EstadoPedido;
+import com.sabore.enums.MetodoPago;
+import com.sabore.enums.PeriodoHistorialPedido;
+import com.sabore.enums.Rol;
+import com.sabore.exception.LocalNoHabilitadoException;
+import com.sabore.exception.MetodoPagoNoSoportadoException;
+import com.sabore.exception.PedidoNoCancelableException;
+import com.sabore.exception.PedidoNotFoundException;
+import com.sabore.exception.PlatoNoDisponibleException;
+import com.sabore.exception.PlatoNotFoundException;
+import com.sabore.exception.PagoMercadoPagoException;
+import com.sabore.exception.UsuarioNoVerificadoException;
+import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.plato.Plato;
 import com.sabore.plato.PlatoRepository;
 import com.sabore.usuario.NotificacionService;
@@ -630,6 +646,30 @@ public class PedidoService {
 				.setPaddingBottom(6);
 	}	/* Rechaza pedidos activos del cliente (EN_ESPERA o EN_PREPARACION). Idempotente. */
 
+	/*
+	 * Cancela un pedido del cliente autenticado: solo si está EN_ESPERA (el local aún no lo aceptó).
+	 * Acredita el valor íntegro del pedido (total + cuponAplicado) al cupón del cliente
+	 * y notifica al local con el email del cliente para que pueda contactarlo.
+	 */
+	@Transactional
+	public PedidoResponse cancelarPedido(String emailCliente, Long idPedido) {
+		Cliente cliente = getClienteByEmail(emailCliente);
+		Pedido pedido = pedidoRepository
+				.findByIdAndClienteId(idPedido, cliente.getId())
+				.orElseThrow(() -> new PedidoNotFoundException("Pedido no encontrado: " + idPedido));
 
+		if (pedido.getEstadoPedido() != EstadoPedido.EN_ESPERA) {
+			throw new PedidoNoCancelableException(
+					"El pedido solo puede cancelarse si está en estado EN_ESPERA");
+		}
 
+		pedido.setEstadoPedido(EstadoPedido.CANCELADO);
+		cliente.setCupon(cliente.getCupon() + pedido.getTotal() + pedido.getCuponAplicado());
+
+		pedido = pedidoRepository.save(pedido);
+		notificacionService.notifyPedidoCanceladoLocal(
+				pedido.getLocal().getEmail(), pedido.getId(), cliente.getEmail());
+
+		return PedidoResponse.from(pedido);
+	}
 }

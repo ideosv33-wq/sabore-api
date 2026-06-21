@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -65,6 +66,18 @@ public class PedidoController {
 			@RequestParam("payment_id") String paymentId,
 			Authentication authentication) {
 		return pedidoService.confirmarPagoMercadoPago(authentication.getName(), id, paymentId);
+	}
+
+	@PatchMapping("/{id}/cancelar")
+	@AutorizadoPara(Rol.CLIENTE)
+	@Operation(
+			summary = "Cancelar pedido",
+			description =
+					"Cancela un pedido propio mientras el local aún no lo aceptó (estado EN_ESPERA). "
+							+ "El valor íntegro (total + cupón aplicado) se acredita al cupón del cliente. "
+							+ "Se notifica al local por correo con el email del cliente.")
+	public PedidoResponse cancelarPedido(@PathVariable("id") Long id, Authentication authentication) {
+		return pedidoService.cancelarPedido(authentication.getName(), id);
 	}
 
 	@GetMapping("/{id}")
