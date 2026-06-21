@@ -212,6 +212,18 @@ public class PedidoService {
 		rejectActivePedidos(pedidoRepository.findByLocalIdAndEstadoPedidoIn(localId, ESTADOS_RECHAZABLES));
 	}
 
+	/* Devuelve los pedidos activos (EN_ESPERA o EN_PREPARACION) del cliente. */
+	@Transactional(readOnly = true)
+	public List<Pedido> getActivePedidosByClienteId(Long clienteId) {
+		return pedidoRepository.findByClienteIdAndEstadoPedidoIn(clienteId, ESTADOS_RECHAZABLES);
+	}
+
+	/* Devuelve los pedidos activos (EN_ESPERA o EN_PREPARACION) del local. */
+	@Transactional(readOnly = true)
+	public List<Pedido> getActivePedidosByLocalId(Long localId) {
+		return pedidoRepository.findByLocalIdAndEstadoPedidoIn(localId, ESTADOS_RECHAZABLES);
+	}
+
 	private void rejectActivePedidos(List<Pedido> pedidos) {
 		boolean changed = false;
 		for (Pedido pedido : pedidos) {

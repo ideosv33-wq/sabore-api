@@ -116,6 +116,50 @@ public class NotificacionService {
         mailSender.send(message);
     }
 
+    // ── Administrador ─────────────────────────────────────────
+
+    public void notifyClienteBloqueado(String email, boolean tienePedidosActivos) {
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(mailFrom);
+            helper.setTo(email);
+            helper.setSubject("Tu cuenta ha sido suspendida - Sabore");
+            helper.setText(htmlClienteBloqueado(tienePedidosActivos), true);
+            mailSender.send(message);
+        } catch (Exception ex) {
+            log.warn("No se pudo enviar el correo a {}: {}", email, ex.getMessage());
+        }
+    }
+
+    public void notifyLocalBloqueado(String email) {
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(mailFrom);
+            helper.setTo(email);
+            helper.setSubject("Tu local ha sido suspendido - Sabore");
+            helper.setText(htmlLocalBloqueado(), true);
+            mailSender.send(message);
+        } catch (Exception ex) {
+            log.warn("No se pudo enviar el correo a {}: {}", email, ex.getMessage());
+        }
+    }
+
+    public void notifyClientePedidosCanceladosPorLocal(String email, float montoReintegrado) {
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(mailFrom);
+            helper.setTo(email);
+            helper.setSubject("Tus pedidos fueron cancelados - Sabore");
+            helper.setText(htmlPedidosCanceladosPorLocal(montoReintegrado), true);
+            mailSender.send(message);
+        } catch (Exception ex) {
+            log.warn("No se pudo enviar el correo a {}: {}", email, ex.getMessage());
+        }
+    }
+
     // ── Helpers privados ──────────────────────────────────────
 
     private void sendResolucionSafely(String emailDestino, String subject, String text) {
@@ -133,6 +177,62 @@ public class NotificacionService {
         } catch (Exception ex) {
             log.warn("No se pudo enviar el correo a {}: {}", destino, ex.getMessage());
         }
+    }
+
+    private String htmlLocalBloqueado() {
+        return "<div style='background:#f4f4f4;padding:2rem 1rem;font-family:Arial,sans-serif;'>"
+                + "<div style='max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #ddd;'>"
+                + "<div style='background:#1a5c3a;padding:2rem 1.5rem;text-align:center;'>"
+                + "<h1 style='color:#fff;font-size:22px;letter-spacing:2px;margin:0;'>SABORE</h1></div>"
+                + "<div style='padding:2rem 1.5rem;'>"
+                + "<h2 style='color:#c0392b;font-size:18px;'>Local suspendido</h2>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'>Tu local ha sido suspendido por nuestro equipo de administración. "
+                + "Durante la suspensión no podrás recibir nuevos pedidos.</p>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'>Si considerás que esto es un error, comunicate con soporte.</p>"
+                + "</div>"
+                + "<div style='background:#f9f9f9;border-top:1px solid #e0e0e0;padding:1rem 1.5rem;text-align:center;'>"
+                + "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>"
+                + "</div></div>";
+    }
+
+    private String htmlClienteBloqueado(boolean tienePedidosActivos) {
+        String pedidosParrafo = tienePedidosActivos
+                ? "<p style='color:#444;font-size:14px;line-height:1.6;'>Tenías pedidos en curso al momento de la suspensión. "
+                  + "Por favor comunicate con nuestro equipo de soporte para gestionar el reintegro del dinero.</p>"
+                : "";
+        return "<div style='background:#f4f4f4;padding:2rem 1rem;font-family:Arial,sans-serif;'>"
+                + "<div style='max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #ddd;'>"
+                + "<div style='background:#1a5c3a;padding:2rem 1.5rem;text-align:center;'>"
+                + "<h1 style='color:#fff;font-size:22px;letter-spacing:2px;margin:0;'>SABORE</h1></div>"
+                + "<div style='padding:2rem 1.5rem;'>"
+                + "<h2 style='color:#c0392b;font-size:18px;'>Cuenta suspendida</h2>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'>Tu cuenta ha sido suspendida por nuestro equipo de administración. "
+                + "Si considerás que esto es un error, comunicate con soporte.</p>"
+                + pedidosParrafo
+                + "</div>"
+                + "<div style='background:#f9f9f9;border-top:1px solid #e0e0e0;padding:1rem 1.5rem;text-align:center;'>"
+                + "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>"
+                + "</div></div>";
+    }
+
+    private String htmlPedidosCanceladosPorLocal(float montoReintegrado) {
+        String monto = String.format("%.2f", montoReintegrado);
+        return "<div style='background:#f4f4f4;padding:2rem 1rem;font-family:Arial,sans-serif;'>"
+                + "<div style='max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #ddd;'>"
+                + "<div style='background:#1a5c3a;padding:2rem 1.5rem;text-align:center;'>"
+                + "<h1 style='color:#fff;font-size:22px;letter-spacing:2px;margin:0;'>SABORE</h1></div>"
+                + "<div style='padding:2rem 1.5rem;'>"
+                + "<h2 style='color:#e67e22;font-size:18px;'>Pedidos cancelados</h2>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'>Lamentamos informarte que tus pedidos fueron cancelados "
+                + "debido a problemas con el local. Disculpá los inconvenientes.</p>"
+                + "<div style='background:#e8f5ee;border:1.5px dashed #1D9E75;border-radius:8px;text-align:center;padding:1rem;margin:1.5rem 0;'>"
+                + "<p style='font-size:14px;color:#444;margin:0 0 4px;'>Monto acreditado en tus cupones</p>"
+                + "<span style='font-size:28px;font-weight:700;color:#0F6E56;'>$ " + monto + "</span></div>"
+                + "<p style='color:#444;font-size:14px;line-height:1.6;'>El crédito ya está disponible en tu cuenta para usarlo en tu próximo pedido.</p>"
+                + "</div>"
+                + "<div style='background:#f9f9f9;border-top:1px solid #e0e0e0;padding:1rem 1.5rem;text-align:center;'>"
+                + "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>"
+                + "</div></div>";
     }
 
     private String htmlCodigoVerificacion(String codigo) {
