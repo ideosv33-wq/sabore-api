@@ -30,8 +30,8 @@ public class CategoriaService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<CategoriaResponse> listActivasForLocal(String principalEmail) {
-		assertLocalByEmail(principalEmail);
+	public List<CategoriaResponse> listActivas(String principalEmail) {
+		assertLocalOrCliente(principalEmail);
 		return categoriaRepository.findAllByActivaTrueOrderByNombreAsc().stream()
 				.map(CategoriaResponse::from)
 				.toList();
@@ -106,13 +106,13 @@ public class CategoriaService {
 		}
 	}
 
-	private void assertLocalByEmail(String principalEmail) {
+	private void assertLocalOrCliente(String principalEmail) {
 		String email = principalEmail.trim().toLowerCase();
 		Usuario usuario = usuarioRepository
 				.findByEmail(email)
 				.orElseThrow(() -> new UsuarioNotFoundException("Usuario no encontrado: " + email));
-		if (usuario.getRol() != Rol.LOCAL) {
-			throw new AccessDeniedException("Solo un local puede acceder a este recurso");
+		if (usuario.getRol() != Rol.LOCAL && usuario.getRol() != Rol.CLIENTE) {
+			throw new AccessDeniedException("Solo un local o cliente puede acceder a este recurso");
 		}
 	}
 
