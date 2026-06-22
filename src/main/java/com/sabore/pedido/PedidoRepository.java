@@ -46,15 +46,10 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long>, PedidoRep
 			JOIN FETCH p.local
 			LEFT JOIN FETCH p.items i
 			LEFT JOIN FETCH i.plato
-			WHERE p.local.id = :localId
-				AND (:estadoPedido IS NULL OR p.estadoPedido = :estadoPedido)
-				AND p.estadoPago = :estadoPago
-			ORDER BY p.fecha DESC
+			WHERE p.id = :pedidoId
 			""")
-	List<Pedido> findByLocalIdAndEstadoPedido(
-			@Param("localId") Long localId,
-			@Param("estadoPedido") EstadoPedido estadoPedido,
-			@Param("estadoPago") EstadoPago estadoPago);
+	Pedido findByPedidoIdLocal(
+			@Param("pedidoId") Long pedidoId);
 
 
 	@Query(
