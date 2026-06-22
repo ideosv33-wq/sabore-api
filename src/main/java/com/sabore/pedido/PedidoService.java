@@ -252,6 +252,16 @@ public class PedidoService {
 	}
 
 	/**
+	**	Devuelve detalle de un pedido a Local autenticado
+	 * */
+	@Transactional(readOnly = true)
+	public PedidoLocalResponse getPedidoLocal(Long idPedido){
+		Pedido pedido = pedidoRepository.findByPedidoIdLocal(idPedido);
+
+		return PedidoLocalResponse.from(pedido);
+	}
+
+	/**
 	 * Local autenticado acepta pedidos que tienen estado EN_ESPERA y pago APROBADO.
 	 * Notifica al cliente por mail con comprobante adjunto.
 	 * Pedidos pasan a estado EN_PREPARACION.
