@@ -47,7 +47,7 @@ public class PedidoLocalController {
         return ResponseEntity.ok(pedidoService.getPedidosLocalByFilter(email, filtro, pageable));
     }
 
-    @PostMapping("/locales/yo/pedidos/{id}")
+    @GetMapping("/locales/yo/pedidos/{id}")
     @AutorizadoPara(Rol.LOCAL)
     @Operation(
             summary = "Obtener pedido.",
