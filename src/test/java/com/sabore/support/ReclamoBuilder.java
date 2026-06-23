@@ -45,7 +45,7 @@ public final class ReclamoBuilder {
 	}
 
 	public Reclamo build() {
-		Reclamo reclamo = new Reclamo(cliente, pedido, motivo);
+		Reclamo reclamo = new Reclamo(cliente, pedido, motivo, "");
 		reclamo.setEstadoReclamo(estadoReclamo);
 		if (id != null) {
 			ReflectionTestUtils.setField(reclamo, "id", id);
