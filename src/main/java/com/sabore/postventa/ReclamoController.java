@@ -54,7 +54,7 @@ public class ReclamoController {
 			@PathVariable Long reclamoId,
 			@RequestBody @Valid UpdateReclamoDTO updateDTO) {
 		reclamoService.updateEstadoReclamo(
-				authentication.getName(), reclamoId, updateDTO.getEstadoReclamo());
+				authentication.getName(), reclamoId, updateDTO.getEstadoReclamo(), updateDTO.getRespuestaLocal());
 	}
 
 	@GetMapping("/local/{reclamoId}")

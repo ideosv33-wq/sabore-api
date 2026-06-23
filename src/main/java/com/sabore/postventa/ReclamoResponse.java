@@ -31,6 +31,9 @@ public class ReclamoResponse {
     @Schema(description = "Fecha del pedido", example = "2026-06-20T15:30:00")
     private LocalDateTime fechaPedido;
 
+    @Schema(description = "Respuesta del local", example = "Se mandó otro delivery")
+    private String respuestaLocal;
+
     @Schema(description = "Items del pedido")
     private List<ItemPedidoResponse> items;
 
@@ -56,4 +59,7 @@ public class ReclamoResponse {
     public float getTotalPedido() { return totalPedido; }
     public LocalDateTime getFechaPedido() { return fechaPedido; }
     public List<ItemPedidoResponse> getItems() { return items; }
+    public String getRespuestaLocal() {
+        return respuestaLocal;
+    }
 }

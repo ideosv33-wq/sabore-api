@@ -11,7 +11,15 @@ public class UpdateReclamoDTO {
     @Schema(example = "PROCESADO")
     EstadoReclamo estadoReclamo;
 
+    @NotNull
+    @Schema(example = "Se contacto al cliente")
+    String respuestaLocal;
+
     public EstadoReclamo getEstadoReclamo() {
         return estadoReclamo;
+    }
+
+    public String getRespuestaLocal() {
+        return respuestaLocal;
     }
 }

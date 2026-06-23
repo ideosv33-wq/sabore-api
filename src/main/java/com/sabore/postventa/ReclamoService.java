@@ -40,6 +40,8 @@ public class ReclamoService {
     }
 
 
+    // Esto es del cliente
+    // respuesta del local se guarda nula cuando el cliente hace reclamo
     @Transactional
     public ReclamoSimpleResponse createReclamo(String clienteEmail,
                                                NewReclamoDTO newReclamoDTO) {
@@ -68,14 +70,16 @@ public class ReclamoService {
         }
 
         // esta parte del codigo guarda la entidad, agarra lo que la db devuelve, y arma la respuesta
-        Reclamo reclamo = new Reclamo(cliente, pedido, motivo);
+        String respuestaVacia = "";
+        Reclamo reclamo = new Reclamo(cliente, pedido, motivo, respuestaVacia);
         Reclamo reclamoSaved = reclamoRepository.save(reclamo);
-        ReclamoSimpleResponse reclamoSimpleResponse = new ReclamoSimpleResponse(reclamoSaved.getId(),
+        return new ReclamoSimpleResponse(reclamoSaved.getId(),
                 pedido.getId(),
                 reclamoSaved.getMotivo(),
                 reclamoSaved.getEstadoReclamo(),
-                reclamoSaved.getCliente().getNombre());
-        return reclamoSimpleResponse;
+                reclamoSaved.getCliente().getNombre(),
+                reclamoSaved.getRespuestaLocal(),
+                reclamoSaved.getPedido().getFecha());
     }
 
     @Transactional(readOnly = true)
@@ -92,7 +96,9 @@ public class ReclamoService {
                 reclamo.getPedido().getId(),
                 reclamo.getMotivo(),
                 reclamo.getEstadoReclamo(),
-                reclamo.getCliente().getNombre()
+                reclamo.getCliente().getNombre(),
+                reclamo.getRespuestaLocal(),
+                reclamo.getPedido().getFecha()
         ));
     }
 
@@ -108,7 +114,9 @@ public class ReclamoService {
                         reclamo.getPedido().getId(),
                         reclamo.getMotivo(),
                         reclamo.getEstadoReclamo(),
-                        reclamo.getCliente().getNombre()));
+                        reclamo.getCliente().getNombre(),
+                        reclamo.getRespuestaLocal(),
+                        reclamo.getPedido().getFecha()));
     }
 
     @Transactional(readOnly = true)
@@ -135,13 +143,21 @@ public class ReclamoService {
 
 
     @Transactional
-    public void updateEstadoReclamo(String localEmail, Long reclamoId, EstadoReclamo nuevoEstado) {
+    public void updateEstadoReclamo(String localEmail,
+                                    Long reclamoId,
+                                    EstadoReclamo nuevoEstado,
+                                    String respuestLocal) {
 
         Local local = localRepository.findByEmail(localEmail)
                 .orElseThrow(() -> new LocalNotFoundException("El local no existe"));
 
         Reclamo reclamo = reclamoRepository.findById(reclamoId)
                 .orElseThrow(() -> new ReclamoNotFoundException("El reclamo no existe"));
+
+        // si el reclamo ya fue resuelto no deja que lo cambie
+        if(reclamo.getEstadoReclamo() != EstadoReclamo.EN_ESPERA){
+            throw new ReclamoNoAplicableException("Este reclamo ya fue resuelto");
+        }
 
         // me aseguro de que el reclamo pertence al local
         if (!reclamo.getPedido().getLocal().getId().equals(local.getId())) {
@@ -150,6 +166,7 @@ public class ReclamoService {
 
 
         reclamo.setEstadoReclamo(nuevoEstado);
+        reclamo.setRespuestaLocal(respuestLocal);
     }
 
     @Transactional(readOnly = true)

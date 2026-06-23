@@ -36,13 +36,17 @@ public class Reclamo {
     @Column(nullable = false)
     private EstadoReclamo estadoReclamo = EstadoReclamo.EN_ESPERA;
 
+    @Column(nullable = false)
+    String respuestaLocal;
+
     public Reclamo() {
     }
 
-    public Reclamo(Cliente cliente, Pedido pedido, String motivo) {
+    public Reclamo(Cliente cliente, Pedido pedido, String motivo, String respuestaLocal) {
         this.cliente = cliente;
         this.pedido = pedido;
         this.motivo = motivo;
+        this.respuestaLocal = respuestaLocal;
     }
 
     public Long getId() {
@@ -60,9 +64,15 @@ public class Reclamo {
     public EstadoReclamo getEstadoReclamo() {
         return estadoReclamo;
     }
-
+    public String getRespuestaLocal() {
+        return respuestaLocal;
+    }
 
     public void setEstadoReclamo(EstadoReclamo estadoReclamo) {
         this.estadoReclamo = estadoReclamo;
+    }
+
+    public void setRespuestaLocal(String respuestaLocal) {
+        this.respuestaLocal = respuestaLocal;
     }
 }

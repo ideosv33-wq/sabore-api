@@ -1,23 +1,49 @@
 package com.sabore.postventa;
 
 import com.sabore.enums.EstadoReclamo;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.time.LocalDateTime;
 
 public class ReclamoSimpleResponse {
 
+    @Schema(description = "ID del reclamo", example = "1")
     private Long id;
+
+    @Schema(description = "ID del pedido", example = "5")
     private Long idPedido;
+
+    @Schema(description = "Motivo del reclamo", example = "El pedido llegó incompleto, faltan productos.")
     private String motivo;
+
+    @Schema(description = "Estado del reclamo", example = "EN_ESPERA")
     private EstadoReclamo estadoReclamo;
+
+    @Schema(description = "Nombre del cliente", example = "Juan")
     private String nombreCliente;
+
+    @Schema(description = "Respuesta del local", example = "Se mandó otro delivery")
+    private String respuestaLocal;
+
+    @Schema(description = "Fecha del pedido", example = "2026-06-20T15:30:00")
+    private LocalDateTime fechaPedido;
+
+
+
+
 
     public ReclamoSimpleResponse(Long id, Long idPedido, String motivo,
                                  EstadoReclamo estadoReclamo,
-                                 String nombreCliente){
+                                 String nombreCliente,
+                                 String respuestaLocal,
+                                 LocalDateTime fechaPedido){
         this.id = id;
         this.idPedido = idPedido;
         this.motivo = motivo;
         this.estadoReclamo = estadoReclamo;
         this.nombreCliente = nombreCliente;
+        this.respuestaLocal = respuestaLocal;
+        this.fechaPedido = fechaPedido;
     }
 
     public void setId(Long id) {
@@ -37,6 +63,12 @@ public class ReclamoSimpleResponse {
     public void setNombreCliente(String nombreCliente) {
         this.nombreCliente = nombreCliente;
     }
+    public void setRespuestaLocal(String respuestaLocal) {
+        this.respuestaLocal = respuestaLocal;
+    }
+    public void setFechaPedido(LocalDateTime fechaPedido) {
+        this.fechaPedido = fechaPedido;
+    }
 
     public Long getId() {
         return id;
@@ -52,5 +84,11 @@ public class ReclamoSimpleResponse {
     }
     public String getNombreCliente() {
         return nombreCliente;
+    }
+    public String getRespuestaLocal() {
+        return respuestaLocal;
+    }
+    public LocalDateTime getFechaPedido() {
+        return fechaPedido;
     }
 }
