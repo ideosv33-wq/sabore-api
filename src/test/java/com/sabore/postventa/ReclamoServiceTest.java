@@ -46,8 +46,8 @@ import com.sabore.support.ClienteBuilder;
 import com.sabore.support.LocalBuilder;
 import com.sabore.support.PedidoBuilder;
 import com.sabore.support.ReclamoBuilder;
+import com.sabore.usuario.UsuarioRepository;
 import com.sabore.usuario.cliente.Cliente;
-import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.local.Local;
 import com.sabore.usuario.local.LocalRepository;
 
@@ -56,7 +56,7 @@ import com.sabore.usuario.local.LocalRepository;
 class ReclamoServiceTest {
 
 	@Mock private ReclamoRepository reclamoRepository;
-	@Mock private ClienteRepository clienteRepository;
+	@Mock private UsuarioRepository usuarioRepository;
 	@Mock private PedidoRepository pedidoRepository;
 	@Mock private LocalRepository localRepository;
 
@@ -89,7 +89,7 @@ class ReclamoServiceTest {
 	@Test
 	void createReclamo_pedidoEntregadoSinReclamoPrevio_guardaYDevuelveResponse() {
 		NewReclamoDTO dto = newReclamoDTO(PEDIDO_ID, "faltan productos");
-		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
+		when(usuarioRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
 		when(pedidoRepository.findByIdAndClienteId(PEDIDO_ID, CLIENTE_ID)).thenReturn(Optional.of(pedido));
 		when(reclamoRepository.findByClienteAndPedido(cliente, pedido)).thenReturn(Optional.empty());
 		when(reclamoRepository.save(any(Reclamo.class))).thenAnswer(inv -> {
@@ -110,7 +110,7 @@ class ReclamoServiceTest {
 
 	@Test
 	void createReclamo_clienteNoExiste_lanzaUsuarioNotFound() {
-		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.empty());
+		when(usuarioRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> reclamoService.createReclamo(CLIENTE_EMAIL, newReclamoDTO(PEDIDO_ID, "x")))
 				.isInstanceOf(UsuarioNotFoundException.class);
@@ -119,7 +119,7 @@ class ReclamoServiceTest {
 
 	@Test
 	void createReclamo_pedidoNoEsDelCliente_lanzaPedidoNotFound() {
-		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
+		when(usuarioRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
 		when(pedidoRepository.findByIdAndClienteId(PEDIDO_ID, CLIENTE_ID)).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> reclamoService.createReclamo(CLIENTE_EMAIL, newReclamoDTO(PEDIDO_ID, "x")))
@@ -129,7 +129,7 @@ class ReclamoServiceTest {
 
 	@Test
 	void createReclamo_yaExisteReclamoParaElPedido_lanzaReclamoYaExiste() {
-		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
+		when(usuarioRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
 		when(pedidoRepository.findByIdAndClienteId(PEDIDO_ID, CLIENTE_ID)).thenReturn(Optional.of(pedido));
 		when(reclamoRepository.findByClienteAndPedido(cliente, pedido))
 				.thenReturn(Optional.of(ReclamoBuilder.unReclamo(cliente, pedido).withId(99L).build()));
@@ -143,7 +143,7 @@ class ReclamoServiceTest {
 	void createReclamo_pedidoNoEntregado_lanzaReclamoNoAplicable() {
 		Pedido enEspera = PedidoBuilder.unPedido(cliente, local)
 				.withId(PEDIDO_ID).estadoPedido(EstadoPedido.EN_ESPERA).build();
-		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
+		when(usuarioRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
 		when(pedidoRepository.findByIdAndClienteId(PEDIDO_ID, CLIENTE_ID)).thenReturn(Optional.of(enEspera));
 		when(reclamoRepository.findByClienteAndPedido(cliente, enEspera)).thenReturn(Optional.empty());
 
@@ -188,7 +188,7 @@ class ReclamoServiceTest {
 	@Test
 	void getReclamoForCliente_existente_devuelveResponseDetallado() {
 		Reclamo reclamo = ReclamoBuilder.unReclamo(cliente, pedido).withId(RECLAMO_ID).motivo("incompleto").build();
-		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
+		when(usuarioRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
 		when(reclamoRepository.findByIdAndClienteIdWithItems(RECLAMO_ID, CLIENTE_ID)).thenReturn(Optional.of(reclamo));
 
 		ReclamoResponse response = reclamoService.getReclamoForCliente(CLIENTE_EMAIL, RECLAMO_ID);
@@ -205,7 +205,7 @@ class ReclamoServiceTest {
 
 	@Test
 	void getReclamoForCliente_clienteNoExiste_lanzaUsuarioNotFound() {
-		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.empty());
+		when(usuarioRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> reclamoService.getReclamoForCliente(CLIENTE_EMAIL, RECLAMO_ID))
 				.isInstanceOf(UsuarioNotFoundException.class);
@@ -213,7 +213,7 @@ class ReclamoServiceTest {
 
 	@Test
 	void getReclamoForCliente_reclamoNoExiste_lanzaReclamoNotFound() {
-		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
+		when(usuarioRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
 		when(reclamoRepository.findByIdAndClienteIdWithItems(RECLAMO_ID, CLIENTE_ID)).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> reclamoService.getReclamoForCliente(CLIENTE_EMAIL, RECLAMO_ID))
