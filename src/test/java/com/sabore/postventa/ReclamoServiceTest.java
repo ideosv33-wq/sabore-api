@@ -228,7 +228,7 @@ class ReclamoServiceTest {
 		when(localRepository.findByEmail(LOCAL_EMAIL)).thenReturn(Optional.of(local));
 		when(reclamoRepository.findById(RECLAMO_ID)).thenReturn(Optional.of(reclamo));
 
-		reclamoService.updateEstadoReclamo(LOCAL_EMAIL, RECLAMO_ID, EstadoReclamo.PROCESADO);
+		reclamoService.updateEstadoReclamo(LOCAL_EMAIL, RECLAMO_ID, EstadoReclamo.PROCESADO, "respuesta de prueba");
 
 		assertThat(reclamo.getEstadoReclamo()).isEqualTo(EstadoReclamo.PROCESADO);
 	}
@@ -237,7 +237,7 @@ class ReclamoServiceTest {
 	void updateEstadoReclamo_localNoExiste_lanzaLocalNotFound() {
 		when(localRepository.findByEmail(LOCAL_EMAIL)).thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> reclamoService.updateEstadoReclamo(LOCAL_EMAIL, RECLAMO_ID, EstadoReclamo.PROCESADO))
+		assertThatThrownBy(() -> reclamoService.updateEstadoReclamo(LOCAL_EMAIL, RECLAMO_ID, EstadoReclamo.PROCESADO, "respuesta de prueba"))
 				.isInstanceOf(LocalNotFoundException.class);
 	}
 
@@ -246,7 +246,7 @@ class ReclamoServiceTest {
 		when(localRepository.findByEmail(LOCAL_EMAIL)).thenReturn(Optional.of(local));
 		when(reclamoRepository.findById(RECLAMO_ID)).thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> reclamoService.updateEstadoReclamo(LOCAL_EMAIL, RECLAMO_ID, EstadoReclamo.PROCESADO))
+		assertThatThrownBy(() -> reclamoService.updateEstadoReclamo(LOCAL_EMAIL, RECLAMO_ID, EstadoReclamo.PROCESADO, "respuesta de prueba"))
 				.isInstanceOf(ReclamoNotFoundException.class);
 	}
 
@@ -257,7 +257,7 @@ class ReclamoServiceTest {
 		when(localRepository.findByEmail(LOCAL_EMAIL)).thenReturn(Optional.of(otroLocal));
 		when(reclamoRepository.findById(RECLAMO_ID)).thenReturn(Optional.of(reclamo));
 
-		assertThatThrownBy(() -> reclamoService.updateEstadoReclamo(LOCAL_EMAIL, RECLAMO_ID, EstadoReclamo.PROCESADO))
+		assertThatThrownBy(() -> reclamoService.updateEstadoReclamo(LOCAL_EMAIL, RECLAMO_ID, EstadoReclamo.PROCESADO, "respuesta de prueba"))
 				.isInstanceOf(ReclamoNoAutorizadoException.class);
 		assertThat(reclamo.getEstadoReclamo()).isEqualTo(EstadoReclamo.EN_ESPERA);
 	}
