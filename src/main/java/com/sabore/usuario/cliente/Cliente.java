@@ -41,9 +41,6 @@ public class Cliente extends Usuario {
 	@Column(name = "fecha_nacimiento", nullable = false)
 	private LocalDate fechaNacimiento;
 
-	@Column(name = "codigo_verificacion", nullable = true, length = 8)
-	private String codigoVerificacion;
-
 	@Column(name = "verificado", nullable = false)
 	private boolean verificado = false;
 
@@ -65,7 +62,6 @@ public class Cliente extends Usuario {
 		this.ci = ci;
 		this.direccion = direccion;
 		this.fechaNacimiento = fechaNacimiento;
-		this.codigoVerificacion = "123";
 		this.verificado = verificado;
 	}
 
@@ -115,10 +111,6 @@ public class Cliente extends Usuario {
 
 	public void setFechaNacimiento(LocalDate fechaNacimiento) {
 		this.fechaNacimiento = fechaNacimiento;
-	}
-
-	public String getCodigoVerificacion() {
-		return codigoVerificacion;
 	}
 
 	public void setVerificado(boolean isVerificado){

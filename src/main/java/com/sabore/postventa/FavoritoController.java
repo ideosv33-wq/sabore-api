@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/clientes/favoritos")
-@Tag(name = "Postventa", description = "Gestión de favoritos y reclamos")
+@Tag(name = "Postventa", description = "Favoritos, reclamos y métricas del cliente y del local")
 public class FavoritoController {
 
     private final FavoritoService favoritoService;

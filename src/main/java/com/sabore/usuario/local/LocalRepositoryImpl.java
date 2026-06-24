@@ -35,7 +35,7 @@
 
         private static final String FROM = "FROM Local l " +
                 "JOIN Usuario u ON u.id = l.id " +
-                "LEFT JOIN l.calificaciones c " +
+                "LEFT JOIN l.calificaciones c ON c.tipo = com.sabore.enums.TipoCalificacion.CLIENTE_A_LOCAL " +
                 "LEFT JOIN l.platos p " +
                 "LEFT JOIN p.categorias cat ";
 

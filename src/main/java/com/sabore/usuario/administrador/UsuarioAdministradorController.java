@@ -36,8 +36,8 @@ public class UsuarioAdministradorController {
 			description = "Marca la cuenta como BLOQUEADO (idempotente). Rechaza administradores. "
 					+ "Impide login y corta JWT activos en la siguiente petición. "
 					+ "Si es local: marca estaDisponible=NO_DISPONIBLE, deshabilita todos sus platos, "
-					+ "rechaza pedidos EN_ESPERA/EN_PREPARACION y reintegra el total como cupones a cada cliente afectado. "
-					+ "Si es cliente: rechaza sus pedidos EN_ESPERA/EN_PREPARACION y notifica por email. "
+					+ "rechaza pedidos EN_ESPERA y reintegra el total como cupones a cada cliente afectado. "
+					+ "Si es cliente: rechaza sus pedidos EN_ESPERA y notifica por email. "
 					+ "Requiere JWT de administrador.")
 	public UsuarioAdministradorItemResponse bloquearUsuario(
 			@PathVariable("id") Long id,

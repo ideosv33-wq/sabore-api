@@ -880,7 +880,7 @@ seed_pedidos() {
   # Un pedido en cada uno de los 5 estados posibles.
   local ID_PE ID_PP ID_PEN ID_PR ID_PC
   ID_PE="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A1" "EFECTIVO")"  # → EN_ESPERA
-  ID_PP="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → EN_PREPARACION
+  ID_PP="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → ENTREGADO (accept)
   ID_PEN="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A3" "CREDITO")"   # → ENTREGADO
   ID_PR="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A1" "EFECTIVO")"  # → RECHAZADO
   ID_PC="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → CANCELADO (cliente cancela)
@@ -897,7 +897,7 @@ seed_pedidos() {
   http_request PUT "/locales/yo/disponibilidad/cerrar" "200" "$TOKEN_LOCAL_B" >/dev/null
 
   # ─── SQL: actualizar estados de pedidos API ───
-  psql_query "UPDATE pedidos SET estado_pedido = 'EN_PREPARACION' WHERE id = ${ID_PP};"  >/dev/null
+  http_request POST "/locales/yo/pedidos/${ID_PP}/accept?demoraEstimada=30" "200" "$TOKEN_LOCAL_A" >/dev/null
   psql_query "UPDATE pedidos SET estado_pedido = 'ENTREGADO'      WHERE id = ${ID_PEN};" >/dev/null
   psql_query "UPDATE pedidos SET estado_pedido = 'RECHAZADO'      WHERE id = ${ID_PR};"  >/dev/null
   psql_query "UPDATE pedidos SET estado_pedido = 'ENTREGADO'      WHERE id = ${B_ID1};"  >/dev/null
@@ -916,7 +916,7 @@ seed_pedidos() {
   insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 42.0 0  "DEBITO"   "ENTREGADO"       2
   insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 28.5 0  "CREDITO"  "RECHAZADO"       4
   insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 50.0 30 "EFECTIVO" "CANCELADO"       6
-  insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 33.0 0  "DEBITO"   "EN_PREPARACION"  8
+  insertar_pedido_sql "$email_c_noveri"      "$email_local_a" 33.0 0  "DEBITO"   "EN_ESPERA"       8
   # c-noverificado — local B (5)
   insertar_pedido_sql "$email_c_noveri"      "$email_local_b" 40.0 0  "EFECTIVO" "ENTREGADO"       0
   insertar_pedido_sql "$email_c_noveri"      "$email_local_b" 45.5 0  "CREDITO"  "ENTREGADO"       2
@@ -934,7 +934,7 @@ seed_pedidos() {
   insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 43.0 0  "CREDITO"  "RECHAZADO"       2
   insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 31.0 0  "DEBITO"   "RECHAZADO"       4
   insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 52.0 0  "EFECTIVO" "CANCELADO"       6
-  insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 36.0 0  "CREDITO"  "EN_PREPARACION"  8
+  insertar_pedido_sql "$email_c_bloq"        "$email_local_b" 36.0 0  "CREDITO"  "EN_ESPERA"       8
   # c-bloqueado-noverificado — local A (5)
   insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_a" 32.0 0  "EFECTIVO" "ENTREGADO"       0
   insertar_pedido_sql "$email_c_bloq_noveri" "$email_local_a" 46.5 0  "DEBITO"   "ENTREGADO"       2
@@ -971,13 +971,13 @@ seed_pedidos_quick() {
 
   local ID_PE ID_PP ID_PEN ID_PR ID_PC
   ID_PE="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A1" "EFECTIVO")"  # → EN_ESPERA
-  ID_PP="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → EN_PREPARACION
+  ID_PP="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → ENTREGADO (accept)
   ID_PEN="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A3" "CREDITO")"   # → ENTREGADO
   ID_PR="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A1" "EFECTIVO")"  # → RECHAZADO
   ID_PC="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → CANCELADO (cliente cancela)
   http_request PATCH "/clientes/yo/pedidos/${ID_PC}/cancelar" "200" "$TOKEN_C_HAB" >/dev/null
 
-  psql_query "UPDATE pedidos SET estado_pedido = 'EN_PREPARACION' WHERE id = ${ID_PP};"  >/dev/null
+  http_request POST "/locales/yo/pedidos/${ID_PP}/accept?demoraEstimada=30" "200" "$TOKEN_LOCAL_A" >/dev/null
   psql_query "UPDATE pedidos SET estado_pedido = 'ENTREGADO'      WHERE id = ${ID_PEN};" >/dev/null
   psql_query "UPDATE pedidos SET estado_pedido = 'RECHAZADO'      WHERE id = ${ID_PR};"  >/dev/null
 
@@ -1081,7 +1081,7 @@ main() {
     ui_seccion "Pedidos"
     spinner_start "Creando pedidos..."
     seed_pedidos_quick
-    paso_ok "${SEED_PEDIDOS_COUNT} pedidos  ·  EN_ESPERA, EN_PREPARACION, ENTREGADO, RECHAZADO, CANCELADO"
+    paso_ok "${SEED_PEDIDOS_COUNT} pedidos  ·  EN_ESPERA, ENTREGADO, RECHAZADO, CANCELADO"
 
   else
 

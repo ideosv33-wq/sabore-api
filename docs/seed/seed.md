@@ -46,7 +46,7 @@ chmod +x seed.sh   # una sola vez
 ./seed.sh --env .env
 
 # Seed mínimo para desarrollo rápido:
-./seed.sh --quick --env .env
+./seed.sh --quick --env .envcodigo_verificacion
 
 # Plus-addressing con tu email real (ej. Gmail):
 ./seed.sh --email tu@gmail.com --env .env
@@ -203,12 +203,12 @@ Solo `c-habilitado` contra `l-aprobado-hab-disp`, uno por cada estado:
 | Estado | Método de pago |
 |--------|---------------|
 | EN_ESPERA | EFECTIVO |
-| EN_PREPARACION | DEBITO |
+| ENTREGADO (accept) | DEBITO |
 | ENTREGADO | CREDITO |
 | RECHAZADO | EFECTIVO |
 | CANCELADO | DEBITO |
 
-El CANCELADO lo genera el propio cliente vía `PATCH /clientes/yo/pedidos/{id}/cancelar`. Los demás estados intermedios se fijan directamente en BD.
+El CANCELADO lo genera el propio cliente vía `PATCH /clientes/yo/pedidos/{id}/cancelar`. El segundo ENTREGADO lo produce el local con `POST /locales/yo/pedidos/{id}/accept`; ENTREGADO y RECHAZADO restantes se fijan en BD.
 
 ### Modo completo (40 pedidos)
 
@@ -218,18 +218,18 @@ El CANCELADO lo genera el propio cliente vía `PATCH /clientes/yo/pedidos/{id}/c
 
 | Cliente | Local | Pedidos | Estados |
 |---------|-------|---------|---------|
-| `c-habilitado` | `l-aprobado-hab-disp` | 5 | EN_ESPERA, EN_PREPARACION, ENTREGADO, RECHAZADO, CANCELADO |
+| `c-habilitado` | `l-aprobado-hab-disp` | 5 | EN_ESPERA, ENTREGADO (accept), ENTREGADO, RECHAZADO, CANCELADO |
 | `c-habilitado` | `l-aprobado-hab-nodisp` | 5 | ENTREGADO ×2, RECHAZADO, CANCELADO, EN_ESPERA |
-| `c-noverificado` | `l-aprobado-hab-disp` | 5 | ENTREGADO ×2, RECHAZADO, CANCELADO, EN_PREPARACION |
+| `c-noverificado` | `l-aprobado-hab-disp` | 5 | ENTREGADO ×2, RECHAZADO, CANCELADO, EN_ESPERA |
 | `c-noverificado` | `l-aprobado-hab-nodisp` | 5 | ENTREGADO ×2, RECHAZADO, CANCELADO, EN_ESPERA |
 | `c-bloqueado` | `l-aprobado-hab-disp` | 5 | ENTREGADO ×2, RECHAZADO ×2, CANCELADO |
-| `c-bloqueado` | `l-aprobado-hab-nodisp` | 5 | ENTREGADO, RECHAZADO ×2, CANCELADO, EN_PREPARACION |
+| `c-bloqueado` | `l-aprobado-hab-nodisp` | 5 | ENTREGADO, RECHAZADO ×2, CANCELADO, EN_ESPERA |
 | `c-bloqueado-noverificado` | `l-aprobado-hab-disp` | 5 | ENTREGADO ×3, RECHAZADO, CANCELADO |
 | `c-bloqueado-noverificado` | `l-aprobado-hab-nodisp` | 5 | ENTREGADO, RECHAZADO, CANCELADO ×2, EN_ESPERA |
 
 #### Cómo se generan los pedidos
 
-- **c-habilitado en `l-aprobado-hab-disp` (5 pedidos, API):** Los pedidos test se crean vía `POST /clientes/yo/pedidos`. El CANCELADO lo produce el cliente con `PATCH /clientes/yo/pedidos/{id}/cancelar`; EN_PREPARACION, ENTREGADO y RECHAZADO se fijan en BD.
+- **c-habilitado en `l-aprobado-hab-disp` (5 pedidos, API):** Los pedidos test se crean vía `POST /clientes/yo/pedidos`. El CANCELADO lo produce el cliente con `PATCH /clientes/yo/pedidos/{id}/cancelar`; un ENTREGADO lo produce el local con `POST /locales/yo/pedidos/{id}/accept`; el otro ENTREGADO y RECHAZADO se fijan en BD.
 - **c-habilitado en `l-aprobado-hab-nodisp` (5 pedidos, API):** El script activa temporalmente la disponibilidad de ese local (`PUT /locales/yo/disponibilidad/activar`), crea los 5 pedidos y la desactiva de nuevo (`/cerrar`). El local vuelve a su estado NO_DISPONIBLE al finalizar.
 - **Otros 3 clientes (30 pedidos, BD):** Los clientes bloqueados o no verificados no pueden autenticarse, por lo que sus pedidos se insertan directamente con `INSERT INTO pedidos` + `items_pedido`. Los precios se calculan desde los platos reales en BD para mantener consistencia de datos.
 - **Fechas:** Todos los pedidos conservan la fecha real del momento de ejecución del script.
