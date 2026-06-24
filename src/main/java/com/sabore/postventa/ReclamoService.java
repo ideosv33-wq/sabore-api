@@ -182,7 +182,7 @@ public class ReclamoService {
                 // Subtotal son los items por la cantidad
                 //
                 cliente.aumentarCupon(reclamo.getPedido().getSubtotal() +
-                        reclamo.getPedido().getCostoEnvio() -
+                        reclamo.getPedido().getCostoEnvio() +
                         reclamo.getPedido().getCuponAplicado());
 
                 notificacionService.notifyReclamoProcesado(cliente.getEmail());
