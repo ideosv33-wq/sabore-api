@@ -158,6 +158,21 @@ public class NotificacionService {
         }
     }
 
+    public void notifyReclamoProcesado(String email) {
+        try{
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(mailFrom);
+            helper.setTo(email);
+            helper.setSubject("Tu reclamo ha sido suspendido y se ha añadido un cupón a tu billetera online - Sabore");
+            helper.setText(htmlLocalBloqueado(), true);
+            mailSender.send(message);
+        } catch (Exception ex) {
+            log.warn("No se pudo enviar el correo a {}: {}", email, ex.getMessage());
+        }
+
+    }
+
     public void notifyClientePedidosCanceladosPorLocal(String email, float montoReintegrado) {
         try {
             MimeMessage message = mailSender.createMimeMessage();

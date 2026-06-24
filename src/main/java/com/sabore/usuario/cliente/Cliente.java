@@ -128,4 +128,11 @@ public class Cliente extends Usuario {
 	public boolean isVerificado() {
 		return verificado;
 	}
+
+
+
+	public void aumentarCupon(float cantidad) {
+		this.cupon += cantidad;
+	}
+
 }

@@ -99,7 +99,7 @@ class ReclamoServiceTest {
 	@Test
 	void getReclamosCliente_devuelvePaginaMapeada() {
 		Pageable pageable = PageRequest.of(0, 20);
-		Reclamo reclamo = new Reclamo(cliente, pedido, "Pedido incompleto");
+		Reclamo reclamo = new Reclamo(cliente, pedido, "Pedido incompleto", "");
 		ReflectionTestUtils.setField(reclamo, "id", 10L);
 
 		when(usuarioRepository.findByEmail(EMAIL_CLIENTE)).thenReturn(java.util.Optional.of(cliente));
