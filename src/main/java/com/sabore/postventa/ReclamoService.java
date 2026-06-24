@@ -7,6 +7,7 @@ import com.sabore.exception.*;
 import com.sabore.pedido.ItemPedidoResponse;
 import com.sabore.pedido.Pedido;
 import com.sabore.pedido.PedidoRepository;
+import com.sabore.usuario.NotificacionService;
 import com.sabore.usuario.Usuario;
 import com.sabore.usuario.UsuarioRepository;
 import com.sabore.usuario.cliente.Cliente;
@@ -28,15 +29,18 @@ public class ReclamoService {
     private final UsuarioRepository usuarioRepository;
     private final PedidoRepository pedidoRepository;
     private final LocalRepository localRepository;
+    private final NotificacionService notificacionService;
 
     public ReclamoService(ReclamoRepository reclamoRepository,
                           UsuarioRepository usuarioRepository,
                           PedidoRepository pedidoRepository,
-                          LocalRepository localRepository){
+                          LocalRepository localRepository,
+                          NotificacionService notificacionService){
         this.reclamoRepository = reclamoRepository;
         this.usuarioRepository = usuarioRepository;
         this.pedidoRepository = pedidoRepository;
         this.localRepository = localRepository;
+        this.notificacionService = notificacionService;
     }
 
 
@@ -159,9 +163,30 @@ public class ReclamoService {
             throw new ReclamoNoAplicableException("Este reclamo ya fue resuelto");
         }
 
+
+
         // me aseguro de que el reclamo pertence al local
         if (!reclamo.getPedido().getLocal().getId().equals(local.getId())) {
             throw new ReclamoNoAutorizadoException("Este reclamo no pertenece al local");
+        }
+
+        // en esta parte de la logica aumento el cupon del usuario si el reclamo se acepto
+        if(nuevoEstado == EstadoReclamo.PROCESADO) {
+            reclamo.getCliente().getId();
+            Optional<Usuario> clienteOptional = usuarioRepository.findById(
+                    reclamo.getCliente().getId()
+            );
+
+            clienteOptional.ifPresent(usuario -> {
+                Cliente cliente = (Cliente) usuario;
+                // Subtotal son los items por la cantidad
+                //
+                cliente.aumentarCupon(reclamo.getPedido().getSubtotal() +
+                        reclamo.getPedido().getCostoEnvio() -
+                        reclamo.getPedido().getCuponAplicado());
+
+                notificacionService.notifyReclamoProcesado(cliente.getEmail());
+            });
         }
 
 
