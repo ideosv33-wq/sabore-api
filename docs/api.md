@@ -97,7 +97,7 @@ Errores habituales:
 
 #### Pedidos del cliente (CU-C4 Realizar pedido)
 
-JWT de rol `CLIENTE` con cuenta **verificada**. Controlador: [`PedidoController`](../src/main/java/com/sabore/pedido/PedidoController.java). El backend recalcula subtotal, costo de envío (distancia lineal haversine sobre coordenadas ya geocodificadas del cliente y del local), propina, cupón y total (`total = subtotal + costoEnvio + propina − cuponAplicado`). Dos estados separados: [`EstadoPedido`](../src/main/java/com/sabore/enums/EstadoPedido.java) (ciclo de vida: `EN_ESPERA`, `EN_PREPARACION`, `ENTREGADO`, `RECHAZADO`) y [`EstadoPago`](../src/main/java/com/sabore/enums/EstadoPago.java) (`PENDIENTE`, `APROBADO`, `RECHAZADO`).
+JWT de rol `CLIENTE` con cuenta **verificada**. Controlador: [`PedidoController`](../src/main/java/com/sabore/pedido/PedidoController.java). El backend recalcula subtotal, costo de envío (distancia lineal haversine sobre coordenadas ya geocodificadas del cliente y del local), propina, cupón y total (`total = subtotal + costoEnvio + propina − cuponAplicado`). Dos estados separados: [`EstadoPedido`](../src/main/java/com/sabore/enums/EstadoPedido.java) (ciclo de vida: `EN_ESPERA`, `ENVIADO`, `ENTREGADO`, `RECHAZADO`, `CANCELADO`) y [`EstadoPago`](../src/main/java/com/sabore/enums/EstadoPago.java) (`PENDIENTE`, `APROBADO`, `RECHAZADO`). El local acepta con `POST /locales/yo/pedidos/{id}/accept` (query `demoraEstimada`): pasa el pedido a `ENVIADO` y notifica al cliente.
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
@@ -112,7 +112,7 @@ JWT de rol `CLIENTE` con cuenta **verificada**. Controlador: [`PedidoController`
 
 | Query param | Default | Criterio |
 |-------------|---------|----------|
-| `estadoPedido` | — | [`EstadoPedido`](../src/main/java/com/sabore/enums/EstadoPedido.java) exacto (`EN_ESPERA`, `EN_PREPARACION`, `ENTREGADO`, `RECHAZADO`). |
+| `estadoPedido` | — | [`EstadoPedido`](../src/main/java/com/sabore/enums/EstadoPedido.java) exacto (`EN_ESPERA`, `ENVIADO`, `ENTREGADO`, `RECHAZADO`, `CANCELADO`). |
 | `periodo` | — | Ventana relativa [`PeriodoHistorialPedido`](../src/main/java/com/sabore/enums/PeriodoHistorialPedido.java): `ULTIMA_SEMANA` (7 días), `ULTIMOS_15_DIAS`, `ULTIMO_MES` (30 días), `ULTIMOS_3_MESES` (90 días). Acota `fecha >= now − N días`. |
 | `nombreLocal` | `""` | Subcadena del nombre comercial del local (case-insensitive en Postgres). |
 | `page` | `0` | Índice de página (0-based). |
@@ -192,6 +192,31 @@ Controlador: [`ReclamoController`](../src/main/java/com/sabore/postventa/Reclamo
 | `GET` | `/reclamos/local/{reclamoId}` | Detalle de un reclamo del local. `200 OK` + `ReclamoResponse`. |
 
 - Reclamo de otro local → `403` (`El local no tiene acceso a este reclamo`).
+
+#### Métricas del local
+
+JWT de rol `LOCAL` con `EstadoLocal=HABILITADO`. Controlador: [`MetricasController`](../src/main/java/com/sabore/postventa/MetricasController.java).
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| `GET` | `/locales/yo/metricas/mapa-pedidos` | Mapa de calor de pedidos **ENTREGADOS** del mes. `200 OK` + lista de [`MapaPedidosPuntoResponse`](../src/main/java/com/sabore/postventa/MapaPedidosPuntoResponse.java). Query `mes` obligatorio (`yyyy-MM`). |
+
+**`GET /locales/yo/metricas/mapa-pedidos`** — agregación geográfica:
+
+- Solo pedidos del local autenticado con `estadoPedido=ENTREGADO` en el mes indicado.
+- Coordenadas de entrega: `lat` / `lon` embebidas en la dirección del **cliente** (`clientes.lat`, `clientes.lon`); se excluyen pedidos cuyo cliente no tiene geocodificación.
+- Agrupación por cuadrante: `TRUNC` a 3 decimales (~110 m).
+- Respuesta liviana: array JSON de objetos `{ "latitud", "longitud", "cantidad" }`. Lista vacía si no hay datos.
+
+| Query param | Obligatorio | Criterio |
+|-------------|-------------|----------|
+| `mes` | Sí | Mes calendario en formato `yyyy-MM` (ej. `2026-06`). Rango `[primer día 00:00:00, primer día del mes siguiente)`. |
+
+Errores habituales:
+
+- JWT de otro rol → `403` (`Solo un local puede acceder a este recurso`).
+- `mes` ausente o formato inválido → `400` (`Mes inválido`).
+- Local `BLOQUEADO` → `403` (`Local no habilitado`).
 
 #### Solicitud de habilitación del local
 
@@ -295,14 +320,14 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 | `PUT` | `/administradores/categorias/{id}/activar` | Reactivación lógica: marca `activa=true`; la categoría vuelve a estar disponible para nuevos platos. `200 OK` + [`CategoriaResponse`](../src/main/java/com/sabore/categoria/CategoriaResponse.java). Idempotente si ya estaba activa. |
 | `GET` | `/administradores/clientes` | Listado paginado de clientes ([`ClienteAdministradorController`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorController.java)). `200 OK` + `Page` de [`ClienteAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorResponse.java). |
 | `GET` | `/administradores/locales` | Listado paginado de locales ([`LocalAdministradorController`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorController.java)). `200 OK` + `Page` de [`LocalAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorResponse.java). |
-| `PUT` | `/administradores/usuarios/{id}/bloquear` | Bloquea la cuenta (`EstadoUsuario=BLOQUEADO`; idempotente). Impide login y corta JWT activos en la siguiente petición. **Efectos colaterales:** local → `estaDisponible=NO_DISPONIBLE`, platos del local `estaDisponible=false`, pedidos del local en `EN_ESPERA`/`EN_PREPARACION` → `RECHAZADO`; cliente → pedidos activos del cliente → `RECHAZADO`. Desbloquear no revierte estos cambios ([`UsuarioAdministradorController`](../src/main/java/com/sabore/usuario/administrador/UsuarioAdministradorController.java)). `200 OK` + [`ClienteAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorResponse.java) o [`LocalAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorResponse.java). |
+| `PUT` | `/administradores/usuarios/{id}/bloquear` | Bloquea la cuenta (`EstadoUsuario=BLOQUEADO`; idempotente). Impide login y corta JWT activos en la siguiente petición. **Efectos colaterales:** local → `estaDisponible=NO_DISPONIBLE`, platos del local `estaDisponible=false`, pedidos del local en `EN_ESPERA` → `RECHAZADO`; cliente → pedidos activos del cliente → `RECHAZADO`. Desbloquear no revierte estos cambios ([`UsuarioAdministradorController`](../src/main/java/com/sabore/usuario/administrador/UsuarioAdministradorController.java)). `200 OK` + [`ClienteAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/ClienteAdministradorResponse.java) o [`LocalAdministradorResponse`](../src/main/java/com/sabore/usuario/administrador/LocalAdministradorResponse.java). |
 | `PUT` | `/administradores/usuarios/{id}/desbloquear` | Desbloquea la cuenta (`EstadoUsuario=HABILITADO`; idempotente). `200 OK` + respuesta admin del usuario. |
 
 #### Gestión de clientes y locales (listados y bloqueo de cuenta)
 
 - Solo JWT de rol `ADMINISTRADOR` (validación en [`ConfigUsuarioService`](../src/main/java/com/sabore/usuario/ConfigUsuarioService.java)).
 - Respuesta paginada Spring (`content`, `totalElements`, `totalPages`, …). Orden por defecto: `creadoEn DESC`.
-- Cada ítem incluye todos los campos públicos del perfil más `fotoDataUri` (data URI embebida lista para `<img src>`). **No** se exponen `fotoPath`, `fotoUrl`, `passwordHash` ni `codigoVerificacion`.
+- Cada ítem incluye todos los campos públicos del perfil más `fotoDataUri` (data URI embebida lista para `<img src>`). **No** se exponen `fotoPath`, `fotoUrl` ni `passwordHash`.
 - Query param `incluirFoto` (default `true`): si `false`, `fotoDataUri` es `null` en todos los ítems (listado liviano sin I/O de disco).
 - Filtros opcionales en query string; si se envían varios, se combinan con **AND**. Texto: contiene case-insensitive (`LIKE`).
 
@@ -352,8 +377,8 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 **Bloqueo / desbloqueo** (`PUT .../bloquear`, `PUT .../desbloquear`):
 
 - Query param `incluirFoto` (default `true`) en ambas rutas.
-- Al **bloquear un local**: `estaDisponible=NO_DISPONIBLE`, todos sus platos pasan a `estaDisponible=false`, pedidos del local en `EN_ESPERA` o `EN_PREPARACION` → `RECHAZADO` (idempotente).
-- Al **bloquear un cliente**: pedidos del cliente en `EN_ESPERA` o `EN_PREPARACION` → `RECHAZADO` (idempotente).
+- Al **bloquear un local**: `estaDisponible=NO_DISPONIBLE`, todos sus platos pasan a `estaDisponible=false`, pedidos del local en `EN_ESPERA` → `RECHAZADO` (idempotente).
+- Al **bloquear un cliente**: pedidos del cliente en `EN_ESPERA` → `RECHAZADO` (idempotente).
 - **Desbloquear** solo restaura `EstadoUsuario=HABILITADO`; no revierte disponibilidad de platos/local ni pedidos rechazados.
 - Usuario inexistente → `404`.
 - Intentar bloquear/desbloquear un `ADMINISTRADOR` → `403` (`No se puede bloquear un administrador`).
@@ -493,6 +518,14 @@ curl -s -X PUT http://localhost:8080/locales/yo/disponibilidad/activar \
 
 curl -s -X PUT http://localhost:8080/locales/yo/disponibilidad/cerrar \
   -H "Authorization: Bearer $TOKEN"
+```
+
+Mapa de calor de pedidos entregados (mismo `TOKEN` de local habilitado):
+
+```bash
+curl -s "http://localhost:8080/locales/yo/metricas/mapa-pedidos?mes=2026-06" \
+  -H "Authorization: Bearer $TOKEN"
+# → [{"latitud":-34.891,"longitud":-56.162,"cantidad":45}, ...]
 ```
 
 Crear promoción y asociarla a un plato (mismo `TOKEN` de local habilitado):

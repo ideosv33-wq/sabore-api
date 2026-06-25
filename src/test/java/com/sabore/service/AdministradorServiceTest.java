@@ -109,7 +109,7 @@ class AdministradorServiceTest {
 		Plato platoNoDisponible = persistPlato(local, "NoDisponible", false);
 
 		Pedido enEspera = persistPedido(cliente, local, EstadoPedido.EN_ESPERA, 110f);
-		Pedido enPreparacion = persistPedido(cliente, local, EstadoPedido.EN_PREPARACION, 110f);
+		Pedido enEspera2 = persistPedido(cliente, local, EstadoPedido.EN_ESPERA, 110f);
 		Pedido entregado = persistPedido(cliente, local, EstadoPedido.ENTREGADO, 110f);
 
 		administradorService.blockUsuario(adminEmail, local.getId(), false);
@@ -120,7 +120,7 @@ class AdministradorServiceTest {
 		assertThat(platoRepository.findById(platoNoDisponible.getId()).orElseThrow().isEstaDisponible()).isFalse();
 		assertThat(pedidoRepository.findById(enEspera.getId()).orElseThrow().getEstadoPedido())
 				.isEqualTo(EstadoPedido.RECHAZADO);
-		assertThat(pedidoRepository.findById(enPreparacion.getId()).orElseThrow().getEstadoPedido())
+		assertThat(pedidoRepository.findById(enEspera2.getId()).orElseThrow().getEstadoPedido())
 				.isEqualTo(EstadoPedido.RECHAZADO);
 		assertThat(pedidoRepository.findById(entregado.getId()).orElseThrow().getEstadoPedido())
 				.isEqualTo(EstadoPedido.ENTREGADO);
@@ -133,13 +133,13 @@ class AdministradorServiceTest {
 		Cliente cliente = persistCliente("Afectado", true, 10f);
 
 		persistPedido(cliente, local, EstadoPedido.EN_ESPERA, 100f);
-		persistPedido(cliente, local, EstadoPedido.EN_PREPARACION, 50f);
+		persistPedido(cliente, local, EstadoPedido.ENTREGADO, 50f);
 		persistPedido(cliente, local, EstadoPedido.ENTREGADO, 200f);
 
 		administradorService.blockUsuario(adminEmail, local.getId(), false);
 
 		Cliente clienteActualizado = clienteRepository.findById(cliente.getId()).orElseThrow();
-		assertThat(clienteActualizado.getCupon()).isEqualTo(10f + 100f + 50f);
+		assertThat(clienteActualizado.getCupon()).isEqualTo(10f + 100f);
 	}
 
 	@Test
@@ -165,7 +165,7 @@ class AdministradorServiceTest {
 		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
 
 		Pedido enEspera = persistPedido(cliente, local, EstadoPedido.EN_ESPERA, 110f);
-		Pedido enPreparacion = persistPedido(cliente, local, EstadoPedido.EN_PREPARACION, 110f);
+		Pedido enEspera2 = persistPedido(cliente, local, EstadoPedido.EN_ESPERA, 110f);
 		Pedido entregado = persistPedido(cliente, local, EstadoPedido.ENTREGADO, 110f);
 		Pedido rechazado = persistPedido(cliente, local, EstadoPedido.RECHAZADO, 110f);
 
@@ -173,7 +173,7 @@ class AdministradorServiceTest {
 
 		assertThat(pedidoRepository.findById(enEspera.getId()).orElseThrow().getEstadoPedido())
 				.isEqualTo(EstadoPedido.RECHAZADO);
-		assertThat(pedidoRepository.findById(enPreparacion.getId()).orElseThrow().getEstadoPedido())
+		assertThat(pedidoRepository.findById(enEspera2.getId()).orElseThrow().getEstadoPedido())
 				.isEqualTo(EstadoPedido.RECHAZADO);
 		assertThat(pedidoRepository.findById(entregado.getId()).orElseThrow().getEstadoPedido())
 				.isEqualTo(EstadoPedido.ENTREGADO);

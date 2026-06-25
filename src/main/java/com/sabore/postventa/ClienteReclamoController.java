@@ -25,7 +25,7 @@ import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/clientes/yo/reclamos")
-@Tag(name = "Cliente", description = "Endpoints bajo /clientes/** (rol CLIENTE)")
+@Tag(name = "Postventa", description = "Favoritos, reclamos y métricas del cliente y del local")
 public class ClienteReclamoController {
 
 	private final ReclamoService reclamoService;
