@@ -62,7 +62,7 @@ public class PedidoLocalController {
     @AutorizadoPara(Rol.LOCAL)
     @Operation(
             summary = "Aceptar pedido.",
-            description = "Acepta pedido modificando su estado a ENTREGADO. Notifica por mail con comprobante adjunto"
+            description = "Acepta pedido modificando su estado a ENVIADO. Notifica por mail con comprobante adjunto"
     )
     public void acceptPedido(@PathVariable("id") Long pedidoId,
                              @RequestParam Long demoraEstimada,

@@ -880,7 +880,7 @@ seed_pedidos() {
   # Un pedido en cada uno de los 5 estados posibles.
   local ID_PE ID_PP ID_PEN ID_PR ID_PC
   ID_PE="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A1" "EFECTIVO")"  # → EN_ESPERA
-  ID_PP="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → ENTREGADO (accept)
+  ID_PP="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → ENVIADO (accept)
   ID_PEN="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A3" "CREDITO")"   # → ENTREGADO
   ID_PR="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A1" "EFECTIVO")"  # → RECHAZADO
   ID_PC="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → CANCELADO (cliente cancela)
@@ -971,7 +971,7 @@ seed_pedidos_quick() {
 
   local ID_PE ID_PP ID_PEN ID_PR ID_PC
   ID_PE="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A1" "EFECTIVO")"  # → EN_ESPERA
-  ID_PP="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → ENTREGADO (accept)
+  ID_PP="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → ENVIADO (accept)
   ID_PEN="$(crear_pedido_api "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A3" "CREDITO")"   # → ENTREGADO
   ID_PR="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A1" "EFECTIVO")"  # → RECHAZADO
   ID_PC="$(crear_pedido_api  "$TOKEN_C_HAB" "$LOCAL_A_ID" "$PLATO_A2" "DEBITO")"    # → CANCELADO (cliente cancela)
@@ -1081,7 +1081,7 @@ main() {
     ui_seccion "Pedidos"
     spinner_start "Creando pedidos..."
     seed_pedidos_quick
-    paso_ok "${SEED_PEDIDOS_COUNT} pedidos  ·  EN_ESPERA, ENTREGADO, RECHAZADO, CANCELADO"
+    paso_ok "${SEED_PEDIDOS_COUNT} pedidos  ·  EN_ESPERA, ENVIADO, ENTREGADO, RECHAZADO, CANCELADO"
 
   else
 

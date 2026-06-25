@@ -97,7 +97,7 @@ Errores habituales:
 
 #### Pedidos del cliente (CU-C4 Realizar pedido)
 
-JWT de rol `CLIENTE` con cuenta **verificada**. Controlador: [`PedidoController`](../src/main/java/com/sabore/pedido/PedidoController.java). El backend recalcula subtotal, costo de envío (distancia lineal haversine sobre coordenadas ya geocodificadas del cliente y del local), propina, cupón y total (`total = subtotal + costoEnvio + propina − cuponAplicado`). Dos estados separados: [`EstadoPedido`](../src/main/java/com/sabore/enums/EstadoPedido.java) (ciclo de vida: `EN_ESPERA`, `ENTREGADO`, `RECHAZADO`, `CANCELADO`) y [`EstadoPago`](../src/main/java/com/sabore/enums/EstadoPago.java) (`PENDIENTE`, `APROBADO`, `RECHAZADO`). El local acepta con `POST /locales/yo/pedidos/{id}/accept` (query `demoraEstimada`): pasa el pedido a `ENTREGADO` y notifica al cliente.
+JWT de rol `CLIENTE` con cuenta **verificada**. Controlador: [`PedidoController`](../src/main/java/com/sabore/pedido/PedidoController.java). El backend recalcula subtotal, costo de envío (distancia lineal haversine sobre coordenadas ya geocodificadas del cliente y del local), propina, cupón y total (`total = subtotal + costoEnvio + propina − cuponAplicado`). Dos estados separados: [`EstadoPedido`](../src/main/java/com/sabore/enums/EstadoPedido.java) (ciclo de vida: `EN_ESPERA`, `ENVIADO`, `ENTREGADO`, `RECHAZADO`, `CANCELADO`) y [`EstadoPago`](../src/main/java/com/sabore/enums/EstadoPago.java) (`PENDIENTE`, `APROBADO`, `RECHAZADO`). El local acepta con `POST /locales/yo/pedidos/{id}/accept` (query `demoraEstimada`): pasa el pedido a `ENVIADO` y notifica al cliente.
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
@@ -112,7 +112,7 @@ JWT de rol `CLIENTE` con cuenta **verificada**. Controlador: [`PedidoController`
 
 | Query param | Default | Criterio |
 |-------------|---------|----------|
-| `estadoPedido` | — | [`EstadoPedido`](../src/main/java/com/sabore/enums/EstadoPedido.java) exacto (`EN_ESPERA`, `ENTREGADO`, `RECHAZADO`, `CANCELADO`). |
+| `estadoPedido` | — | [`EstadoPedido`](../src/main/java/com/sabore/enums/EstadoPedido.java) exacto (`EN_ESPERA`, `ENVIADO`, `ENTREGADO`, `RECHAZADO`, `CANCELADO`). |
 | `periodo` | — | Ventana relativa [`PeriodoHistorialPedido`](../src/main/java/com/sabore/enums/PeriodoHistorialPedido.java): `ULTIMA_SEMANA` (7 días), `ULTIMOS_15_DIAS`, `ULTIMO_MES` (30 días), `ULTIMOS_3_MESES` (90 días). Acota `fecha >= now − N días`. |
 | `nombreLocal` | `""` | Subcadena del nombre comercial del local (case-insensitive en Postgres). |
 | `page` | `0` | Índice de página (0-based). |

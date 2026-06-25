@@ -264,7 +264,7 @@ public class PedidoService {
 	/**
 	 * Local autenticado acepta pedidos que tienen estado EN_ESPERA y pago APROBADO.
 	 * Notifica al cliente por mail con comprobante adjunto.
-	 * Pedidos pasan a estado ENTREGADO.
+	 * Pedidos pasan a estado ENVIADO.
 	 */
 	@Transactional
 	public void acceptPedido(String localEmail, Long idPedido, Long tiempoEstimado) throws Exception{
@@ -275,7 +275,7 @@ public class PedidoService {
 		validarPedido(pedido);
 		validarLocal(local);
 
-		pedido.setEstadoPedido(EstadoPedido.ENTREGADO);
+		pedido.setEstadoPedido(EstadoPedido.ENVIADO);
 		pedido.setFechaEntregaEstimada(LocalDateTime.now().plusMinutes(tiempoEstimado));
 
 		byte[] comprobante = generarComprobantePdf(pedido);
