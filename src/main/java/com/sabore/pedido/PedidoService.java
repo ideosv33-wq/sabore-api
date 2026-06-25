@@ -74,7 +74,7 @@ public class PedidoService {
 	private static final double COSTO_ENVIO_MAXIMO = 99.0;
 	private static final double DISTANCIA_MINIMA_KM = 1.0;
 	private static final List<EstadoPedido> ESTADOS_RECHAZABLES =
-			List.of(EstadoPedido.EN_ESPERA);
+			List.of(EstadoPedido.EN_ESPERA, EstadoPedido.ENVIADO);
 
 	private final PedidoRepository pedidoRepository;
 	private final ClienteRepository clienteRepository;
@@ -238,6 +238,9 @@ public class PedidoService {
 	public Page<PedidoLocalResponse> getPedidosLocalByFilter(String emailLocal, FilterPedidoDTO filtro, Pageable pageable) {
 
 		Local local = localRepository.findByEmail(emailLocal).orElseThrow(() -> new LocalNotFoundException("Local no encontrado"));
+
+		validarLocal(local);
+
 		FilterPedidoDTO criteria = filtro != null ? filtro : new FilterPedidoDTO();
 		LocalDateTime fechaDesde = resolveFechaDesde(criteria.getPeriodo());
 
@@ -255,8 +258,14 @@ public class PedidoService {
 	**	Devuelve detalle de un pedido a Local autenticado
 	 * */
 	@Transactional(readOnly = true)
-	public PedidoLocalResponse getPedidoLocal(Long idPedido){
+	public PedidoLocalResponse getPedidoLocal(String email, Long idPedido){
 		Pedido pedido = pedidoRepository.findByPedidoIdLocal(idPedido);
+		Local local = localRepository.findByEmail(email).orElseThrow(() -> new LocalNotFoundException("Local no encontrado.")) ;
+
+		validarLocal(local);
+
+		if(!pedido.getLocal().getId().equals(local.getId()))
+			throw new PedidoNotFoundException("Pedido no pertenece al local.");
 
 		return PedidoLocalResponse.from(pedido);
 	}

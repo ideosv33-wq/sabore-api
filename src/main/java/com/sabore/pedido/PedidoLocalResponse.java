@@ -11,6 +11,7 @@ import com.sabore.enums.EstadoPago;
 import com.sabore.enums.EstadoPedido;
 import com.sabore.enums.MetodoPago;
 
+import com.sabore.usuario.Direccion;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @Schema(description = "Detalle de un pedido del cliente")
@@ -18,6 +19,8 @@ public record PedidoLocalResponse(
         @Schema(description = "Identificador del pedido") Long id,
         @Schema(description = "Id del cliente que realizó el pedido") Long ClienteId,
         @Schema(description = "Nombre del cliente que realizó el pedido") String nombreCliente,
+        @Schema(description = "Email del cliente que realizó el pedido") String emailCliente,
+        @Schema(description = "Dirección del cliente que realizó el pedido") Direccion direccionCliente,
         @JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss")
         @Schema(description = "Fecha y hora del pedido")
         LocalDateTime fecha,
@@ -41,6 +44,8 @@ public record PedidoLocalResponse(
                 pedido.getId(),
                 pedido.getCliente().getId(),
                 pedido.getCliente().getNombre(),
+                pedido.getCliente().getEmail(),
+                pedido.getCliente().getDireccion(),
                 pedido.getFecha(),
                 itemsDto,
                 pedido.getSubtotal(),
