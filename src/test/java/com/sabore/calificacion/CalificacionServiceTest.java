@@ -172,7 +172,7 @@ class CalificacionServiceTest {
 		when(calificacionRepository.findById(CALIFICACION_ID)).thenReturn(Optional.of(calificacion));
 		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
 
-		CalificacionResponse response = calificacionService.modificarCalificacionLocal(
+		CalificacionResponse response = calificacionService.modificarCalificacion(
 				new UpdateCalificacionDTO(3, "estuvo bien"), CLIENTE_EMAIL, CALIFICACION_ID);
 
 		assertThat(response.mensaje()).isEqualTo("Calificacion modificada con exito");
@@ -185,7 +185,7 @@ class CalificacionServiceTest {
 	void modificarCalificacionLocal_noExiste_lanzaCalificacionNotFound() {
 		when(calificacionRepository.findById(CALIFICACION_ID)).thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> calificacionService.modificarCalificacionLocal(
+		assertThatThrownBy(() -> calificacionService.modificarCalificacion(
 				new UpdateCalificacionDTO(3, "x"), CLIENTE_EMAIL, CALIFICACION_ID))
 				.isInstanceOf(CalificacionNotFoundException.class);
 	}
@@ -197,7 +197,7 @@ class CalificacionServiceTest {
 				.withId(CALIFICACION_ID).build();
 		when(calificacionRepository.findById(CALIFICACION_ID)).thenReturn(Optional.of(calificacion));
 
-		assertThatThrownBy(() -> calificacionService.modificarCalificacionLocal(
+		assertThatThrownBy(() -> calificacionService.modificarCalificacion(
 				new UpdateCalificacionDTO(3, "x"), CLIENTE_EMAIL, CALIFICACION_ID))
 				.isInstanceOf(CalificacionNoPerteneceACliente.class);
 		verify(calificacionRepository, never()).save(any());
@@ -210,7 +210,7 @@ class CalificacionServiceTest {
 				.withId(CALIFICACION_ID).build();
 		when(calificacionRepository.findById(CALIFICACION_ID)).thenReturn(Optional.of(calificacion));
 
-		assertThatThrownBy(() -> calificacionService.modificarCalificacionLocal(
+		assertThatThrownBy(() -> calificacionService.modificarCalificacion(
 				new UpdateCalificacionDTO(3, "x"), CLIENTE_EMAIL, CALIFICACION_ID))
 				.isInstanceOf(LocalNoHabilitadoException.class);
 	}
@@ -224,7 +224,7 @@ class CalificacionServiceTest {
 		when(calificacionRepository.findById(CALIFICACION_ID)).thenReturn(Optional.of(calificacion));
 		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(bloqueado));
 
-		assertThatThrownBy(() -> calificacionService.modificarCalificacionLocal(
+		assertThatThrownBy(() -> calificacionService.modificarCalificacion(
 				new UpdateCalificacionDTO(3, "x"), CLIENTE_EMAIL, CALIFICACION_ID))
 				.isInstanceOf(UsuarioBloqueadoException.class);
 	}
@@ -236,7 +236,7 @@ class CalificacionServiceTest {
 		when(calificacionRepository.findById(CALIFICACION_ID)).thenReturn(Optional.of(calificacion));
 		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> calificacionService.modificarCalificacionLocal(
+		assertThatThrownBy(() -> calificacionService.modificarCalificacion(
 				new UpdateCalificacionDTO(3, "x"), CLIENTE_EMAIL, CALIFICACION_ID))
 				.isInstanceOf(UsuarioNotFoundException.class);
 	}
@@ -250,7 +250,7 @@ class CalificacionServiceTest {
 		when(calificacionRepository.findById(CALIFICACION_ID)).thenReturn(Optional.of(calificacion));
 		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
 
-		calificacionService.eliminarCalificacionLocal(CLIENTE_EMAIL, CALIFICACION_ID);
+		calificacionService.eliminarCalificacion(CLIENTE_EMAIL, CALIFICACION_ID);
 
 		verify(calificacionRepository).delete(calificacion);
 	}
@@ -259,7 +259,7 @@ class CalificacionServiceTest {
 	void eliminarCalificacionLocal_noExiste_lanzaCalificacionNotFound() {
 		when(calificacionRepository.findById(CALIFICACION_ID)).thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> calificacionService.eliminarCalificacionLocal(CLIENTE_EMAIL, CALIFICACION_ID))
+		assertThatThrownBy(() -> calificacionService.eliminarCalificacion(CLIENTE_EMAIL, CALIFICACION_ID))
 				.isInstanceOf(CalificacionNotFoundException.class);
 		verify(calificacionRepository, never()).delete(any());
 	}
@@ -271,9 +271,10 @@ class CalificacionServiceTest {
 		Calificacion calificacion = CalificacionBuilder.unaCalificacion(local, cliente)
 				.withId(CALIFICACION_ID).valor(4).descripcion("rico").build();
 		when(localRepository.existsById(LOCAL_ID)).thenReturn(true);
-		when(calificacionRepository.findByLocalIdAndTipo(LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL)).thenReturn(Set.of(calificacion));
+		when(calificacionRepository.findByLocalIdAndTipo(LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL, any()))
+				.thenReturn(List.of(calificacion));
 
-		List<CalificacionLocalDTO> result = calificacionService.listarCalificacionesDeLocal(LOCAL_ID);
+		List<CalificacionLocalDTO> result = calificacionService.listarCalificacionesALocal(LOCAL_ID, null, 0, 20);
 
 		assertThat(result).hasSize(1);
 		CalificacionLocalDTO dto = result.get(0);
@@ -284,14 +285,14 @@ class CalificacionServiceTest {
 		assertThat(dto.nombreCliente()).isEqualTo("Juan");
 		assertThat(dto.idLocal()).isEqualTo(LOCAL_ID);
 		assertThat(dto.nombreLocal()).isEqualTo("LocalTest");
-		assertThat(dto.urlFotoCliente()).isEqualTo(BASE_URL + "/clientes/" + CLIENTE_ID + "/foto");
+		assertThat(dto.urlFotoCalifica()).isEqualTo(BASE_URL + "/clientes/" + CLIENTE_ID + "/foto");
 	}
 
 	@Test
 	void listarCalificacionesDeLocal_localNoExiste_lanzaLocalNotFound() {
 		when(localRepository.existsById(LOCAL_ID)).thenReturn(false);
 
-		assertThatThrownBy(() -> calificacionService.listarCalificacionesDeLocal(LOCAL_ID))
+		assertThatThrownBy(() -> calificacionService.listarCalificacionesALocal(LOCAL_ID, null, 0, 20))
 				.isInstanceOf(LocalNotFoundException.class);
 	}
 
@@ -308,7 +309,7 @@ class CalificacionServiceTest {
 		assertThat(dto.id()).isEqualTo(CALIFICACION_ID);
 		assertThat(dto.puntaje()).isEqualTo(5);
 		assertThat(dto.comentario()).isEqualTo("excelente");
-		assertThat(dto.urlFotoCliente()).isEqualTo(BASE_URL + "/clientes/" + CLIENTE_ID + "/foto");
+		assertThat(dto.urlFotoCalifica()).isEqualTo(BASE_URL + "/clientes/" + CLIENTE_ID + "/foto");
 	}
 
 	@Test

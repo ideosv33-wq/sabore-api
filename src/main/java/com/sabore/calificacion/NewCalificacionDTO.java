@@ -13,7 +13,7 @@ import jakarta.validation.constraints.NotNull;
 @Schema(description = "Datos de registro de local y solicitud de habilitación")
 public record NewCalificacionDTO(
         @NotNull @Min(1) @Max(5) Integer puntaje,
-        @TextoAlfanumerico(min = 3, max = 150) @Schema(example = "muy richi", nullable = true) String comentario
+        @TextoAlfanumerico(min = 3, max = 150) @Schema(example = "bunker | Cliente atento y respetuoso.", nullable = true) String comentario
 
 ) {
 }
