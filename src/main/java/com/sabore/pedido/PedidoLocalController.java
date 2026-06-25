@@ -47,14 +47,14 @@ public class PedidoLocalController {
         return ResponseEntity.ok(pedidoService.getPedidosLocalByFilter(email, filtro, pageable));
     }
 
-    @GetMapping("/locales/yo/pedidos/{id}")
+    @GetMapping("/{id}")
     @AutorizadoPara(Rol.LOCAL)
     @Operation(
             summary = "Obtener pedido.",
             description = "Obtiene el detalle del pedido.")
     public PedidoLocalResponse getPedidoId(@PathVariable("id") Long pedidoId,
                              @AuthenticationPrincipal String email) {
-        return pedidoService.getPedidoLocal(pedidoId);
+        return pedidoService.getPedidoLocal(email, pedidoId);
     }
 
 

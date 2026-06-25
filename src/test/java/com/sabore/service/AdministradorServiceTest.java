@@ -109,7 +109,7 @@ class AdministradorServiceTest {
 		Plato platoNoDisponible = persistPlato(local, "NoDisponible", false);
 
 		Pedido enEspera = persistPedido(cliente, local, EstadoPedido.EN_ESPERA, 110f);
-		Pedido enPreparacion = persistPedido(cliente, local, EstadoPedido.EN_PREPARACION, 110f);
+		Pedido enPreparacion = persistPedido(cliente, local, EstadoPedido.ENVIADO, 110f);
 		Pedido entregado = persistPedido(cliente, local, EstadoPedido.ENTREGADO, 110f);
 
 		administradorService.blockUsuario(adminEmail, local.getId(), false);
@@ -133,7 +133,7 @@ class AdministradorServiceTest {
 		Cliente cliente = persistCliente("Afectado", true, 10f);
 
 		persistPedido(cliente, local, EstadoPedido.EN_ESPERA, 100f);
-		persistPedido(cliente, local, EstadoPedido.EN_PREPARACION, 50f);
+		persistPedido(cliente, local, EstadoPedido.ENVIADO, 50f);
 		persistPedido(cliente, local, EstadoPedido.ENTREGADO, 200f);
 
 		administradorService.blockUsuario(adminEmail, local.getId(), false);
@@ -165,7 +165,7 @@ class AdministradorServiceTest {
 		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
 
 		Pedido enEspera = persistPedido(cliente, local, EstadoPedido.EN_ESPERA, 110f);
-		Pedido enPreparacion = persistPedido(cliente, local, EstadoPedido.EN_PREPARACION, 110f);
+		Pedido enPreparacion = persistPedido(cliente, local, EstadoPedido.ENVIADO, 110f);
 		Pedido entregado = persistPedido(cliente, local, EstadoPedido.ENTREGADO, 110f);
 		Pedido rechazado = persistPedido(cliente, local, EstadoPedido.RECHAZADO, 110f);
 
