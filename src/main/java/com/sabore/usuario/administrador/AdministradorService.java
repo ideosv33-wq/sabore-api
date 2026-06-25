@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import com.sabore.enums.EstadoPedido;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -95,7 +96,14 @@ public class AdministradorService {
 		platoService.markAllUnavailableByLocalId(local.getId());
 
 		List<Pedido> activos = pedidoService.getActivePedidosByLocalId(local.getId());
-		Map<Long, List<Pedido>> pedidosPorCliente = activos.stream()
+
+		// Solo se reintegra el cupón de los pedidos EN_ESPERA (aún no aceptados por el local).
+		// Los pedidos ENVIADO (ex EN_PREPARACION) ya fueron aceptados y no generan reintegro acá.
+		List<Pedido> pendientesDeReintegro = activos.stream()
+				.filter(p -> p.getEstadoPedido() == EstadoPedido.EN_ESPERA)
+				.toList();
+
+		Map<Long, List<Pedido>> pedidosPorCliente = pendientesDeReintegro.stream()
 				.collect(Collectors.groupingBy(p -> p.getCliente().getId()));
 		pedidosPorCliente.forEach((clienteId, pedidos) -> {
 			float monto = (float) pedidos.stream().mapToDouble(Pedido::getTotal).sum();
