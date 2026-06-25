@@ -31,6 +31,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.EstadoPedido;
 import com.sabore.enums.EstadoUsuario;
+import com.sabore.enums.TipoCalificacion;
 import com.sabore.exception.CalificacionNoPerteneceACliente;
 import com.sabore.exception.CalificacionNotFoundException;
 import com.sabore.exception.ClienteYaCalificoEseLocal;
@@ -80,7 +81,7 @@ class CalificacionServiceTest {
 	@Test
 	void calificarLocal_clienteActivoLocalHabilitadoConPedidoEntregado_guarda() {
 		NewCalificacionDTO dto = new NewCalificacionDTO(5, "todo perfecto");
-		when(calificacionRepository.existeCalificacionALocal(CLIENTE_EMAIL, LOCAL_ID)).thenReturn(false);
+		when(calificacionRepository.existeCalificacionPorTipo(CLIENTE_EMAIL, LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL)).thenReturn(false);
 		when(localRepository.findById(LOCAL_ID)).thenReturn(Optional.of(local));
 		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
 		when(pedidoRepository.clienteTienePedidoEntregadoLocal(CLIENTE_ID, LOCAL_ID, EstadoPedido.ENTREGADO))
@@ -94,7 +95,7 @@ class CalificacionServiceTest {
 
 	@Test
 	void calificarLocal_yaCalificoEseLocal_lanzaClienteYaCalifico() {
-		when(calificacionRepository.existeCalificacionALocal(CLIENTE_EMAIL, LOCAL_ID)).thenReturn(true);
+		when(calificacionRepository.existeCalificacionPorTipo(CLIENTE_EMAIL, LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL)).thenReturn(true);
 
 		assertThatThrownBy(() -> calificacionService.calificarLocal(
 				new NewCalificacionDTO(5, "x"), CLIENTE_EMAIL, LOCAL_ID))
@@ -104,7 +105,7 @@ class CalificacionServiceTest {
 
 	@Test
 	void calificarLocal_localNoExiste_lanzaLocalNotFound() {
-		when(calificacionRepository.existeCalificacionALocal(CLIENTE_EMAIL, LOCAL_ID)).thenReturn(false);
+		when(calificacionRepository.existeCalificacionPorTipo(CLIENTE_EMAIL, LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL)).thenReturn(false);
 		when(localRepository.findById(LOCAL_ID)).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> calificacionService.calificarLocal(
@@ -114,7 +115,7 @@ class CalificacionServiceTest {
 
 	@Test
 	void calificarLocal_clienteNoExiste_lanzaUsuarioNotFound() {
-		when(calificacionRepository.existeCalificacionALocal(CLIENTE_EMAIL, LOCAL_ID)).thenReturn(false);
+		when(calificacionRepository.existeCalificacionPorTipo(CLIENTE_EMAIL, LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL)).thenReturn(false);
 		when(localRepository.findById(LOCAL_ID)).thenReturn(Optional.of(local));
 		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.empty());
 
@@ -126,7 +127,7 @@ class CalificacionServiceTest {
 	@Test
 	void calificarLocal_clienteBloqueado_lanzaUsuarioBloqueado() {
 		cliente.setEstado(EstadoUsuario.BLOQUEADO);
-		when(calificacionRepository.existeCalificacionALocal(CLIENTE_EMAIL, LOCAL_ID)).thenReturn(false);
+		when(calificacionRepository.existeCalificacionPorTipo(CLIENTE_EMAIL, LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL)).thenReturn(false);
 		when(localRepository.findById(LOCAL_ID)).thenReturn(Optional.of(local));
 		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
 
@@ -139,7 +140,7 @@ class CalificacionServiceTest {
 	@Test
 	void calificarLocal_localBloqueado_lanzaLocalNoHabilitado() {
 		Local bloqueado = LocalBuilder.unLocal().withId(LOCAL_ID).estaHabilitado(EstadoLocal.BLOQUEADO).build();
-		when(calificacionRepository.existeCalificacionALocal(CLIENTE_EMAIL, LOCAL_ID)).thenReturn(false);
+		when(calificacionRepository.existeCalificacionPorTipo(CLIENTE_EMAIL, LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL)).thenReturn(false);
 		when(localRepository.findById(LOCAL_ID)).thenReturn(Optional.of(bloqueado));
 		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
 
@@ -150,7 +151,7 @@ class CalificacionServiceTest {
 
 	@Test
 	void calificarLocal_sinPedidoEntregado_lanzaPedidoEntregadoNotFound() {
-		when(calificacionRepository.existeCalificacionALocal(CLIENTE_EMAIL, LOCAL_ID)).thenReturn(false);
+		when(calificacionRepository.existeCalificacionPorTipo(CLIENTE_EMAIL, LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL)).thenReturn(false);
 		when(localRepository.findById(LOCAL_ID)).thenReturn(Optional.of(local));
 		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
 		when(pedidoRepository.clienteTienePedidoEntregadoLocal(CLIENTE_ID, LOCAL_ID, EstadoPedido.ENTREGADO))
@@ -270,7 +271,7 @@ class CalificacionServiceTest {
 		Calificacion calificacion = CalificacionBuilder.unaCalificacion(local, cliente)
 				.withId(CALIFICACION_ID).valor(4).descripcion("rico").build();
 		when(localRepository.existsById(LOCAL_ID)).thenReturn(true);
-		when(calificacionRepository.findByLocalId(LOCAL_ID)).thenReturn(Set.of(calificacion));
+		when(calificacionRepository.findByLocalIdAndTipo(LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL)).thenReturn(Set.of(calificacion));
 
 		List<CalificacionLocalDTO> result = calificacionService.listarCalificacionesDeLocal(LOCAL_ID);
 

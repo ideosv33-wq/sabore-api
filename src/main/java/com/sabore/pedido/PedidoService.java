@@ -273,7 +273,7 @@ public class PedidoService {
 	/**
 	 * Local autenticado acepta pedidos que tienen estado EN_ESPERA y pago APROBADO.
 	 * Notifica al cliente por mail con comprobante adjunto.
-	 * Pedidos pasan a estado EN_PREPARACION.
+	 * Pedidos pasan a estado ENVIADO.
 	 */
 	@Transactional
 	public void acceptPedido(String localEmail, Long idPedido, Long tiempoEstimado) throws Exception{
@@ -342,19 +342,19 @@ public class PedidoService {
 		rejectActivePedidos(pedidoRepository.findByClienteIdAndEstadoPedidoIn(clienteId, ESTADOS_RECHAZABLES));
 	}
 
-	/* Rechaza pedidos activos del local (EN_ESPERA o EN_PREPARACION). Idempotente. */
+	/* Rechaza pedidos activos del local (EN_ESPERA). Idempotente. */
 	@Transactional
 	public void rejectActivePedidosByLocalId(Long localId) {
 		rejectActivePedidos(pedidoRepository.findByLocalIdAndEstadoPedidoIn(localId, ESTADOS_RECHAZABLES));
 	}
 
-	/* Devuelve los pedidos activos (EN_ESPERA o EN_PREPARACION) del cliente. */
+	/* Devuelve los pedidos activos (EN_ESPERA) del cliente. */
 	@Transactional(readOnly = true)
 	public List<Pedido> getActivePedidosByClienteId(Long clienteId) {
 		return pedidoRepository.findByClienteIdAndEstadoPedidoIn(clienteId, ESTADOS_RECHAZABLES);
 	}
 
-	/* Devuelve los pedidos activos (EN_ESPERA o EN_PREPARACION) del local. */
+	/* Devuelve los pedidos activos (EN_ESPERA) del local. */
 	@Transactional(readOnly = true)
 	public List<Pedido> getActivePedidosByLocalId(Long localId) {
 		return pedidoRepository.findByLocalIdAndEstadoPedidoIn(localId, ESTADOS_RECHAZABLES);
@@ -664,7 +664,7 @@ public class PedidoService {
 				.setTextAlignment(align)
 				.setPaddingTop(6)
 				.setPaddingBottom(6);
-	}	/* Rechaza pedidos activos del cliente (EN_ESPERA o EN_PREPARACION). Idempotente. */
+	}
 
 	/*
 	 * Cancela un pedido del cliente autenticado: solo si está EN_ESPERA (el local aún no lo aceptó).

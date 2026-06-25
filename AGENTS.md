@@ -27,7 +27,7 @@ com.sabore/
 ├── usuario/             # Usuario base, NotificacionService, RoutingAPIsService; subpaquetes cliente/, local/, administrador/
 ├── categoria/           # Catálogo global de categorías (lectura LOCAL; CRUD admin)
 ├── calificacion/        # Entidad Calificacion
-├── postventa/           # Reclamos (cliente y local) y favoritos
+├── postventa/           # Reclamos (cliente y local), favoritos y métricas del local
 ├── exception/           # Excepciones de dominio + GlobalExceptionHandler
 ├── validation/          # Anotaciones Bean Validation y ConstraintValidator
 └── util/                # ImagenArchivoSupport, ProblemDetailHttpWriter, …
@@ -38,7 +38,7 @@ com.sabore/
 | `pedido` | [`src/main/java/com/sabore/pedido/`](src/main/java/com/sabore/pedido/) |
 | `plato` | [`src/main/java/com/sabore/plato/`](src/main/java/com/sabore/plato/) |
 | `usuario` | [`src/main/java/com/sabore/usuario/`](src/main/java/com/sabore/usuario/) |
-| `postventa` | [`src/main/java/com/sabore/postventa/`](src/main/java/com/sabore/postventa/) |
+| `postventa` | [`src/main/java/com/sabore/postventa/`](src/main/java/com/sabore/postventa/) (reclamos, favoritos, [`MetricasController`](../src/main/java/com/sabore/postventa/MetricasController.java)) |
 | `enums` | [`src/main/java/com/sabore/enums/`](src/main/java/com/sabore/enums/) |
 
 Detalle de capas, naming y proceso para añadir funcionalidad en [`docs/conventions.md`](docs/conventions.md).

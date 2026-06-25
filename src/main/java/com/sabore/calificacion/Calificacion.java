@@ -1,104 +1,124 @@
+/*
+ * Calificación de un cliente a un local (o viceversa según tipo).
+ */
 package com.sabore.calificacion;
 
+import com.sabore.enums.TipoCalificacion;
 import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.local.Local;
 import jakarta.persistence.*;
 
-import java.nio.channels.NonWritableChannelException;
 import java.util.Date;
 
 @Entity
-@Table(name = "calificaciones")
+@Table(
+		name = "calificaciones",
+		uniqueConstraints = @UniqueConstraint(
+				name = "uk_calificaciones_cliente_local_tipo",
+				columnNames = {"cliente_id", "local_id", "tipo"}))
 public class Calificacion {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private int id;
+	@Id
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	private int id;
 
-    @Column(name = "fecha", nullable = false)
-    private Date fecha;
+	@Column(name = "fecha", nullable = false)
+	private Date fecha;
 
-    @Column(name = "valor", nullable = false)
-    private int valor;
+	@Column(name = "valor", nullable = false)
+	private int valor;
 
-    @Column(name = "descripcion", nullable = true)
-    private String descripcion;
+	@Column(name = "descripcion", nullable = true)
+	private String descripcion;
 
-    // ------ RELACIONES ----------
+	@Enumerated(EnumType.STRING)
+	@Column(name = "tipo", nullable = false)
+	private TipoCalificacion tipo;
 
-    @ManyToOne
-    @JoinColumn(name = "cliente_id", nullable = false)
-    private Cliente cliente;
+	@ManyToOne
+	@JoinColumn(name = "cliente_id", nullable = false)
+	private Cliente cliente;
 
-    @ManyToOne
-    @JoinColumn(name = "local_id", nullable = false)
-    private Local local;
+	@ManyToOne
+	@JoinColumn(name = "local_id", nullable = false)
+	private Local local;
 
-    public Calificacion(){}
+	public Calificacion() {
+	}
 
+	public Calificacion(int valor, String descripcion, Local local, Cliente cliente, TipoCalificacion tipo) {
+		this.fecha = new Date();
+		this.valor = valor;
+		this.descripcion = descripcion;
+		this.local = local;
+		this.cliente = cliente;
+		this.tipo = tipo;
+	}
 
-    public Calificacion(int valor, String descripcion, Local local, Cliente cliente) {
-        this.fecha = new Date();
-        this.valor = valor;
-        this.descripcion = descripcion;
-        this.local = local;
-        this.cliente = cliente;
-    }
+	public Calificacion(int id, Date fecha, int valor, String descripcion, Local local, Cliente cliente,
+			TipoCalificacion tipo) {
+		this.id = id;
+		this.fecha = fecha;
+		this.valor = valor;
+		this.descripcion = descripcion;
+		this.local = local;
+		this.cliente = cliente;
+		this.tipo = tipo;
+	}
 
-    public Calificacion(int id, Date fecha, int valor, String descripcion, Local local, Cliente cliente) {
-        this.id = id;
-        this.fecha = fecha;
-        this.valor = valor;
-        this.descripcion = descripcion;
-        this.local = local;
-        this.cliente = cliente;
-    }
+	public int getId() {
+		return id;
+	}
 
-    public int getId() {
-        return id;
-    }
+	public void setId(int id) {
+		this.id = id;
+	}
 
-    public void setId(int id) {
-        this.id = id;
-    }
+	public Date getFecha() {
+		return fecha;
+	}
 
-    public Date getFecha() {
-        return fecha;
-    }
+	public void setFecha(Date fecha) {
+		this.fecha = fecha;
+	}
 
-    public void setFecha(Date fecha) {
-        this.fecha = fecha;
-    }
+	public String getDescripcion() {
+		return descripcion;
+	}
 
-    public String getDescripcion() {
-        return descripcion;
-    }
+	public void setDescripcion(String descripcion) {
+		this.descripcion = descripcion;
+	}
 
-    public void setDescripcion(String descripcion) {
-        this.descripcion = descripcion;
-    }
+	public int getValor() {
+		return valor;
+	}
 
-    public int getValor() {
-        return valor;
-    }
+	public void setValor(int valor) {
+		this.valor = valor;
+	}
 
-    public void setValor(int valor) {
-        this.valor = valor;
-    }
+	public TipoCalificacion getTipo() {
+		return tipo;
+	}
 
-    public Cliente getCliente() {
-        return cliente;
-    }
+	public void setTipo(TipoCalificacion tipo) {
+		this.tipo = tipo;
+	}
 
-    public void setCliente(Cliente cliente) {
-        this.cliente = cliente;
-    }
+	public Cliente getCliente() {
+		return cliente;
+	}
 
-    public Local getLocal() {
-        return local;
-    }
+	public void setCliente(Cliente cliente) {
+		this.cliente = cliente;
+	}
 
-    public void setLocal(Local local) {
-        this.local = local;
-    }
+	public Local getLocal() {
+		return local;
+	}
+
+	public void setLocal(Local local) {
+		this.local = local;
+	}
 }

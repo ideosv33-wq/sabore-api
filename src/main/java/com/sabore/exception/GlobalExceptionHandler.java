@@ -29,6 +29,7 @@ import com.sabore.exception.ImagenInvalidaException;
 import com.sabore.exception.ImagenesSolicitudInvalidaException;
 import com.sabore.exception.InvalidCredentialsException;
 import com.sabore.exception.LocalNoHabilitadoException;
+import com.sabore.exception.MesInvalidoException;
 import com.sabore.exception.PlatoNombreDuplicadoException;
 import com.sabore.exception.PlatoNotFoundException;
 import com.sabore.exception.PromocionFechasInvalidasException;
@@ -161,6 +162,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	ResponseEntity<ProblemDetail> handlePromocionFechasInvalidas(PromocionFechasInvalidasException ex) {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
 		pd.setTitle("Fechas de promoción inválidas");
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
+	}
+
+	@ExceptionHandler(MesInvalidoException.class)
+	ResponseEntity<ProblemDetail> handleMesInvalido(MesInvalidoException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+		pd.setTitle("Mes inválido");
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
 	}
 

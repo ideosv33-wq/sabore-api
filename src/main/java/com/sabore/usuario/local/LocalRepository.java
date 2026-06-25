@@ -29,7 +29,7 @@ public interface LocalRepository extends JpaRepository<Local, Long>, JpaSpecific
 	Double countAvgValoraciones();
 
 	// ------ USA QUERY NATIVE PORQUE HQL NO ACEPTA SUBCONSULTAS EN EL FROM (FUE ALUMNO DE CROVETTO) -------
-	@Query(value = "SELECT AVG(avg_local) FROM (SELECT AVG(valor) as avg_local FROM calificaciones GROUP BY local_id)", nativeQuery = true)
+	@Query(value = "SELECT AVG(avg_local) FROM (SELECT AVG(valor) as avg_local FROM calificaciones WHERE tipo = 'CLIENTE_A_LOCAL' GROUP BY local_id)", nativeQuery = true)
 	Double avgDePromedios();
 
 
@@ -41,7 +41,7 @@ public interface LocalRepository extends JpaRepository<Local, Long>, JpaSpecific
 			"l.direccion.lat, l.direccion.lon, " +
 			"l.estaDisponible, l.precioKM, l.rangoKM, l.comision, l.fotoPath, " +
 			"AVG(c.valor), COUNT(c.id) " +
-			"FROM Local l LEFT JOIN l.calificaciones c " +
+			"FROM Local l LEFT JOIN l.calificaciones c ON c.tipo = com.sabore.enums.TipoCalificacion.CLIENTE_A_LOCAL " +
 			"WHERE l.id = :idLocal AND l.estaHabilitado = :estado " +
 			"GROUP BY l.id, l.nombre, l.direccion.departamento, l.direccion.localidad, " +
 			"l.direccion.calle, l.direccion.numero, l.direccion.apto, " +
