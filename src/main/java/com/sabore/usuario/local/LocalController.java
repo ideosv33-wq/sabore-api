@@ -3,6 +3,9 @@
  */
 package com.sabore.usuario.local;
 
+import com.sabore.usuario.ConfigUsuarioService;
+import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,6 +16,7 @@ import com.sabore.solicitud.SolicitudLocalService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/locales")
@@ -21,10 +25,13 @@ public class LocalController {
 
 	private final LocalService localService;
 	private final SolicitudLocalService solicitudLocalService;
+	private final ConfigUsuarioService configUsuarioService;
 
-	public LocalController(LocalService localService, SolicitudLocalService solicitudLocalService) {
+	public LocalController(LocalService localService, SolicitudLocalService solicitudLocalService,
+						   ConfigUsuarioService configUsuarioService) {
 		this.localService = localService;
 		this.solicitudLocalService = solicitudLocalService;
+		this.configUsuarioService = configUsuarioService;
 	}
 
 	@GetMapping("/yo")
@@ -65,4 +72,36 @@ public class LocalController {
 	public LocalResponse deactivateAvailability(Authentication authentication) {
 		return localService.deactivateAvailabilityForOwner(authentication.getName());
 	}
+
+	@PutMapping(value = "/locales/yo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@AutorizadoPara(Rol.LOCAL)
+	@Operation(
+			summary = "Actualizar perfil del local",
+			description = "Actualización parcial del local autenticado. Parts: datos (JSON con campos opcionales) "
+					+ "e imagen (avatar opcional; JPG/JPEG/PNG; máx. 10 MB). No modifica email ni datos de negocio.")
+
+	public LocalResponse updateLocal(
+			Authentication authentication,
+			@io.swagger.v3.oas.annotations.Parameter(
+					content = @io.swagger.v3.oas.annotations.media.Content(
+							mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @io.swagger.v3.oas.annotations.media.Schema(
+									implementation = UpdateLocalRequest.class)))
+
+			@Valid
+			@RequestPart("datos")
+			UpdateLocalRequest request,
+			@io.swagger.v3.oas.annotations.Parameter(
+					description = "Archivo de imagen opcional",
+					content = @io.swagger.v3.oas.annotations.media.Content(
+							mediaType = MediaType.APPLICATION_OCTET_STREAM_VALUE,
+							schema = @io.swagger.v3.oas.annotations.media.Schema(
+									type = "string",
+									format = "binary")))
+			@RequestPart(value = "imagen", required = false)
+			MultipartFile imagen) {
+		return configUsuarioService.updateLocal(authentication.getName(), request, imagen);
+	}
+
+
 }
