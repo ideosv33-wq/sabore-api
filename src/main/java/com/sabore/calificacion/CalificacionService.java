@@ -3,10 +3,7 @@
  */
 package com.sabore.calificacion;
 
-import com.sabore.enums.EstadoLocal;
-import com.sabore.enums.EstadoPedido;
-import com.sabore.enums.EstadoUsuario;
-import com.sabore.enums.TipoCalificacion;
+import com.sabore.enums.*;
 import com.sabore.exception.*;
 import com.sabore.pedido.PedidoRepository;
 import com.sabore.usuario.cliente.Cliente;
@@ -14,6 +11,9 @@ import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.local.Local;
 import com.sabore.usuario.local.LocalRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
 public class CalificacionService {
 
 	private static final TipoCalificacion TIPO_CLIENTE_A_LOCAL = TipoCalificacion.CLIENTE_A_LOCAL;
+	private static final TipoCalificacion TIPO_LOCAL_A_CLIENTE = TipoCalificacion.LOCAL_A_CLIENTE;
 
 	private final CalificacionRepository calificacionRepository;
 	private final LocalRepository localRepository;
@@ -44,7 +45,7 @@ public class CalificacionService {
 	public CalificacionResponse calificarLocal(NewCalificacionDTO newCalificacionDTO, String emailCliente,
 			Long idLocal) {
 
-		if (calificacionRepository.existeCalificacionPorTipo(emailCliente, idLocal, TIPO_CLIENTE_A_LOCAL)) {
+		if (calificacionRepository.existeCalificacionClienteALocal(emailCliente, idLocal, TIPO_CLIENTE_A_LOCAL)) {
 			throw new ClienteYaCalificoEseLocal("el cliente ya tiene una calificacion en ese local");
 		}
 
@@ -75,14 +76,14 @@ public class CalificacionService {
 		return new CalificacionResponse("Calificacion creada con exito");
 	}
 
-	public CalificacionResponse modificarCalificacionLocal(UpdateCalificacionDTO calificacionDTO, String emailCliente,
+	public CalificacionResponse modificarCalificacion(UpdateCalificacionDTO calificacionDTO, String email,
 			Integer idCalificacion) {
 
 		Calificacion calificacion = calificacionRepository.findById(idCalificacion)
 				.orElseThrow(() -> new CalificacionNotFoundException("Calificacion no es valida o no existe."));
 
-		validarCalificacion(calificacion, emailCliente);
-		validarClienteYLocal(emailCliente, calificacion);
+		validarCalificacion(calificacion, email);
+		validarClienteYLocal(email, calificacion);
 
 		calificacion.setValor(calificacionDTO.puntaje());
 		calificacion.setDescripcion(calificacionDTO.comentario());
@@ -92,33 +93,46 @@ public class CalificacionService {
 		return new CalificacionResponse("Calificacion modificada con exito");
 	}
 
-	public void eliminarCalificacionLocal(String emailCliente, Integer idCalificacion) {
+	public void eliminarCalificacion(String email, Integer idCalificacion) {
 
 		Calificacion calificacion = calificacionRepository.findById(idCalificacion)
 				.orElseThrow(() -> new CalificacionNotFoundException("Calificacion no encontrada o no existe."));
 
-		validarCalificacion(calificacion, emailCliente);
-		validarClienteYLocal(emailCliente, calificacion);
+		validarCalificacion(calificacion, email);
+		validarClienteYLocal(email, calificacion);
 
 		calificacionRepository.delete(calificacion);
 	}
 
-	public List<CalificacionLocalDTO> listarCalificacionesDeLocal(Long idLocal) {
+	public List<CalificacionLocalDTO> listarCalificacionesALocal(Long idLocal, CalificacionOrdenamiento ordenamiento, int page, int size) {
 		if (!localRepository.existsById(idLocal))
 			throw new LocalNotFoundException("Local no encontrado");
 
-		return calificacionRepository.findByLocalIdAndTipo(idLocal, TIPO_CLIENTE_A_LOCAL)
+		Sort sort = switch (ordenamiento) {
+			case VALOR_ASC -> Sort.by(Sort.Direction.ASC, "valor");
+			case VALOR_DESC -> Sort.by(Sort.Direction.DESC, "valor");
+			case FECHA_ASC -> Sort.by(Sort.Direction.ASC, "fecha");
+			case FECHA_DESC -> Sort.by(Sort.Direction.DESC, "fecha");
+			case null -> Sort.unsorted();
+		};
+
+		Pageable pageable = PageRequest.of(page, size, sort);
+
+		return calificacionRepository.findByLocalIdAndTipo(idLocal, TIPO_CLIENTE_A_LOCAL, pageable)
 				.stream()
 				.map(c -> new CalificacionLocalDTO(
 						c.getId(),
 						c.getValor(),
 						c.getDescripcion(),
+						c.getFecha(),
 						c.getCliente().getId(),
 						c.getCliente().getNombre(),
-						c.getCliente().getEmail(),
 						c.getLocal().getId(),
 						c.getLocal().getNombre(),
-						baseUrl + "/clientes/" + c.getCliente().getId() + "/foto"))
+						c.getTipo(),
+						c.getTipo() == TIPO_LOCAL_A_CLIENTE
+								? baseUrl + "/locales/" + c.getLocal().getId() + "/foto"
+								: baseUrl + "/clientes/" + c.getCliente().getId() + "/foto"))
 				.collect(Collectors.toList());
 	}
 
@@ -128,20 +142,96 @@ public class CalificacionService {
 						c.getId(),
 						c.getValor(),
 						c.getDescripcion(),
+						c.getFecha(),
 						c.getCliente().getId(),
 						c.getCliente().getNombre(),
-						c.getCliente().getEmail(),
 						c.getLocal().getId(),
 						c.getLocal().getNombre(),
-						baseUrl + "/clientes/" + c.getCliente().getId() + "/foto"))
+						c.getTipo(),
+						c.getTipo() == TIPO_LOCAL_A_CLIENTE
+								? baseUrl + "/locales/" + c.getLocal().getId() + "/foto"
+								: baseUrl + "/clientes/" + c.getCliente().getId() + "/foto"))
 				.orElseThrow(() -> new CalificacionNotFoundException("Calificacion no encontrada"));
 	}
 
-	private void validarCalificacion(Calificacion calificacion, String emailCliente) {
-		if (calificacion.getTipo() != TIPO_CLIENTE_A_LOCAL)
+
+	public CalificacionResponse calificarCliente(NewCalificacionDTO newCalificacionDTO, String emailLocal,
+											   Long idCliente) {
+
+		if (calificacionRepository.existeCalificacionLocalACliente(emailLocal, idCliente, TIPO_LOCAL_A_CLIENTE)) {
+			throw new ClienteYaCalificoEseLocal("el local califico a ese cliente");
+		}
+
+		Local local = localRepository.findByEmail(emailLocal)
+				.orElseThrow(() -> new LocalNotFoundException("Local no encontrado"));
+		Cliente cliente = clienteRepository.findById(idCliente)
+				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado"));
+
+		if (cliente.getEstado() == EstadoUsuario.BLOQUEADO)
+			throw new UsuarioBloqueadoException("El usuario está bloqueado");
+
+		if (local.getEstaHabilitado() == EstadoLocal.BLOQUEADO)
+			throw new LocalNoHabilitadoException("El local no está habilitado");
+
+		if (!pedidoRepository.clienteTienePedidoEntregadoLocal(cliente.getId(), local.getId(),
+				EstadoPedido.ENTREGADO))
+			throw new PedidoEntregadoNotFoundException("cliente no tiene pedidos en el local, no puede calificarlo");
+
+		Calificacion nuevaCalificacion = new Calificacion(
+				newCalificacionDTO.puntaje(),
+				newCalificacionDTO.comentario(),
+				local,
+				cliente,
+				TIPO_LOCAL_A_CLIENTE);
+
+		calificacionRepository.save(nuevaCalificacion);
+
+		return new CalificacionResponse("Calificacion creada con exito");
+	}
+
+	public List<CalificacionLocalDTO> listarCalificacionesACliente(Long idCliente, CalificacionOrdenamiento ordenamiento, int page, int size) {
+		if (!clienteRepository.existsById(idCliente))
+			throw new UsuarioNotFoundException("Cliente no encontrado");
+
+		Sort sort = switch (ordenamiento) {
+			case VALOR_ASC -> Sort.by(Sort.Direction.ASC, "valor");
+			case VALOR_DESC -> Sort.by(Sort.Direction.DESC, "valor");
+			case FECHA_ASC -> Sort.by(Sort.Direction.ASC, "fecha");
+			case FECHA_DESC -> Sort.by(Sort.Direction.DESC, "fecha");
+			case null -> Sort.unsorted();
+		};
+
+		Pageable pageable = PageRequest.of(page, size, sort);
+
+		return calificacionRepository.findByClienteIdAndTipo(idCliente, TIPO_LOCAL_A_CLIENTE, pageable).stream()
+				.map(c -> new CalificacionLocalDTO(
+						c.getId(),
+						c.getValor(),
+						c.getDescripcion(),
+						c.getFecha(),
+						c.getCliente().getId(),
+						c.getCliente().getNombre(),
+						c.getLocal().getId(),
+						c.getLocal().getNombre(),
+						c.getTipo(),
+						c.getTipo() == TIPO_LOCAL_A_CLIENTE
+								? baseUrl + "/locales/" + c.getLocal().getId() + "/foto"
+								: baseUrl + "/clientes/" + c.getCliente().getId() + "/foto"))
+				.collect(Collectors.toList());
+	}
+
+	private void validarCalificacion(Calificacion calificacion, String email) {
+		if (calificacion.getTipo() == TIPO_CLIENTE_A_LOCAL) {
+			if (!calificacion.getCliente().getEmail().equals(email))
+				throw new CalificacionNoPerteneceACliente("calificacion pertenece a otro cliente");
+		}
+		else if (calificacion.getTipo() == TIPO_LOCAL_A_CLIENTE) {
+			if (!calificacion.getLocal().getEmail().equals(email))
+				throw new CalificacionNoPerteneceACliente("calificacion pertenece a otro local");
+		}
+		else {
 			throw new CalificacionNotFoundException("Calificacion no es valida o no existe.");
-		if (!calificacion.getCliente().getEmail().equals(emailCliente))
-			throw new CalificacionNoPerteneceACliente("calificacion pertenece a otro cliente");
+		}
 	}
 
 	private void validarClienteYLocal(String emailCliente, Calificacion calificacion) {
@@ -149,9 +239,7 @@ public class CalificacionService {
 		if (calificacion.getLocal().getEstaHabilitado() == EstadoLocal.BLOQUEADO)
 			throw new LocalNoHabilitadoException("El local no está habilitado");
 
-		if (clienteRepository.findByEmail(emailCliente)
-				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado"))
-				.getEstado() == EstadoUsuario.BLOQUEADO)
+		if (calificacion.getCliente().getEstado() == EstadoUsuario.BLOQUEADO)
 			throw new UsuarioBloqueadoException("El usuario está bloqueado");
 	}
 }

@@ -4,19 +4,31 @@
 package com.sabore.calificacion;
 
 import com.sabore.enums.TipoCalificacion;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import java.util.List;
 
-import java.util.Set;
 
 public interface CalificacionRepository extends JpaRepository<Calificacion, Integer> {
 
 	@Query("SELECT count(c) > 0 FROM Calificacion c WHERE c.cliente.email = :email AND c.local.id = :idLocal AND c.tipo = :tipo")
-	boolean existeCalificacionPorTipo(
+	boolean existeCalificacionClienteALocal(
 			@Param("email") String email,
 			@Param("idLocal") Long idLocal,
 			@Param("tipo") TipoCalificacion tipo);
 
-	Set<Calificacion> findByLocalIdAndTipo(Long localId, TipoCalificacion tipo);
+	@Query("SELECT count(c) > 0 FROM Calificacion c WHERE c.local.email = :email AND c.cliente.id = :idCliente AND c.tipo = :tipo")
+	boolean existeCalificacionLocalACliente(
+			@Param("email") String email,
+			@Param("idCliente") Long idCliente,
+			@Param("tipo") TipoCalificacion tipo);
+
+	List<Calificacion> findByLocalIdAndTipo(Long localId, TipoCalificacion tipo, Pageable pageable);
+
+	List<Calificacion> findByClienteIdAndTipo(Long clienteId, TipoCalificacion tipo, Pageable pageable);
+
 }
+
+
