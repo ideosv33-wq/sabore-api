@@ -217,12 +217,10 @@ class CalificacionServiceTest {
 
 	@Test
 	void modificarCalificacionLocal_clienteBloqueado_lanzaUsuarioBloqueado() {
+		cliente.setEstado(EstadoUsuario.BLOQUEADO);
 		Calificacion calificacion = CalificacionBuilder.unaCalificacion(local, cliente)
 				.withId(CALIFICACION_ID).build();
-		Cliente bloqueado = ClienteBuilder.unCliente().withId(CLIENTE_ID).email(CLIENTE_EMAIL).build();
-		bloqueado.setEstado(EstadoUsuario.BLOQUEADO);
 		when(calificacionRepository.findById(CALIFICACION_ID)).thenReturn(Optional.of(calificacion));
-		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(bloqueado));
 
 		assertThatThrownBy(() -> calificacionService.modificarCalificacion(
 				new UpdateCalificacionDTO(3, "x"), CLIENTE_EMAIL, CALIFICACION_ID))
