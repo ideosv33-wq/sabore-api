@@ -5,6 +5,8 @@ package com.sabore.usuario;
 
 import java.util.Locale;
 
+import com.sabore.usuario.local.LocalResponse;
+import com.sabore.usuario.local.UpdateLocalRequest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -117,6 +119,56 @@ public class ConfigUsuarioService {
 		return ClienteResponse.from(clienteRepository.save(cliente));
 	}
 
+	@Transactional
+	public LocalResponse updateLocal(
+            String principalEmail, UpdateLocalRequest request, MultipartFile imagen) {
+
+		Local local = getLocalByEmailOrDeny(principalEmail);
+		boolean changed = false;
+
+		if (request.password() != null) {
+			local.setPasswordHash(passwordEncoder.encode(request.password()));
+			changed = true;
+		}
+
+		if (request.nombre() != null) {
+			local.setNombre(request.nombre());
+			changed = true;
+		}
+
+		if(request.rangoKM() != null) {
+			local.setRangoKM(request.rangoKM());
+			changed = true;
+		}
+
+		if(request.precioKM() != null) {
+			local.setPrecioKM(request.precioKM());
+		}
+
+
+		if (request.direccion() != null) {
+			Direccion direccion = request.direccion().toDireccion();
+			routingAPIsService.validarDireccion(direccion);
+			RoutingAPIsService.Coordenada coordenada = routingAPIsService.geocodificar(direccion);
+			direccion.setLat(coordenada.lat());
+			direccion.setLon(coordenada.lon());
+			local.setDireccion(direccion);
+			changed = true;
+		}
+
+		if (imagen != null && !imagen.isEmpty()) {
+			updateFotoLocal(local, imagen);
+			changed = true;
+		}
+		if (!changed) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, MSG_SIN_CAMPOS);
+		}
+
+		return LocalResponse.from(localRepository.save(local));
+
+	}
+
+
 	@Transactional(readOnly = true)
 	public Page<ClienteAdministradorResponse> getAll(
 			String principalEmail,
@@ -159,6 +211,18 @@ public class ConfigUsuarioService {
 		return cliente;
 	}
 
+	private Local getLocalByEmailOrDeny(String principalEmail) {
+		String email = principalEmail.trim().toLowerCase();
+		Local local = localRepository
+				.findByEmail(email)
+				.orElseThrow(() -> new UsuarioNotFoundException("Local no encontrado: " + email));
+		if (local.getRol() != Rol.LOCAL) {
+			throw new AccessDeniedException("Solo un local puede acceder a este recurso");
+		}
+		return local;
+	}
+
+
 	private void updateFotoCliente(Cliente cliente, MultipartFile imagen) {
 		String ext = ImagenArchivoSupport.resolveExtension(imagen);
 		String relativePath = "usuarios/cliente/" + cliente.getEmail() + "/profile." + ext;
@@ -169,6 +233,19 @@ public class ConfigUsuarioService {
 		}
 		cliente.setFotoPath(relativePath);
 	}
+
+	private void updateFotoLocal(Local local, MultipartFile imagen) {
+		String ext = ImagenArchivoSupport.resolveExtension(imagen);
+		String relativePath = "usuarios/local" + local.getEmail() + "/profile." + ext;
+		String oldPath = local.getFotoPath();
+		imagenArchivoSupport.saveImage(imagen, relativePath);
+		if(oldPath != null && !oldPath.equals(relativePath)) {
+			imagenArchivoSupport.deleteIfExists(oldPath);
+		}
+		local.setFotoPath(relativePath);
+	}
+
+
 
 	private Specification<Cliente> buildClienteSpecification(FilterClienteAdministradorDTO filter) {
 		Specification<Cliente> spec = emptySpec();
