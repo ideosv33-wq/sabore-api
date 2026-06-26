@@ -145,6 +145,26 @@ public class CalificacionController {
         return ResponseEntity.ok(calificacionService.listarCalificacionesALocal(idLocal, sort, page, size));
     }
 
+    @GetMapping("/local/global")
+    @Operation(
+            summary = "Calificación global del local autenticado",
+            description = "Promedio (1 a 5, con 1 decimal) de las calificaciones recibidas por el local autenticado.")
+    @AutorizadoPara(Rol.LOCAL)
+    public ResponseEntity<CalificacionGlobalResponse> obtenerCalificacionGlobalLocal(
+            @AuthenticationPrincipal String email) {
+        return ResponseEntity.ok(calificacionService.obtenerCalificacionGlobalLocal(email));
+    }
+
+    @GetMapping("/cliente/global")
+    @Operation(
+            summary = "Calificación global del cliente autenticado",
+            description = "Promedio (1 a 5, con 1 decimal) de las calificaciones recibidas por el cliente autenticado.")
+    @AutorizadoPara(Rol.CLIENTE)
+    public ResponseEntity<CalificacionGlobalResponse> obtenerCalificacionGlobalCliente(
+            @AuthenticationPrincipal String email) {
+        return ResponseEntity.ok(calificacionService.obtenerCalificacionGlobalCliente(email));
+    }
+
     @GetMapping("/cliente/{idCliente}/calificaciones")
     @Operation(summary = "Listar calificaciones a un Cliente", description = "Lista todas las calificaciones de Local ---> Cliente")
     public ResponseEntity<List<CalificacionLocalDTO>> listarCalificacionesACliente(

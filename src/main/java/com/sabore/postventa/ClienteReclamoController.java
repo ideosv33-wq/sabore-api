@@ -39,8 +39,8 @@ public class ClienteReclamoController {
 	@Operation(
 			summary = "Registrar reclamo",
 			description =
-					"Crea un reclamo sobre un pedido propio en estado ENTREGADO. "
-							+ "Un solo reclamo por pedido y cliente. Estado inicial EN_ESPERA.")
+					"Crea un reclamo sobre un pedido propio en estado EN_ESPERA, ENVIADO o ENTREGADO "
+							+ "(no RECHAZADO ni CANCELADO). Un solo reclamo por pedido y cliente. Estado inicial EN_ESPERA.")
 	public ReclamoSimpleResponse createReclamo(
 			Authentication authentication, @RequestBody @Valid NewReclamoDTO newReclamoDTO) {
 		return reclamoService.createReclamo(authentication.getName(), newReclamoDTO);

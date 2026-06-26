@@ -115,7 +115,22 @@ class ReclamoIntegrationTest {
 	}
 
 	@Test
-	void createReclamo_pedidoNoEntregado_returnsBadRequest() throws Exception {
+	void createReclamo_pedidoCancelado_returnsBadRequest() throws Exception {
+		Cliente cliente = persistCliente();
+		Local local = persistLocal();
+		Pedido pedido = persistPedido(cliente, local, EstadoPedido.CANCELADO);
+		String token = jwtService.generateToken(cliente.getEmail());
+
+		mockMvc.perform(post("/clientes/yo/reclamos")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(String.format("{\"idPedido\":%d,\"motivo\":\"Tardó mucho\"}", pedido.getId())))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.title").value("No se puede añadir a un reclamo a un pedido no completado"));
+	}
+
+	@Test
+	void createReclamo_pedidoEnEspera_returnsOk() throws Exception {
 		Cliente cliente = persistCliente();
 		Local local = persistLocal();
 		Pedido pedido = persistPedido(cliente, local, EstadoPedido.EN_ESPERA);
@@ -125,8 +140,8 @@ class ReclamoIntegrationTest {
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(String.format("{\"idPedido\":%d,\"motivo\":\"Tardó mucho\"}", pedido.getId())))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.title").value("No se puede añadir a un reclamo a un pedido no completado"));
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.estadoReclamo").value("EN_ESPERA"));
 	}
 
 	@Test

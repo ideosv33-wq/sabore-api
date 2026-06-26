@@ -62,6 +62,7 @@ class CalificacionServiceTest {
 
 	private static final String BASE_URL = "http://localhost:8080";
 	private static final String CLIENTE_EMAIL = "cliente@test.com";
+	private static final String LOCAL_EMAIL = "local@test.com";
 	private static final long CLIENTE_ID = 1L;
 	private static final long LOCAL_ID = 10L;
 	private static final int CALIFICACION_ID = 50;
@@ -304,5 +305,81 @@ class CalificacionServiceTest {
 
 		assertThatThrownBy(() -> calificacionService.obtenerCalificacion(CALIFICACION_ID))
 				.isInstanceOf(CalificacionNotFoundException.class);
+	}
+
+	// ── obtenerCalificacionGlobalLocal ─────────────────────────────────────
+
+	@Test
+	void obtenerCalificacionGlobalLocal_conCalificaciones_redondeaAUnDecimal() {
+		when(localRepository.findByEmail(LOCAL_EMAIL)).thenReturn(Optional.of(local));
+		when(calificacionRepository.promedioCalificacionLocal(LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL))
+				.thenReturn(4.8333);
+		when(calificacionRepository.countByLocalIdAndTipo(LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL))
+				.thenReturn(6L);
+
+		CalificacionGlobalResponse response = calificacionService.obtenerCalificacionGlobalLocal(LOCAL_EMAIL);
+
+		assertThat(response.calificacionGlobal()).isEqualTo(4.8);
+		assertThat(response.cantidadCalificaciones()).isEqualTo(6L);
+	}
+
+	@Test
+	void obtenerCalificacionGlobalLocal_sinCalificaciones_devuelveCero() {
+		when(localRepository.findByEmail(LOCAL_EMAIL)).thenReturn(Optional.of(local));
+		when(calificacionRepository.promedioCalificacionLocal(LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL))
+				.thenReturn(null);
+		when(calificacionRepository.countByLocalIdAndTipo(LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL))
+				.thenReturn(0L);
+
+		CalificacionGlobalResponse response = calificacionService.obtenerCalificacionGlobalLocal(LOCAL_EMAIL);
+
+		assertThat(response.calificacionGlobal()).isEqualTo(0.0);
+		assertThat(response.cantidadCalificaciones()).isEqualTo(0L);
+	}
+
+	@Test
+	void obtenerCalificacionGlobalLocal_localNoExiste_lanzaLocalNotFound() {
+		when(localRepository.findByEmail(LOCAL_EMAIL)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> calificacionService.obtenerCalificacionGlobalLocal(LOCAL_EMAIL))
+				.isInstanceOf(LocalNotFoundException.class);
+	}
+
+	// ── obtenerCalificacionGlobalCliente ───────────────────────────────────
+
+	@Test
+	void obtenerCalificacionGlobalCliente_conCalificaciones_redondeaAUnDecimal() {
+		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
+		when(calificacionRepository.promedioCalificacionCliente(CLIENTE_ID, TipoCalificacion.LOCAL_A_CLIENTE))
+				.thenReturn(3.45);
+		when(calificacionRepository.countByClienteIdAndTipo(CLIENTE_ID, TipoCalificacion.LOCAL_A_CLIENTE))
+				.thenReturn(4L);
+
+		CalificacionGlobalResponse response = calificacionService.obtenerCalificacionGlobalCliente(CLIENTE_EMAIL);
+
+		assertThat(response.calificacionGlobal()).isEqualTo(3.5);
+		assertThat(response.cantidadCalificaciones()).isEqualTo(4L);
+	}
+
+	@Test
+	void obtenerCalificacionGlobalCliente_sinCalificaciones_devuelveCero() {
+		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
+		when(calificacionRepository.promedioCalificacionCliente(CLIENTE_ID, TipoCalificacion.LOCAL_A_CLIENTE))
+				.thenReturn(null);
+		when(calificacionRepository.countByClienteIdAndTipo(CLIENTE_ID, TipoCalificacion.LOCAL_A_CLIENTE))
+				.thenReturn(0L);
+
+		CalificacionGlobalResponse response = calificacionService.obtenerCalificacionGlobalCliente(CLIENTE_EMAIL);
+
+		assertThat(response.calificacionGlobal()).isEqualTo(0.0);
+		assertThat(response.cantidadCalificaciones()).isEqualTo(0L);
+	}
+
+	@Test
+	void obtenerCalificacionGlobalCliente_clienteNoExiste_lanzaUsuarioNotFound() {
+		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> calificacionService.obtenerCalificacionGlobalCliente(CLIENTE_EMAIL))
+				.isInstanceOf(UsuarioNotFoundException.class);
 	}
 }
