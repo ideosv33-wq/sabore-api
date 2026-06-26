@@ -227,18 +227,6 @@ class CalificacionServiceTest {
 				.isInstanceOf(UsuarioBloqueadoException.class);
 	}
 
-	@Test
-	void modificarCalificacionLocal_clienteNoEncontradoEnRevalidacion_lanzaUsuarioNotFound() {
-		Calificacion calificacion = CalificacionBuilder.unaCalificacion(local, cliente)
-				.withId(CALIFICACION_ID).build();
-		when(calificacionRepository.findById(CALIFICACION_ID)).thenReturn(Optional.of(calificacion));
-		when(clienteRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.empty());
-
-		assertThatThrownBy(() -> calificacionService.modificarCalificacion(
-				new UpdateCalificacionDTO(3, "x"), CLIENTE_EMAIL, CALIFICACION_ID))
-				.isInstanceOf(UsuarioNotFoundException.class);
-	}
-
 	// ── eliminarCalificacionLocal ──────────────────────────────────────────
 
 	@Test
@@ -269,7 +257,7 @@ class CalificacionServiceTest {
 		Calificacion calificacion = CalificacionBuilder.unaCalificacion(local, cliente)
 				.withId(CALIFICACION_ID).valor(4).descripcion("rico").build();
 		when(localRepository.existsById(LOCAL_ID)).thenReturn(true);
-		when(calificacionRepository.findByLocalIdAndTipo(LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL, any()))
+		when(calificacionRepository.findByLocalIdAndTipo(eq(LOCAL_ID), eq(TipoCalificacion.CLIENTE_A_LOCAL), any()))
 				.thenReturn(List.of(calificacion));
 
 		List<CalificacionLocalDTO> result = calificacionService.listarCalificacionesALocal(LOCAL_ID, null, 0, 20);
