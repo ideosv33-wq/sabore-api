@@ -9,11 +9,34 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Page;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 public interface ReclamoRepository extends JpaRepository<Reclamo, Long> {
 
     Optional<Reclamo> findByClienteAndPedido(Cliente cliente, Pedido pedido);
+
+    @Query(
+            value = """
+            SELECT r FROM Reclamo r
+            JOIN r.pedido p
+            JOIN r.cliente c
+            WHERE p.local.id = :localId
+              AND p.fecha >= :inicio
+              AND p.fecha < :fin
+            ORDER BY p.fecha DESC, r.id DESC
+            """,
+            countQuery = """
+            SELECT COUNT(r) FROM Reclamo r
+            JOIN r.pedido p
+            WHERE p.local.id = :localId
+              AND p.fecha >= :inicio
+              AND p.fecha < :fin
+            """)
+    Page<Reclamo> findByLocalIdAndPeriodo(@Param("localId") Long localId,
+                                          @Param("inicio") LocalDateTime inicio,
+                                          @Param("fin") LocalDateTime fin,
+                                          Pageable pageable);
 
     @Query(
             value = """

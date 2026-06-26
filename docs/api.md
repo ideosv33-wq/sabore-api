@@ -197,25 +197,63 @@ Controlador: [`ReclamoController`](../src/main/java/com/sabore/postventa/Reclamo
 
 JWT de rol `LOCAL` con `EstadoLocal=HABILITADO`. Controlador: [`MetricasController`](../src/main/java/com/sabore/postventa/MetricasController.java).
 
+Todos los endpoints aceptan el query param **opcional** `mes` (`yyyy-MM`); si se omite, la métrica es **all-time** (histórico completo). Estados de venta = `ENVIADO` + `ENTREGADO`.
+
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `GET` | `/locales/yo/metricas/mapa-pedidos` | Mapa de calor de pedidos **ENTREGADOS** del mes. `200 OK` + lista de [`MapaPedidosPuntoResponse`](../src/main/java/com/sabore/postventa/MapaPedidosPuntoResponse.java). Query `mes` obligatorio (`yyyy-MM`). |
+| `GET` | `/locales/yo/metricas/mapa-pedidos` | Mapa de calor de pedidos **ENTREGADOS**. `200 OK` + lista de [`MapaPedidosPuntoResponse`](../src/main/java/com/sabore/postventa/MapaPedidosPuntoResponse.java). |
+| `GET` | `/locales/yo/metricas/platos-top-volumen` | Ranking de platos por unidades vendidas (venta) + % aproximado bajo promoción. `200 OK` + lista de [`PlatoVolumenResponse`](../src/main/java/com/sabore/postventa/PlatoVolumenResponse.java). Query extra `limit` (def. 5). |
+| `GET` | `/locales/yo/metricas/platos-top-facturacion` | Ranking de platos por facturación (venta) + totales del período. `200 OK` + [`FacturacionMenuResponse`](../src/main/java/com/sabore/postventa/FacturacionMenuResponse.java). Query extra `limit` (def. 5). |
+| `GET` | `/locales/yo/metricas/densidad-distancia` | Pedidos (venta) agrupados por rango de distancia cliente-local (km). `200 OK` + lista de [`DensidadDistanciaResponse`](../src/main/java/com/sabore/postventa/DensidadDistanciaResponse.java). |
+| `GET` | `/locales/yo/metricas/friccion` | Rechazos y reclamos sobre el total de pedidos no `CANCELADO`. `200 OK` + [`FriccionResponse`](../src/main/java/com/sabore/postventa/FriccionResponse.java). |
+| `GET` | `/locales/yo/metricas/friccion/reclamos` | Drill-down del indicador de reclamos: listado **paginado** (motivo, respuesta del local, estado, cliente) en el mismo período. `200 OK` + `Page` de [`ReclamoSimpleResponse`](../src/main/java/com/sabore/postventa/ReclamoSimpleResponse.java). Query extra `page` (def. 0) y `size` (def. 10). |
 
 **`GET /locales/yo/metricas/mapa-pedidos`** — agregación geográfica:
 
-- Solo pedidos del local autenticado con `estadoPedido=ENTREGADO` en el mes indicado.
+- Solo pedidos del local autenticado con `estadoPedido=ENTREGADO`.
 - Coordenadas de entrega: `lat` / `lon` embebidas en la dirección del **cliente** (`clientes.lat`, `clientes.lon`); se excluyen pedidos cuyo cliente no tiene geocodificación.
 - Agrupación por cuadrante: `TRUNC` a 3 decimales (~110 m).
 - Respuesta liviana: array JSON de objetos `{ "latitud", "longitud", "cantidad" }`. Lista vacía si no hay datos.
 
+**`GET /locales/yo/metricas/platos-top-volumen`** — ranking por volumen:
+
+- Cuenta unidades (`SUM(cantidad)`) de pedidos en estado de venta, agregadas en BD por `(plato, día)`.
+- `porcentajeConPromocion`: **aproximación** — re-evalúa, por la fecha del pedido, si el plato tenía una promoción vigente (rango de fechas y `diaAplica`). No refleja necesariamente el descuento aplicado realmente al cobrar.
+- Orden descendente por `cantidadVendida`; recortado a `limit` (def. 5).
+
+**`GET /locales/yo/metricas/platos-top-facturacion`** — ranking por facturación:
+
+- `totalFacturadoPedidos`: suma de `pedido.total` (incluye envío, propina y cupón) de pedidos en estado de venta.
+- `totalFacturadoMenu`: suma de líneas del menú (`precioUnitario × cantidad`).
+- Por plato: `facturado` y `porcentaje` sobre `totalFacturadoMenu`. Orden descendente por `facturado`; recortado a `limit` (def. 5).
+
+**`GET /locales/yo/metricas/densidad-distancia`** — densidad por distancia:
+
+- Distancia **haversine** entre la dirección del cliente y la del local (km); requiere geocodificación en ambos.
+- Buckets: `0-2`, `2-5`, `5-10`, `10+`. `porcentaje` sobre el total de pedidos con distancia calculable.
+
+**`GET /locales/yo/metricas/friccion`** — fricción operativa:
+
+- `totalPedidos`: pedidos del local con estado distinto de `CANCELADO`.
+- `rechazados` / `porcentajeRechazados`: pedidos `RECHAZADO` sobre el total.
+- `reclamos` / `porcentajeReclamos`: reclamos sobre pedidos del local (por fecha del pedido) sobre el total.
+
+**`GET /locales/yo/metricas/friccion/reclamos`** — drill-down de reclamos:
+
+- Listado **paginado** de los reclamos del local filtrados por el mismo período que la métrica de fricción (por `pedido.fecha`); `totalElements` coincide con el indicador `reclamos` para el mismo `mes`.
+- Cada elemento incluye `motivo`, `respuestaLocal`, `estadoReclamo`, `nombreCliente`, `idPedido` y `fechaPedido`.
+- Orden por `fechaPedido` descendente (más recientes primero). Paginado de a 10 por defecto.
+
 | Query param | Obligatorio | Criterio |
 |-------------|-------------|----------|
-| `mes` | Sí | Mes calendario en formato `yyyy-MM` (ej. `2026-06`). Rango `[primer día 00:00:00, primer día del mes siguiente)`. |
+| `mes` | No | Mes calendario `yyyy-MM` (ej. `2026-06`). Rango `[primer día 00:00:00, primer día del mes siguiente)`. Si se omite → all-time. |
+| `limit` | No | Solo en rankings de platos. Tope de resultados (def. 5). |
+| `page` / `size` | No | Solo en `friccion/reclamos`. Paginación (def. `page=0`, `size=10`). |
 
 Errores habituales:
 
 - JWT de otro rol → `403` (`Solo un local puede acceder a este recurso`).
-- `mes` ausente o formato inválido → `400` (`Mes inválido`).
+- `mes` con formato inválido → `400` (`Mes inválido`).
 - Local `BLOQUEADO` → `403` (`Local no habilitado`).
 
 #### Solicitud de habilitación del local
@@ -520,12 +558,38 @@ curl -s -X PUT http://localhost:8080/locales/yo/disponibilidad/cerrar \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Mapa de calor de pedidos entregados (mismo `TOKEN` de local habilitado):
+Métricas del dashboard del local (mismo `TOKEN` de local habilitado; `mes` opcional → all-time si se omite):
 
 ```bash
+# Mapa de calor de pedidos entregados
 curl -s "http://localhost:8080/locales/yo/metricas/mapa-pedidos?mes=2026-06" \
   -H "Authorization: Bearer $TOKEN"
 # → [{"latitud":-34.891,"longitud":-56.162,"cantidad":45}, ...]
+
+# Top platos por volumen (con % aproximado bajo promoción)
+curl -s "http://localhost:8080/locales/yo/metricas/platos-top-volumen?mes=2026-06&limit=5" \
+  -H "Authorization: Bearer $TOKEN"
+# → [{"platoId":1,"nombre":"Pizza Muzzarella XL","cantidadVendida":180,"porcentajeConPromocion":45.0}, ...]
+
+# Top platos por facturación (+ totales del período)
+curl -s "http://localhost:8080/locales/yo/metricas/platos-top-facturacion?mes=2026-06" \
+  -H "Authorization: Bearer $TOKEN"
+# → {"totalFacturadoPedidos":165000.0,"totalFacturadoMenu":148500.0,"platos":[...]}
+
+# Densidad de pedidos por rango de km (haversine)
+curl -s "http://localhost:8080/locales/yo/metricas/densidad-distancia" \
+  -H "Authorization: Bearer $TOKEN"
+# → [{"rango":"0-2","cantidad":120,"porcentaje":22.0}, ...]
+
+# Fricción operativa (rechazos y reclamos)
+curl -s "http://localhost:8080/locales/yo/metricas/friccion?mes=2026-06" \
+  -H "Authorization: Bearer $TOKEN"
+# → {"totalPedidos":540,"rechazados":18,"porcentajeRechazados":3.33,"reclamos":12,"porcentajeReclamos":2.22}
+
+# Drill-down: reclamos del período (paginado de a 10)
+curl -s "http://localhost:8080/locales/yo/metricas/friccion/reclamos?mes=2026-06&page=0&size=10" \
+  -H "Authorization: Bearer $TOKEN"
+# → {"content":[{"id":1,"idPedido":5,"motivo":"...","estadoReclamo":"EN_ESPERA","nombreCliente":"Juan","respuestaLocal":"...","fechaPedido":"2026-06-20T15:30:00"}], "totalElements":12, ...}
 ```
 
 Crear promoción y asociarla a un plato (mismo `TOKEN` de local habilitado):
