@@ -20,10 +20,15 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.util.Optional;
+import java.util.Set;
 
 
 @Service
 public class ReclamoService {
+
+    // Estados de pedido en los que el cliente puede ingresar un reclamo (no RECHAZADO ni CANCELADO).
+    private static final Set<EstadoPedido> ESTADOS_RECLAMABLES =
+            Set.of(EstadoPedido.EN_ESPERA, EstadoPedido.ENVIADO, EstadoPedido.ENTREGADO);
 
     private final ReclamoRepository reclamoRepository;
     private final UsuarioRepository usuarioRepository;
@@ -67,9 +72,9 @@ public class ReclamoService {
             throw new ReclamoYaExisteException("Este reclamo ya existe para este usuario y pedido");
         }
 
-        // solo quiero que el cliente se pueda quejar de pedidos que llagaron
+        // el cliente puede reclamar mientras el pedido esté en curso o entregado (no rechazado ni cancelado)
         EstadoPedido estadoPedido = pedido.getEstadoPedido();
-        if(estadoPedido != EstadoPedido.ENTREGADO) {
+        if(!ESTADOS_RECLAMABLES.contains(estadoPedido)) {
             throw new ReclamoNoAplicableException("El reclamo no es aplicable en el pedido");
         }
 

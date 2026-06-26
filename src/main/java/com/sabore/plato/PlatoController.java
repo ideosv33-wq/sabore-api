@@ -14,7 +14,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -139,14 +138,6 @@ public class PlatoController {
 					MultipartFile imagen,
 			Authentication authentication) {
 		return platoService.updatePlatoForOwner(authentication.getName(), id, datos, imagen);
-	}
-
-	@DeleteMapping("/{id}")
-	@ResponseStatus(HttpStatus.NO_CONTENT)
-	@AutorizadoPara(Rol.LOCAL)
-	@Operation(summary = "Eliminar plato", description = "Elimina un plato del menú del local autenticado.")
-	public void deletePlato(@PathVariable("id") Long id, Authentication authentication) {
-		platoService.deletePlatoForOwner(authentication.getName(), id);
 	}
 
 	@GetMapping("/{id}/imagen")

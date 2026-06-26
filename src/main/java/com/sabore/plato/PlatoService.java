@@ -165,19 +165,6 @@ public class PlatoService {
 		return reloadPlatoResponse(local.getId(), plato.getId());
 	}
 
-	@Transactional
-	public void deletePlatoForOwner(String principalEmail, Long idPlato) {
-		Local local = getLocalByEmailOrDeny(principalEmail);
-		assertLocalOperativo(local);
-
-		Plato plato = platoRepository
-				.findByIdAndLocalId(idPlato, local.getId())
-				.orElseThrow(() -> new PlatoNotFoundException("Plato no encontrado: " + idPlato));
-
-		almacenamientoImagenPlatoService.deleteImagenIfExists(plato.getRutaImagen());
-		platoRepository.delete(plato);
-	}
-
 	@Transactional(readOnly = true)
 	public PathHolder getPlatoImagenPathForOwner(String principalEmail, Long idPlato) {
 		Local local = getLocalByEmailOrDeny(principalEmail);

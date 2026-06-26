@@ -1,8 +1,8 @@
 /*
  * Unitario de ReclamoService: ejercita el alta de reclamos (dueño del pedido,
- * pedido entregado, sin duplicados), las consultas para cliente y local, y el
- * cambio de estado con su control de pertenencia. Mockea los repositorios:
- * sin Spring, sin BD.
+ * pedido en estado reclamable EN_ESPERA/ENVIADO/ENTREGADO, sin duplicados), las
+ * consultas para cliente y local, y el cambio de estado con su control de
+ * pertenencia. Mockea los repositorios: sin Spring, sin BD.
  */
 package com.sabore.postventa;
 
@@ -20,6 +20,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -140,16 +142,36 @@ class ReclamoServiceTest {
 	}
 
 	@Test
-	void createReclamo_pedidoNoEntregado_lanzaReclamoNoAplicable() {
-		Pedido enEspera = PedidoBuilder.unPedido(cliente, local)
-				.withId(PEDIDO_ID).estadoPedido(EstadoPedido.EN_ESPERA).build();
+	void createReclamo_pedidoCanceladoORechazado_lanzaReclamoNoAplicable() {
+		Pedido cancelado = PedidoBuilder.unPedido(cliente, local)
+				.withId(PEDIDO_ID).estadoPedido(EstadoPedido.CANCELADO).build();
 		when(usuarioRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
-		when(pedidoRepository.findByIdAndClienteId(PEDIDO_ID, CLIENTE_ID)).thenReturn(Optional.of(enEspera));
-		when(reclamoRepository.findByClienteAndPedido(cliente, enEspera)).thenReturn(Optional.empty());
+		when(pedidoRepository.findByIdAndClienteId(PEDIDO_ID, CLIENTE_ID)).thenReturn(Optional.of(cancelado));
+		when(reclamoRepository.findByClienteAndPedido(cliente, cancelado)).thenReturn(Optional.empty());
 
 		assertThatThrownBy(() -> reclamoService.createReclamo(CLIENTE_EMAIL, newReclamoDTO(PEDIDO_ID, "x")))
 				.isInstanceOf(ReclamoNoAplicableException.class);
 		verify(reclamoRepository, never()).save(any());
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = EstadoPedido.class, names = {"EN_ESPERA", "ENVIADO", "ENTREGADO"})
+	void createReclamo_pedidoEnEsperaEnviadoOEntregado_guardaReclamo(EstadoPedido estado) {
+		Pedido reclamable = PedidoBuilder.unPedido(cliente, local)
+				.withId(PEDIDO_ID).estadoPedido(estado).build();
+		when(usuarioRepository.findByEmail(CLIENTE_EMAIL)).thenReturn(Optional.of(cliente));
+		when(pedidoRepository.findByIdAndClienteId(PEDIDO_ID, CLIENTE_ID)).thenReturn(Optional.of(reclamable));
+		when(reclamoRepository.findByClienteAndPedido(cliente, reclamable)).thenReturn(Optional.empty());
+		when(reclamoRepository.save(any(Reclamo.class))).thenAnswer(inv -> {
+			Reclamo r = inv.getArgument(0);
+			ReflectionTestUtils.setField(r, "id", RECLAMO_ID);
+			return r;
+		});
+
+		ReclamoSimpleResponse response = reclamoService.createReclamo(CLIENTE_EMAIL, newReclamoDTO(PEDIDO_ID, "x"));
+
+		assertThat(response.getId()).isEqualTo(RECLAMO_ID);
+		verify(reclamoRepository).save(any(Reclamo.class));
 	}
 
 	// ── getReclamosLocal ───────────────────────────────────────────────────

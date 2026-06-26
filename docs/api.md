@@ -155,7 +155,7 @@ JWT de rol `CLIENTE`. Controlador: [`ClienteReclamoController`](../src/main/java
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `POST` | `/clientes/yo/reclamos` | Registrar reclamo. Body [`NewReclamoDTO`](../src/main/java/com/sabore/postventa/NewReclamoDTO.java): `idPedido`, `motivo`. Pedido propio y `estadoPedido=ENTREGADO`. `200 OK` + [`ReclamoSimpleResponse`](../src/main/java/com/sabore/postventa/ReclamoSimpleResponse.java). Estado inicial `EN_ESPERA`. |
+| `POST` | `/clientes/yo/reclamos` | Registrar reclamo. Body [`NewReclamoDTO`](../src/main/java/com/sabore/postventa/NewReclamoDTO.java): `idPedido`, `motivo`. Pedido propio en `estadoPedido` `EN_ESPERA`, `ENVIADO` o `ENTREGADO`. `200 OK` + [`ReclamoSimpleResponse`](../src/main/java/com/sabore/postventa/ReclamoSimpleResponse.java). Estado inicial `EN_ESPERA`. |
 | `GET` | `/clientes/yo/reclamos` | Listado paginado del cliente. `200 OK` + `Page<ReclamoSimpleResponse>`. Query: `estado`, `page`, `size`. |
 | `GET` | `/clientes/yo/reclamos/{id}` | Detalle propio. `200 OK` + [`ReclamoResponse`](../src/main/java/com/sabore/postventa/ReclamoResponse.java) (incluye items del pedido). |
 
@@ -163,7 +163,7 @@ Errores habituales:
 
 - JWT de otro rol (p. ej. `LOCAL`) → `403` (`Solo un cliente puede acceder a este recurso`).
 - Pedido ajeno o inexistente → `404` (`Pedido no encontrado`).
-- Pedido no `ENTREGADO` → `400` (`No se puede añadir a un reclamo a un pedido no completado`).
+- Pedido `RECHAZADO` o `CANCELADO` → `400` (`No se puede añadir a un reclamo a un pedido no completado`).
 - Reclamo duplicado (mismo cliente y pedido) → `409`.
 - Reclamo inexistente o ajeno → `400` (`El reclamo no existe`).
 
@@ -315,7 +315,6 @@ JWT de rol `LOCAL`. Todas las operaciones exigen `EstadoLocal=HABILITADO` (local
 | `GET` | `/locales/yo/platos` | Lista el menú del local. Query opcional: `estaDisponible` (`true` / `false`). Requiere `EstadoLocal=HABILITADO`. |
 | `GET` | `/locales/yo/platos/{id}` | Detalle de un plato del menú propio. Requiere `EstadoLocal=HABILITADO`. |
 | `PUT` | `/locales/yo/platos/{id}` | Actualización parcial. `multipart`: part `datos` (JSON, campos opcionales) + `imagen` (opcional). Requiere `EstadoLocal=HABILITADO`. |
-| `DELETE` | `/locales/yo/platos/{id}` | Elimina el plato y su imagen en disco. `204 No Content`. Requiere `EstadoLocal=HABILITADO`. |
 | `GET` | `/locales/yo/platos/{id}/imagen` | Descarga la imagen del plato (JPG/PNG). `404` si el plato no tiene imagen. Requiere `EstadoLocal=HABILITADO`. |
 
 Validaciones en `datos` de alta (`NewPlatoDTO`):
@@ -522,7 +521,7 @@ curl -s "http://localhost:8080/clientes/yo/pedidos?estadoPedido=ENTREGADO&period
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Reclamos del cliente (`TOKEN` de cliente; pedido propio en estado `ENTREGADO`):
+Reclamos del cliente (`TOKEN` de cliente; pedido propio en estado `EN_ESPERA`, `ENVIADO` o `ENTREGADO`):
 
 ```bash
 curl -s -X POST http://localhost:8080/clientes/yo/reclamos \

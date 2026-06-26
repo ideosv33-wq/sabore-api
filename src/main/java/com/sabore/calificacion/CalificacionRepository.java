@@ -29,6 +29,16 @@ public interface CalificacionRepository extends JpaRepository<Calificacion, Inte
 
 	List<Calificacion> findByClienteIdAndTipo(Long clienteId, TipoCalificacion tipo, Pageable pageable);
 
+	@Query("SELECT AVG(c.valor) FROM Calificacion c WHERE c.local.id = :idLocal AND c.tipo = :tipo")
+	Double promedioCalificacionLocal(@Param("idLocal") Long idLocal, @Param("tipo") TipoCalificacion tipo);
+
+	long countByLocalIdAndTipo(Long localId, TipoCalificacion tipo);
+
+	@Query("SELECT AVG(c.valor) FROM Calificacion c WHERE c.cliente.id = :idCliente AND c.tipo = :tipo")
+	Double promedioCalificacionCliente(@Param("idCliente") Long idCliente, @Param("tipo") TipoCalificacion tipo);
+
+	long countByClienteIdAndTipo(Long clienteId, TipoCalificacion tipo);
+
 }
 
 

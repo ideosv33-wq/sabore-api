@@ -189,6 +189,30 @@ public class CalificacionService {
 		return new CalificacionResponse("Calificacion creada con exito");
 	}
 
+	public CalificacionGlobalResponse obtenerCalificacionGlobalLocal(String emailLocal) {
+		Local local = localRepository.findByEmail(emailLocal)
+				.orElseThrow(() -> new LocalNotFoundException("Local no encontrado"));
+
+		Double promedio = calificacionRepository.promedioCalificacionLocal(local.getId(), TIPO_CLIENTE_A_LOCAL);
+		long cantidad = calificacionRepository.countByLocalIdAndTipo(local.getId(), TIPO_CLIENTE_A_LOCAL);
+
+		double calificacionGlobal = promedio == null ? 0.0 : Math.round(promedio * 10.0) / 10.0;
+
+		return new CalificacionGlobalResponse(calificacionGlobal, cantidad);
+	}
+
+	public CalificacionGlobalResponse obtenerCalificacionGlobalCliente(String emailCliente) {
+		Cliente cliente = clienteRepository.findByEmail(emailCliente)
+				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado"));
+
+		Double promedio = calificacionRepository.promedioCalificacionCliente(cliente.getId(), TIPO_LOCAL_A_CLIENTE);
+		long cantidad = calificacionRepository.countByClienteIdAndTipo(cliente.getId(), TIPO_LOCAL_A_CLIENTE);
+
+		double calificacionGlobal = promedio == null ? 0.0 : Math.round(promedio * 10.0) / 10.0;
+
+		return new CalificacionGlobalResponse(calificacionGlobal, cantidad);
+	}
+
 	public List<CalificacionLocalDTO> listarCalificacionesACliente(Long idCliente, CalificacionOrdenamiento ordenamiento, int page, int size) {
 		if (!clienteRepository.existsById(idCliente))
 			throw new UsuarioNotFoundException("Cliente no encontrado");
