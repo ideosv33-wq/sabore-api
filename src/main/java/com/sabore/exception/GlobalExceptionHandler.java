@@ -365,6 +365,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
 	}
 
+	@ExceptionHandler(ClienteTienePedidosActivosException.class)
+	ResponseEntity<ProblemDetail> handleClienteTienePedidosActivosException (ClienteTienePedidosActivosException e){
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+		pd.setTitle("El cliente tiene pedidos activos en este momento.");
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
+	}
+
 	@Override
 	protected ResponseEntity<Object> handleHttpMessageNotReadable(
 			HttpMessageNotReadableException ex,

@@ -78,6 +78,6 @@ class OpenApiDocumentationTest {
 				.andExpect(jsonPath("$.paths['/clientes/yo'].put.tags[0]").value("Cliente"))
 				.andExpect(jsonPath("$.paths['/clientes/yo/pedidos'].post.tags[0]").value("Cliente"))
 				.andExpect(jsonPath("$.paths['/clientes/{id}/foto'].get.tags[0]").value("Cliente"))
-				.andExpect(jsonPath("$.paths['/cliente/locales'].get.tags[0]").value("Locales del cliente"));
+				.andExpect(jsonPath("$.paths['/cliente/locales'].get.tags[0]").value("Cliente"));
 	}
 }

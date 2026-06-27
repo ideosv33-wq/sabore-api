@@ -22,13 +22,15 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/cliente")
-@Tag(name = "Locales del cliente", description = "Búsqueda y filtrado de locales (CU-C7)")
+@Tag(name = "Cliente", description = "Métodos referentes al cliente.")
 public class ClienteController {
 
     private final LocalService localService;
+    private final ClienteService clienteService;
 
-    public ClienteController(LocalService localService) {
+    public ClienteController(LocalService localService, ClienteService clienteService) {
         this.localService = localService;
+        this.clienteService = clienteService;
     }
 
     @GetMapping("/locales")
@@ -54,8 +56,16 @@ public class ClienteController {
         Pageable pageable = PageRequest.of(page, size);
         return ResponseEntity.ok(localService.getLocalesForCliente(email, filtro, pageable));
     }
+
+    @PostMapping("/eliminar-cuenta")
+    @Operation(summary = "Eliminar cuenta cliente.", description = "Eliminado lógico de la cuenta del cliente. cambia su estado a bloqueado.")
+    @AutorizadoPara(Rol.CLIENTE)
+    public void eliminarCuenta(@AuthenticationPrincipal String emailCliente){
+         clienteService.eliminarCuenta(emailCliente);
+    }
+
     @GetMapping("/local")
-    @Operation(summary = "Obtene local por id", description = "Retorna local habilitado")
+    @Operation(summary = "Obtiene local por id", description = "Retorna local habilitado")
     @AutorizadoPara(Rol.CLIENTE)
     public ResponseEntity<SimpleLocalDTO> getLocalForCliente(
             @AuthenticationPrincipal String email,
