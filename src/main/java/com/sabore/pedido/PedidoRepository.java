@@ -67,4 +67,5 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long>, PedidoRep
 
 	Optional<Pedido> findByIdAndLocalId(Long id, Long localId);
 
+	boolean existsByCliente_EmailAndEstadoPedidoIn(String email, List<EstadoPedido> estados);
 }

@@ -117,7 +117,7 @@ public class PedidoController {
 	@Operation(
 			summary = "Confirmar entrega",
 			description = "Cliente acusa la recepción del pedido, cambiando el estado del mismo a ENTREGADO.")
-	public void RecibirPedido(@AuthenticationPrincipal String emailCliente,
+	public void ConfirmarEntrega(@AuthenticationPrincipal String emailCliente,
 							  @PathVariable Long id){
 		pedidoService.confirmarEntrega(id, emailCliente);
 	}
