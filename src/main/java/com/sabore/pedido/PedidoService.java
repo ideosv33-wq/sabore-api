@@ -26,8 +26,12 @@ import com.sabore.enums.*;
 import com.sabore.exception.*;
 import com.sabore.usuario.Direccion;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -76,6 +80,10 @@ public class PedidoService {
 	private static final List<EstadoPedido> ESTADOS_RECHAZABLES =
 			List.of(EstadoPedido.EN_ESPERA, EstadoPedido.ENVIADO);
 
+	private static final List<EstadoPedido> ESTADOS_ENTREGABLES =
+			List.of(EstadoPedido.ENVIADO);
+
+
 	private final PedidoRepository pedidoRepository;
 	private final ClienteRepository clienteRepository;
 	private final LocalRepository localRepository;
@@ -83,8 +91,10 @@ public class PedidoService {
 	private final RoutingAPIsService routingAPIsService;
 	private final PagoService pagoService;
 	private final NotificacionService notificacionService;
+    private static final Logger log = LoggerFactory.getLogger(PedidoService.class);
 
-
+	@Autowired
+	private SimpMessagingTemplate messagingTemplate;
 
 	public PedidoService(
 			PedidoRepository pedidoRepository,
@@ -289,7 +299,13 @@ public class PedidoService {
 
 		byte[] comprobante = generarComprobantePdf(pedido);
 
-		notificacionService.enviarComprobanteCompra(pedido.getCliente().getEmail(), comprobante, idPedido, tiempoEstimado);
+        try {
+            notificacionService.enviarComprobanteCompra(pedido.getCliente().getEmail(), comprobante, idPedido, tiempoEstimado);
+        } catch (Exception e) {
+            log.error("No se pudo enviar el comprobante de compra para el pedido {}", pedido.getId(), e);
+        }
+		messagingTemplate.convertAndSend("/topic/pedidos/" + idPedido, new PedidoEstadoUpdate(pedido.getEstadoPedido(),
+																		pedido.getFechaEntregaEstimada()));
 	}
 
 	/**
@@ -316,6 +332,26 @@ public class PedidoService {
 
 		cliente.setCupon(cliente.getCupon() + montoReembolsado);
 		notificacionService.notifyClientePedidosCanceladosPorLocal(cliente.getEmail(), montoReembolsado);
+
+		messagingTemplate.convertAndSend("/topic/pedidos/" + idPedido, pedido.getEstadoPedido());
+	}
+
+	@Transactional
+	public void confirmarEntrega(Long idPedido, String emailCliente){
+		Cliente cliente = clienteRepository.findByEmail(emailCliente).orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado"));
+		Pedido pedido = pedidoRepository.findById(idPedido).orElseThrow(() -> new PedidoNotFoundException("Pedido no encontrado"));
+
+		validarLocal(pedido.getLocal());
+
+		if(cliente.getEstado() != EstadoUsuario.HABILITADO)
+			throw new UsuarioBloqueadoException("Usuario bloqueado");
+
+		if(!ESTADOS_ENTREGABLES.contains(pedido.getEstadoPedido()))
+			throw new PedidoEstadoInvalidoException("El estado del pedido no es apto para confirmar la entrega");
+		if(pedido.getEstadoPago() != EstadoPago.APROBADO)
+			throw new PagoNoAprobadoException("El pago del pedido aun no fue aprobado.");
+
+		pedido.setEstadoPedido(EstadoPedido.ENTREGADO);
 
 	}
 
@@ -463,6 +499,26 @@ public class PedidoService {
 			pedido.setEstadoPago(EstadoPago.APROBADO);
 		}
 	}
+
+    public boolean usuarioPuedeVerPedido(String email, Long idPedido){
+        Pedido pedido = pedidoRepository.findById(idPedido).orElseThrow(() -> new PedidoNotFoundException("Pedido invalido"));
+        Cliente cliente = pedido.getCliente();
+
+        Boolean autorizado = true;
+
+       /* try{
+        validarLocal(pedido.getLocal());
+        validarPedido(pedido);
+        if(cliente.getEstado() != EstadoUsuario.HABILITADO)
+            throw new UsuarioBloqueadoException("El usuario está bloqueado");
+
+        } catch (Exception e) {
+            autorizado = false;
+        }*/
+
+        return autorizado;
+    }
+
 
 	/* Avisa al local del pedido (pago confirmado) reutilizando NotificacionService. */
 	private void notificarLocalNuevoPedido(Pedido pedido) {
