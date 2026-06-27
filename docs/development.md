@@ -73,11 +73,17 @@ Catálogo oficial en [`.env.example`](../.env.example). La app carga `.env` al a
 
 ## Datos de prueba (seed vía endpoints)
 
-Guía completa: **[seed.md](seed.md)** (qué se crea, uso, emails para copiar).
+Guía completa: **[seed/seed.md](seed/seed.md)** (qué se crea, uso, emails para copiar).
 
 ```bash
 chmod +x seed.sh   # una vez
 ./seed.sh --email tu@gmail.com --env .env
+```
+
+En Windows, el modo rápido también está disponible como PowerShell nativo:
+
+```powershell
+.\seed.ps1 -Env .env -Quick -Email tu@gmail.com
 ```
 
 Resumen: 4 clientes, 12 locales, 20 platos; contraseña común `Secret1!`; PostgreSQL solo vía `docker exec sabore-db` para códigos de verificación y bloqueo de cuentas.
