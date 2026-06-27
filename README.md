@@ -11,35 +11,54 @@ API REST de **Sabore**. Sistema de compras a locales de comida con reparto a dom
 - **PostgreSQL 18** (runtime), **H2** (tests)
 - **SpringDoc OpenAPI** (Swagger UI)
 - **Docker** multi-etapa (Eclipse Temurin 25 Alpine) + Docker Compose v2
+- **Mailpit (desarrollo SMTP local)**
 
 ## Mapa del ecosistema
 
-| Servicio   | Puerto host | Origen                                             |
-|------------|-------------|----------------------------------------------------|
+| Servicio   | Puerto host | Origen |
+|------------|-------------|--------|
 | API        | 8080        | [`docker-compose.yml`](docker-compose.yml) / `./mvnw spring-boot:run` |
 | PostgreSQL | 5432        | [`docker-compose.yml`](docker-compose.yml) / [`docker-compose.dev.yml`](docker-compose.dev.yml) |
-| Swagger UI | 8080        | <http://localhost:8080/swagger-ui.html>            |
+| Mailpit    | 8025        | docker-compose.yml (solo desarrollo) |
+| SMTP       | 1025        | Mailpit (uso interno de la API en desarrollo) |
+| Swagger UI | 8080        | http://localhost:8080/swagger-ui.html |
 
-Archivos clave: [`Dockerfile`](Dockerfile), [`docker-entrypoint.sh`](docker-entrypoint.sh), [`.env.example`](.env.example), [`pom.xml`](pom.xml), [`src/main/resources/application.properties`](src/main/resources/application.properties).
+## Emails en desarrollo (Mailpit)
 
-## Setup rápido (desarrollo diario)
+En entorno de desarrollo, la aplicación no envía correos reales.
 
-```bash
-cp .env.example .env                              # ajustar APP_JWT_SECRET y credenciales BD
-docker compose -f docker-compose.dev.yml up -d    # solo Postgres
-./mvnw spring-boot:run                            # lee .env automáticamente (spring-dotenv)
-```
+Se utiliza Mailpit como servidor SMTP local.
 
-Otros comandos del día a día:
+### Acceso
 
-```bash
-./mvnw test                                       # tests en H2 (sin Postgres)
-./mvnw -B -ntp package -DskipTests                # construir JAR como en Docker
-docker compose up --build                         # pila completa (API + BD) en Docker
-docker compose down -v                            # parar y borrar volumen BD
-```
+- Inbox web: http://localhost:8025
+- SMTP host: mailpit
+- SMTP port: 1025
+
+## Configuración de email (.env)
+
+SPRING_MAIL_HOST=mailpit
+SPRING_MAIL_PORT=1025
+SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=false
+SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=false
+
+## Flujo de emails
+
+Spring Boot → mailpit:1025 → Mailpit Inbox (localhost:8025)
+
+## Setup rápido
+
+cp .env.example .env
+docker compose up --build
+./mvnw spring-boot:run
+
+## Otros comandos
+
+./mvnw test
+./mvnw -B -ntp package -DskipTests
+docker compose down -v
 
 ## Documentación
 
-- Índice completo: [`docs/README.md`](docs/README.md)
-- Para agentes de IA: [`AGENTS.md`](AGENTS.md)
+- docs: docs/README.md
+- agents: AGENTS.md
