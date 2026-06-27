@@ -7,6 +7,8 @@ networks:
     name: sabore-net
     driver: bridge
 
+
+
 services:
   sabore-db:
     container_name: sabore-db
@@ -44,6 +46,15 @@ services:
     depends_on:
       sabore-db:
         condition: service_healthy
+
+  mailpit:
+    image: axllent/mailpit
+    container_name: mailpit
+    networks:
+      - sabore
+    ports:
+      - "1025:1025"
+      - "8025:8025"
 
 volumes:
   db_data:

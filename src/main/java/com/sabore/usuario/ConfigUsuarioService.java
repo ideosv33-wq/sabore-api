@@ -4,9 +4,16 @@
 package com.sabore.usuario;
 
 import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
 
+import com.sabore.auth.VerificarUsuarioDTO;
+import com.sabore.exception.CodigoExpiradoException;
+import com.sabore.exception.CodigoInvalidoException;
 import com.sabore.usuario.local.LocalResponse;
 import com.sabore.usuario.local.UpdateLocalRequest;
+import jakarta.mail.MessagingException;
+import org.aspectj.weaver.ast.Not;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -48,6 +55,8 @@ public class ConfigUsuarioService {
 	private final ImagenArchivoSupport imagenArchivoSupport;
 	private final PasswordEncoder passwordEncoder;
 	private final RoutingAPIsService routingAPIsService;
+	private final NotificacionService notificacionService;
+	private final CodigoActivacionRepository codigoActivacionRepository;
 
 	public ConfigUsuarioService(
 			ClienteRepository clienteRepository,
@@ -55,13 +64,17 @@ public class ConfigUsuarioService {
 			UsuarioRepository usuarioRepository,
 			ImagenArchivoSupport imagenArchivoSupport,
 			PasswordEncoder passwordEncoder,
-			RoutingAPIsService routingAPIsService) {
+			RoutingAPIsService routingAPIsService,
+			NotificacionService notificacionService,
+			CodigoActivacionRepository codigoActivacionRepository) {
 		this.clienteRepository = clienteRepository;
 		this.localRepository = localRepository;
 		this.usuarioRepository = usuarioRepository;
 		this.imagenArchivoSupport = imagenArchivoSupport;
 		this.passwordEncoder = passwordEncoder;
 		this.routingAPIsService = routingAPIsService;
+		this.notificacionService = notificacionService;
+		this.codigoActivacionRepository = codigoActivacionRepository;
 	}
 
 	@Transactional(readOnly = true)
@@ -243,6 +256,37 @@ public class ConfigUsuarioService {
 			imagenArchivoSupport.deleteIfExists(oldPath);
 		}
 		local.setFotoPath(relativePath);
+	}
+
+	public void recoverPass(String principalEmail) throws MessagingException {
+		/* esto setea un nuevo codigo en la tabla y se manda al correo */
+		notificacionService.enviarMailRecuperacion(principalEmail);
+	}
+
+	public void updatePass(RecuperarContrasenaDTO request){
+
+		// me aseguro de que el codigo de verficacion existe
+		CodigoVerificacion codigo = codigoActivacionRepository
+				.findById(request.codigo())
+				.orElseThrow(() -> new CodigoInvalidoException("Código no valido"));
+
+		// me aseguro de que que no intentan cambiar la contraseña de otro usuario
+		Usuario usuarioFromCodigo = codigo.getUsuario();
+		if(!Objects.equals(usuarioFromCodigo.getEmail(), request.email())){
+			throw new AccessDeniedException("El codigo no pertence al usuario");
+		}
+
+
+		if (codigo.estaExpirado()) {
+			throw new CodigoExpiradoException("El código esta expirado");
+		}
+
+		// ya no necesito el codsigo
+		codigoActivacionRepository.delete(codigo);
+
+		usuarioFromCodigo.setPasswordHash(passwordEncoder.encode(request.password()));
+
+
 	}
 
 

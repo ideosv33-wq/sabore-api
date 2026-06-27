@@ -3,13 +3,12 @@
  */
 package com.sabore.usuario.cliente;
 
+import com.sabore.usuario.RecuperarContrasenaDTO;
+import jakarta.mail.MessagingException;
+import jakarta.validation.constraints.Email;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestPart;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.sabore.config.openapi.AutorizadoPara;
@@ -66,5 +65,27 @@ public class ClienteYoController {
 			@RequestPart(value = "imagen", required = false)
 			MultipartFile imagen) {
 		return configUsuarioService.updateCliente(authentication.getName(), request, imagen);
+	}
+
+	@PatchMapping("/password")
+	@AutorizadoPara(publico = true)
+	@Operation(
+			summary = "Cambiar contraseña",
+			description = "Actualiza la contraseña utilizando un código de verificación válido.")
+	public void updatePassword(
+			@Valid @RequestBody RecuperarContrasenaDTO request) {
+
+		configUsuarioService.updatePass(request);
+	}
+
+	@PatchMapping("/password/recovery")
+	@AutorizadoPara(publico = true)
+	@Operation(
+			summary = "Enviar código de recuperación",
+			description = "Envía un código de recuperación de contraseña al correo electrónico del usuario.")
+	public void recoverPassword(
+			@RequestParam @Email String email) throws MessagingException {
+
+		configUsuarioService.recoverPass(email);
 	}
 }
