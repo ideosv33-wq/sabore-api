@@ -4,6 +4,7 @@
 
 package com.sabore.usuario;
 
+import com.sabore.exception.UsuarioNoVerificadoException;
 import com.sabore.usuario.cliente.Cliente;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -118,6 +119,35 @@ public class NotificacionService {
         mailSender.send(message);
     }
 
+    /* este caso de uso usa el mismo codigo de verificacion del correo*/
+    /* uso el mismo codigo de verificacion*/
+    @Transactional
+    public void enviarMailRecuperacion(String emailDestino) throws MessagingException {
+
+        Usuario user = usuarioRepository.findByEmail(emailDestino)
+                .orElseThrow(() -> new UsuarioNotFoundException("Usuario no encontrado"));
+
+        if (!(user instanceof Cliente cliente)) {
+            throw new IllegalArgumentException("Cliente no encontrado: " + emailDestino);
+        }
+        if (!cliente.isVerificado()) {
+            throw new UsuarioNoVerificadoException("El usuario no esta verificado");
+        }
+
+        CodigoVerificacion nuevoCodigo = new CodigoVerificacion();
+        nuevoCodigo.setUsuario(user);
+        codigoActivacionRepository.save(nuevoCodigo);
+
+        MimeMessage message = mailSender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+        helper.setFrom(mailFrom);
+        helper.setTo(emailDestino);
+        helper.setSubject("Código de recuperación - Sabore");
+        helper.setText(htmlPassRecover(nuevoCodigo.getCodigo()), true);
+
+        mailSender.send(message);
+    }
+
     @Async
     public void enviarComprobanteCompra(String emailDestino, byte[] comprobante, Long idPedido, Long demora) throws MessagingException {
 
@@ -167,7 +197,7 @@ public class NotificacionService {
             helper.setFrom(mailFrom);
             helper.setTo(email);
             helper.setSubject("Tu reclamo ha sido suspendido y se ha añadido un cupón a tu billetera online - Sabore");
-            helper.setText(htmlLocalBloqueado(), true);
+            helper.setText(htmlReclamo(), true);
             mailSender.send(message);
         } catch (Exception ex) {
             log.warn("No se pudo enviar el correo a {}: {}", email, ex.getMessage());
@@ -281,6 +311,43 @@ public class NotificacionService {
                 "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>" +
                 "</div></div>";
     }
+
+    private String htmlPassRecover(String codigo) {
+        return "<div style='background:#f4f4f4;padding:2rem 1rem;font-family:Arial,sans-serif;'>" +
+                "<div style='max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #ddd;'>" +
+                "<div style='background:#1a5c3a;padding:2rem 1.5rem;text-align:center;'>" +
+                "<img src='' alt='Sabore' style='width:80px;height:80px;border-radius:50%;object-fit:contain;'/>" +
+                "<h1 style='color:#fff;font-size:22px;letter-spacing:2px;margin:0.75rem 0 0;'>SABORE</h1></div>" +
+                "<div style='padding:2rem 1.5rem;'>" +
+                "<h2 style='color:#1a5c3a;font-size:18px;'>Código de recuperación</h2>" +
+                "<p style='color:#444;font-size:14px;line-height:1.6;'>Usa el siguiente código para recuper tu contraseña:</p>" +
+                "<div style='background:#e8f5ee;border:1.5px dashed #1D9E75;border-radius:8px;text-align:center;padding:1rem;margin:1.5rem 0;'>" +
+                "<span style='font-size:28px;font-weight:700;letter-spacing:8px;color:#0F6E56;font-family:monospace;'>" + codigo + "</span>" +
+                "<p style='font-size:12px;color:#888;margin:6px 0 0;'>Este código expira en 15 minutos</p></div>" +
+                "<div style='background:#f9f9f9;border-top:1px solid #e0e0e0;padding:1rem 1.5rem;text-align:center;'>" +
+                "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>" +
+                "</div></div>";
+    }
+
+    private String htmlReclamo() {
+        return "<div style='background:#f4f4f4;padding:2rem 1rem;font-family:Arial,sans-serif;'>" +
+                "<div style='max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #ddd;'>" +
+                "<div style='background:#1a5c3a;padding:2rem 1.5rem;text-align:center;'>" +
+                "<img src='' alt='Sabore' style='width:80px;height:80px;border-radius:50%;object-fit:contain;'/>" +
+                "<h1 style='color:#fff;font-size:22px;letter-spacing:2px;margin:0.75rem 0 0;'>SABORE</h1></div>" +
+                "<div style='padding:2rem 1.5rem;'>" +
+                "<h2 style='color:#1a5c3a;font-size:18px;'>Código de recuperación</h2>" +
+                "<div style='background:#e8f5ee;border:1.5px dashed #1D9E75;border-radius:8px;text-align:center;padding:1rem;margin:1.5rem 0;'>" +
+                "<span style='font-size:28px;font-weight:700;letter-spacing:8px;color:#0F6E56;font-family:monospace;'>" +
+                "<p style='font-size:12px;color:#888;margin:6px 0 0;'>Consulta tu ventana de reclamos</p></div>" +
+                "<div style='background:#f9f9f9;border-top:1px solid #e0e0e0;padding:1rem 1.5rem;text-align:center;'>" +
+                "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>" +
+                "</div></div>";
+    }
+
+
+
+
     private String htmlPedidoConfirmadoConComprobante(Long idPedido, Long tiempoEstimado) {
         return "<div style='background:#f4f4f4;padding:2rem 1rem;font-family:Arial,sans-serif;'> "
                 + "<div style='max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #ddd;'>"
