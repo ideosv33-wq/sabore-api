@@ -427,9 +427,19 @@ load_config() {
   ADMIN_EMAIL="$(echo "$ADMIN_EMAIL" | tr '[:upper:]' '[:lower:]' | xargs)"
 }
 
+require_commands() {
+  local -a faltantes=()
+  local cmd
+  for cmd in curl docker mktemp cksum awk sed find grep tr; do
+    command -v "$cmd" >/dev/null 2>&1 || faltantes+=("$cmd")
+  done
+  if [[ ${#faltantes[@]} -gt 0 ]]; then
+    printf '\n  \033[31m✗\033[0m  Dependencias faltantes: %s\n\n' "${faltantes[*]}" >&2
+    exit 1
+  fi
+}
+
 require_docker_running() {
-  command -v curl >/dev/null 2>&1 || die "curl no está instalado"
-  command -v docker >/dev/null 2>&1 || die "docker no está instalado"
   if ! docker info >/dev/null 2>&1; then
     die "Docker no está corriendo. Iniciá el daemon de Docker antes de ejecutar el seed."
   fi
@@ -928,8 +938,8 @@ platos_disponibles_ids() {
   local body id
   body="$(http_request GET "/locales/yo/platos" "200" "$local_token" "" "application/json" \
     "estaDisponible=true")"
-  id="$(python3 -c "import json,sys; d=json.load(sys.stdin); i=int(sys.argv[1]); print(d[i]['id'] if i < len(d) else '')" \
-    "$offset" <<<"$body")"
+  # Cada plato empieza con "id":N,"localId" — distingue de ids anidados (categorias, promociones)
+  id="$(echo "$body" | grep -oE '"id":[0-9]+,"localId"' | sed -n "$((offset + 1))p" | grep -oE '[0-9]+' | head -1)"
   [[ -n "$id" ]] || die "No hay plato disponible en offset ${offset}"
   echo "$id"
 }
@@ -1621,6 +1631,7 @@ ADMIN_TOKEN=""
 main() {
   parse_args "$@"
   load_config
+  require_commands
   require_docker_running
 
   if [[ -n "$QUICK_MODE" ]]; then

@@ -36,8 +36,10 @@ Las imágenes se pasan como `Content-Type: image/jpeg`. El API valida extensión
 | Docker | Daemon corriendo (`docker info`) |
 | Contenedor `sabore-db` | `docker compose up` o `docker compose -f docker-compose.dev.yml up -d` |
 | API | `./mvnw spring-boot:run` o pila Compose completa |
-| Herramientas | `bash`, `curl` |
+| Herramientas | `bash`, `curl`, `docker`, `awk`, `sed`, `grep`, `tr`, `find`, `mktemp`, `cksum` (todas estándar en Linux/macOS/Git Bash) |
 | `.env` | Con `APP_TOMTOM_API_KEY` válida (geocodificación en registro) |
+
+El script verifica todas las herramientas al inicio y reporta en un solo mensaje las que falten antes de hacer cualquier cambio.
 
 ## Uso
 
@@ -295,6 +297,7 @@ admin@sabore.com
 
 | Mensaje | Causa probable |
 |---------|----------------|
+| `Dependencias faltantes: <lista>` | Instalá las herramientas indicadas; en Windows usá Git Bash o WSL |
 | `Docker no está corriendo` | Iniciá Docker Desktop o el daemon |
 | `El contenedor sabore-db no está corriendo` | Levantá Postgres con Compose |
 | `El esquema de la base de datos aún no existe` | La API no está levantada o no respondió en `BASE_URL`; ejecutá `./mvnw spring-boot:run` (o `docker compose up`) |
