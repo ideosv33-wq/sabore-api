@@ -30,7 +30,9 @@ public record PedidoResponse(
 		@Schema(description = "Total a pagar (subtotal + envío + propina − cupón)") float total,
 		@Schema(description = "Método de pago elegido") MetodoPago metodoPago,
 		@Schema(description = "Estado del ciclo de vida del pedido") EstadoPedido estadoPedido,
-		@Schema(description = "Estado del pago asociado al pedido") EstadoPago estadoPago) {
+		@Schema(description = "Estado del pago asociado al pedido") EstadoPago estadoPago,
+		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss")
+			@Schema(description = "Fecha estimada de entrega") LocalDateTime fechaEntregaEstimada) {
 
 	public static PedidoResponse from(Pedido pedido) {
 		List<ItemPedidoResponse> itemsDto = pedido.getItems().stream()
@@ -50,6 +52,7 @@ public record PedidoResponse(
 				pedido.getTotal(),
 				pedido.getMetodoPago(),
 				pedido.getEstadoPedido(),
-				pedido.getEstadoPago());
+				pedido.getEstadoPago(),
+				pedido.getFechaEntregaEstimada());
 	}
 }
