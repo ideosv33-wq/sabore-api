@@ -582,6 +582,19 @@ uppercase() {
   echo "$1" | tr '[:lower:]' '[:upper:]'
 }
 
+curl_form_file_path() {
+  local path="$1"
+  case "$(uname -s 2>/dev/null || echo '')" in
+    MINGW*|MSYS*|CYGWIN*)
+      if command -v cygpath >/dev/null 2>&1; then
+        cygpath -m "$path"
+        return
+      fi
+      ;;
+  esac
+  echo "$path"
+}
+
 append_result() {
   local email="$1" rol="$2" estado="$3" verificado="$4" solicitud="$5" habilitado="$6" disponible="$7" platos="$8" promociones="$9"
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
@@ -606,8 +619,14 @@ http_request() {
 
   if [[ -n "$body_file" ]]; then
     if [[ "$content_type" == multipart* ]]; then
-      curl_args+=(-F "datos=@${body_file};type=application/json")
-      [[ -n "$imagen_file" ]] && curl_args+=(-F "imagen=@${imagen_file};type=image/jpeg")
+      local form_body_file
+      form_body_file="$(curl_form_file_path "$body_file")"
+      curl_args+=(-F "datos=@${form_body_file};type=application/json")
+      if [[ -n "$imagen_file" ]]; then
+        local form_imagen_file
+        form_imagen_file="$(curl_form_file_path "$imagen_file")"
+        curl_args+=(-F "imagen=@${form_imagen_file};type=image/jpeg")
+      fi
     else
       curl_args+=(-H "Content-Type: $content_type" -d @"$body_file")
     fi

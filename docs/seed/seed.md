@@ -1,6 +1,6 @@
 # Seed de datos de prueba
 
-Guía del script [`seed.sh`](../seed.sh): carga clientes, locales y platos en la API usando **endpoints REST**. Pensado para desarrollo local, pruebas manuales y demos.
+Guía de los scripts [`seed.sh`](../../seed.sh) y [`seed.ps1`](../../seed.ps1): cargan clientes, locales y platos en la API usando **endpoints REST**. Pensados para desarrollo local, pruebas manuales y demos.
 
 ## Qué hace el script
 
@@ -12,9 +12,9 @@ Guía del script [`seed.sh`](../seed.sh): carga clientes, locales y platos en la
 6. **Pedidos** — escenarios con varios estados en los locales operativos principales; luego `asegurar_pedidos_minimos` garantiza **al menos 5 pedidos por cada usuario seed** (clientes como compradores, locales como destino). Detalle en la sección [Pedidos](#pedidos).
 7. **Calificaciones y reclamos** — calificaciones bidireccionales entre `c-habilitado` y los locales APROBADO+HABILITADO, y 2 reclamos (uno PROCESADO, uno EN_ESPERA). En `--quick`: 6 calificaciones (3 locales); en modo completo: 8 calificaciones (4 locales). Detalle en la sección [Calificaciones y reclamos](#calificaciones-y-reclamos).
 
-La mayoría de las operaciones van por HTTP (`curl`). PostgreSQL se usa dentro de Docker (`docker exec sabore-db psql`) para sembrar códigos de verificación de clientes (sin depender de SMTP), y para actualizar estados y fechas de pedidos (acciones sin endpoint disponible).
+La mayoría de las operaciones van por HTTP (`curl` en Bash; `HttpClient` en PowerShell). PostgreSQL se usa dentro de Docker (`docker exec sabore-db psql`) para sembrar códigos de verificación de clientes (sin depender de SMTP), y para actualizar estados y fechas de pedidos (acciones sin endpoint disponible).
 
-Para bloquear cuentas, el script obtiene el `id` con `GET /administradores/clientes` o `GET /administradores/locales` (filtro `email`) y llama a `PUT /administradores/usuarios/{id}/bloquear?incluirFoto=false` con JWT de administrador. Detalle en [API — listados y bloqueo](api.md#gestión-de-clientes-y-locales-listados-y-bloqueo-de-cuenta).
+Para bloquear cuentas, el script obtiene el `id` con `GET /administradores/clientes` o `GET /administradores/locales` (filtro `email`) y llama a `PUT /administradores/usuarios/{id}/bloquear?incluirFoto=false` con JWT de administrador. Detalle en [API — listados y bloqueo](../api.md#gestion-de-clientes-y-locales-listados-y-bloqueo-de-cuenta).
 
 El script **no es destructivo**: si ya existen usuarios seed (`<slug>@sabore.com` o el prefijo plus-addressing de `--email`), aborta sin borrar nada.
 
@@ -37,7 +37,8 @@ Las imágenes se pasan como `Content-Type: image/jpeg`. El API valida extensión
 | Docker | Daemon corriendo (`docker info`) |
 | Contenedor `sabore-db` | `docker compose up` o `docker compose -f docker-compose.dev.yml up -d` |
 | API | `./mvnw spring-boot:run` o pila Compose completa |
-| Herramientas | `bash`, `curl`, `docker`, `awk`, `sed`, `grep`, `tr`, `find`, `mktemp`, `cksum` (todas estándar en Linux/macOS/Git Bash) |
+| Herramientas Bash | `bash`, `curl`, `docker`, `awk`, `sed`, `grep`, `tr`, `find`, `mktemp`, `cksum` (todas estándar en Linux/macOS/Git Bash) |
+| Herramientas PowerShell | `powershell.exe` o `pwsh`, `docker`. Por ahora [`seed.ps1`](../../seed.ps1) cubre el modo rápido (`-Quick`). |
 | `.env` | Con `APP_TOMTOM_API_KEY` válida (geocodificación en registro) |
 
 El script verifica todas las herramientas al inicio y reporta en un solo mensaje las que falten antes de hacer cualquier cambio.
@@ -55,6 +56,10 @@ chmod +x seed.sh   # una sola vez
 # Plus-addressing con tu email real (ej. Gmail):
 ./seed.sh --email tu@gmail.com --env .env
 ./seed.sh --quick --email tu@gmail.com --env .env
+
+# Windows PowerShell / PowerShell 7 (modo rápido):
+.\seed.ps1 -Env .env -Quick
+.\seed.ps1 -Env .env -Quick -Email tu@gmail.com
 ```
 
 ### Opciones
@@ -68,6 +73,8 @@ chmod +x seed.sh   # una sola vez
 | `--admin-email` | No | Admin (default: `APP_ADMIN_EMAIL` o `admin@sabore.com`) |
 | `--admin-initial-password` | No | Contraseña **actual** del admin para el primer login (default: `sabore`). Alias: `--admin-password` |
 | `--db-container` | No | Contenedor Postgres (default: `sabore-db`) |
+
+En PowerShell los flags equivalentes usan formato PowerShell: `-Env`, `-Quick`, `-Email`, `-BaseUrl`, `-AdminEmail`, `-AdminInitialPassword` y `-DbContainer`.
 
 ### Contraseñas tras el seed
 
@@ -200,7 +207,7 @@ En todos los menús: 5 platos por categoría; **18** con `estaDisponible: true` 
 | `l-aprobado-hab-disp-2` | Cordero al horno, Tortellini de queso, Stromboli italiano, Hawaiana tropical, Kale con granada, Crème brûlée |
 | `l-aprobado-hab-disp-3` | Brochetas mixtas, Ravioles de calabaza, Diavola picante, Gaucho criolla, Thai con pollo, Volcán chocolate |
 
-El listado completo está en [`seed.sh`](../seed.sh) (`SEED_PLATOS_MENU_A` … `SEED_PLATOS_MENU_F`).
+El listado completo está en [`seed.sh`](../../seed.sh) (`SEED_PLATOS_MENU_A` … `SEED_PLATOS_MENU_F`).
 
 Todos los locales seed aceptan **DEBITO**, **CREDITO**, **EFECTIVO** y **MERCADO_PAGO**.
 
@@ -342,5 +349,5 @@ El primer reclamo recae sobre el pedido EN_ESPERA de `l-aprobado-hab-disp` (crea
 ## Ver también
 
 - [Desarrollo local](development.md) — bucle dev y variables de entorno
-- [API y OpenAPI](api.md) — endpoints usados por el seed
+- [API y OpenAPI](../api.md) — endpoints usados por el seed
 - [Docker](docker.md) — Compose y contenedor `sabore-db`
