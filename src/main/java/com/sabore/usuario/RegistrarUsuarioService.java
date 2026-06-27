@@ -102,6 +102,9 @@ public class RegistrarUsuarioService {
             uploadImagen(normalizedEmail, imagen);
         }
 
+
+        notificacionService.enviarMailVerificacion(request.email());
+
         return new RegistroResponse(
             "Cuenta creada con exito"
         );
@@ -160,6 +163,8 @@ public class RegistrarUsuarioService {
         if (imagen != null && !imagen.isEmpty()) {
             uploadImagen(normalizedEmail, imagen);
         }
+
+
 
         solicitudLocalService.createSolicitudForLocal(local, request.descripcion(), imagenes);
 

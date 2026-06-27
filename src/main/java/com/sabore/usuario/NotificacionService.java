@@ -91,7 +91,7 @@ public class NotificacionService {
     // ── Clientes ─────────────────────────────────────────────
 
     @Transactional
-    public void enviarMailVerificacion(String emailDestino) throws MessagingException {
+    public void enviarMailVerificacion(String emailDestino) {
         Usuario user = usuarioRepository.findByEmail(emailDestino)
                 .orElseThrow(() -> new UsuarioNotFoundException("Usuario no encontrado"));
 
@@ -109,14 +109,18 @@ public class NotificacionService {
         nuevoCodigo.setUsuario(user);
         codigoActivacionRepository.save(nuevoCodigo);
 
-        MimeMessage message = mailSender.createMimeMessage();
-        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-        helper.setFrom(mailFrom);
-        helper.setTo(emailDestino);
-        helper.setSubject("Código de verificación - Sabore");
-        helper.setText(htmlCodigoVerificacion(nuevoCodigo.getCodigo()), true);
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(mailFrom);
+            helper.setTo(emailDestino);
+            helper.setSubject("Código de verificación - Sabore");
+            helper.setText(htmlCodigoVerificacion(nuevoCodigo.getCodigo()), true);
 
-        mailSender.send(message);
+            mailSender.send(message);
+        } catch (RuntimeException | MessagingException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     /* este caso de uso usa el mismo codigo de verificacion del correo*/
