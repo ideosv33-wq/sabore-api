@@ -614,7 +614,7 @@ http_request() {
   fi
 
   local response http_code body
-  response="$(curl "${curl_args[@]}")"
+  response="$(MSYS_NO_PATHCONV=1 curl "${curl_args[@]}")"
   http_code="${response##*$'\n'}"
   body="${response%$'\n'$http_code}"
 
@@ -651,7 +651,7 @@ try_login_with_password() {
   tmp="$(mktemp "$TMPDIR_SEED/trylogin.XXXXXX")"
   write_login_json "$tmp" "$email" "$password"
   url="${BASE_URL}${path}"
-  response="$(curl -sS -w "\n%{http_code}" -X POST "$url" \
+  response="$(MSYS_NO_PATHCONV=1 curl -sS -w "\n%{http_code}" -X POST "$url" \
     -H "Content-Type: application/json" -d @"$tmp")"
   http_code="${response##*$'\n'}"
   body="${response%$'\n'$http_code}"
