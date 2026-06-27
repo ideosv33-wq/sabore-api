@@ -6,11 +6,12 @@ Guía del script [`seed.sh`](../seed.sh): carga clientes, locales y platos en la
 
 1. **Admin** — login y, si hace falta, cambio de contraseña a `Secret1!` con `PUT /administradores/yo`.
 2. **Clientes (4)** — registro, verificación de correo y bloqueo de cuenta vía `PUT /administradores/usuarios/{id}/bloquear` según el caso.
-3. **Locales (12)** — registro, aprobación o rechazo de solicitud por admin, disponibilidad operativa y bloqueo de cuenta vía el mismo endpoint.
-4. **Platos (120)** — 30 por cada local con solicitud **APROBADO** (18 disponibles, 12 no disponibles), con nombres y categorías reales del catálogo inicial.
-5. **Pedidos (40)** — cubriendo los 5 estados posibles en los 2 locales APROBADO + HABILITADO, con la fecha real de ejecución del script. Detalle en la sección [Pedidos](#pedidos-40).
+3. **Locales (14)** — registro, aprobación o rechazo de solicitud por admin, disponibilidad operativa y bloqueo de cuenta vía el mismo endpoint. Cada local tiene un **nombre comercial inventado** (el email conserva el slug descriptivo del estado).
+4. **Platos (180)** — 30 por cada local con solicitud **APROBADO** (18 disponibles, 12 no disponibles), con nombres y categorías reales del catálogo inicial. Cada plato recibe una imagen aleatoria del pool `docs/seed/platos/`.
+5. **Promociones** — en cada local **APROBADO + HABILITADO + DISPONIBLE** (`l-aprobado-hab-disp`, `l-aprobado-hab-disp-2`, `l-aprobado-hab-disp-3` en `--quick`; mismos tres en modo completo), el script crea **5 promociones** vía `POST /locales/yo/promociones` y las asocia cada una a un plato disponible (`PUT /locales/yo/platos/{id}` con `promocionIds`). Fecha de inicio aleatoria en junio/2026; fecha de fin aleatoria en agosto/2026; porcentaje y día de la semana (`diaAplica`) variados.
+6. **Pedidos** — escenarios con varios estados en los locales operativos principales; luego `asegurar_pedidos_minimos` garantiza **al menos 5 pedidos por cada usuario seed** (clientes como compradores, locales como destino). Detalle en la sección [Pedidos](#pedidos).
 
-La mayoría de las operaciones van por HTTP (`curl`). PostgreSQL se usa dentro de Docker (`docker exec sabore-db psql`) para leer el código de verificación y para actualizar estados y fechas de pedidos (acciones sin endpoint disponible).
+La mayoría de las operaciones van por HTTP (`curl`). PostgreSQL se usa dentro de Docker (`docker exec sabore-db psql`) para sembrar códigos de verificación de clientes (sin depender de SMTP), y para actualizar estados y fechas de pedidos (acciones sin endpoint disponible).
 
 Para bloquear cuentas, el script obtiene el `id` con `GET /administradores/clientes` o `GET /administradores/locales` (filtro `email`) y llama a `PUT /administradores/usuarios/{id}/bloquear?incluirFoto=false` con JWT de administrador. Detalle en [API — listados y bloqueo](api.md#gestión-de-clientes-y-locales-listados-y-bloqueo-de-cuenta).
 
@@ -18,13 +19,13 @@ El script **no es destructivo**: si ya existen usuarios seed (`<slug>@sabore.com
 
 ## Imágenes placeholder
 
-El directorio `docs/seed/` contiene tres imágenes que el script sube automáticamente al crear cada entidad:
+El directorio `docs/seed/` contiene las imágenes que el script sube al crear entidades:
 
 | Archivo | Usado en |
 |---------|----------|
-| `avatar-cliente.jpg` | Avatar de cada cliente registrado (`imagen` en `/registrar-cliente`) |
-| `avatar-local.jpg` | Avatar de cada local registrado (`imagen` en `/registrar-local`) |
-| `plato.jpg` | Imagen de cada plato creado (`imagen` en `/locales/yo/platos`) |
+| `avatares/avatar-cliente.jpg` | Avatar de cada cliente registrado (`imagen` en `/registrar-cliente`) |
+| `avatares/avatar-local.jpg` | Avatar de cada local registrado (`imagen` en `/registrar-local`) |
+| `platos/plato1.jpg` … `platos/plato5.jpg` | Imagen de cada plato creado (`imagen` en `/locales/yo/platos`); se elige **una al azar** por plato |
 
 Las imágenes se pasan como `Content-Type: image/jpeg`. El API valida extensión y tipo MIME, no el contenido binario.
 
@@ -46,7 +47,7 @@ chmod +x seed.sh   # una sola vez
 ./seed.sh --env .env
 
 # Seed mínimo para desarrollo rápido:
-./seed.sh --quick --env .envcodigo_verificacion
+./seed.sh --quick --env .env
 
 # Plus-addressing con tu email real (ej. Gmail):
 ./seed.sh --email tu@gmail.com --env .env
@@ -58,7 +59,7 @@ chmod +x seed.sh   # una sola vez
 | Flag | Obligatorio | Descripción |
 |------|-------------|-------------|
 | `--env` | Sí | Ruta al `.env` del repo |
-| `--quick` | No | Seed mínimo: solo `c-habilitado` y `l-aprobado-hab-disp` con 5 pedidos (uno por estado). Mucho más rápido para desarrollo. Compatible con `--email`. |
+| `--quick` | No | Seed mínimo: `c-habilitado`, 3 locales APROBADO+HABILITADO+DISPONIBLE (30 platos c/u) y 4 pedidos solo en `l-aprobado-hab-disp`. Mucho más rápido para desarrollo. Compatible con `--email`. |
 | `--email` | No | Activa plus-addressing: `tu+<slug>@dominio`. Sin flag: `<slug>@sabore.com` |
 | `--base-url` | No | URL de la API (default: `APP_BASE_URL` o `http://localhost:8080`) |
 | `--admin-email` | No | Admin (default: `APP_ADMIN_EMAIL` o `admin@sabore.com`) |
@@ -104,6 +105,8 @@ c-bloqueado-noverificado@sabore.com
 l-pendiente-hab-nodisp@sabore.com
 …
 l-aprobado-bloq-nodisp@sabore.com
+l-aprobado-hab-disp-2@sabore.com
+l-aprobado-hab-disp-3@sabore.com
 ```
 
 ### Clientes (4)
@@ -122,7 +125,7 @@ c-bloqueado-noverificado@sabore.com
 | `c-bloqueado@sabore.com` | Sí | Bloqueada |
 | `c-bloqueado-noverificado@sabore.com` | No | Bloqueada |
 
-### Locales (12)
+### Locales (14)
 
 ```text
 l-pendiente-hab-nodisp@sabore.com
@@ -137,22 +140,26 @@ l-aprobado-hab-disp@sabore.com
 l-aprobado-hab-nodisp@sabore.com
 l-aprobado-bloq-disp@sabore.com
 l-aprobado-bloq-nodisp@sabore.com
+l-aprobado-hab-disp-2@sabore.com
+l-aprobado-hab-disp-3@sabore.com
 ```
 
-| Slug | Solicitud | Cuenta | Operativo* | Platos |
-|------|-----------|--------|------------|--------|
-| `l-pendiente-hab-nodisp` | PENDIENTE | Habilitada | — | — |
-| `l-pendiente-hab-disp` | PENDIENTE | Habilitada | — | — |
-| `l-pendiente-bloq-nodisp` | PENDIENTE | Bloqueada | — | — |
-| `l-pendiente-bloq-disp` | PENDIENTE | Bloqueada | — | — |
-| `l-rechazado-hab-nodisp` | RECHAZADO | Habilitada | — | — |
-| `l-rechazado-hab-disp` | RECHAZADO | Habilitada | — | — |
-| `l-rechazado-bloq-nodisp` | RECHAZADO | Bloqueada | — | — |
-| `l-rechazado-bloq-disp` | RECHAZADO | Bloqueada | — | — |
-| `l-aprobado-hab-disp` | APROBADO | Habilitada | Disponible | 30 |
-| `l-aprobado-hab-nodisp` | APROBADO | Habilitada | No disponible | 30 |
-| `l-aprobado-bloq-disp` | APROBADO | Bloqueada | Disponible | 30 |
-| `l-aprobado-bloq-nodisp` | APROBADO | Bloqueada | No disponible | 30 |
+| Slug | Nombre comercial | Solicitud | Cuenta | Operativo* | Platos |
+|------|------------------|-----------|--------|------------|--------|
+| `l-pendiente-hab-nodisp` | El Fogón Criollo | PENDIENTE | Habilitada | — | — |
+| `l-pendiente-hab-disp` | La Pasiva del Prado | PENDIENTE | Habilitada | — | — |
+| `l-pendiente-bloq-nodisp` | Parrilla Don Horacio | PENDIENTE | Bloqueada | — | — |
+| `l-pendiente-bloq-disp` | Café Montevideo | PENDIENTE | Bloqueada | — | — |
+| `l-rechazado-hab-nodisp` | Sushi del Puerto | RECHAZADO | Habilitada | — | — |
+| `l-rechazado-hab-disp` | Pizzería Bella Vista | RECHAZADO | Habilitada | — | — |
+| `l-rechazado-bloq-nodisp` | Empanadas del Sur | RECHAZADO | Bloqueada | — | — |
+| `l-rechazado-bloq-disp` | Barrio Chino Express | RECHAZADO | Bloqueada | — | — |
+| `l-aprobado-hab-disp` | Chivito y Cía | APROBADO | Habilitada | Disponible | 30 |
+| `l-aprobado-hab-nodisp` | La Cocina de Ana | APROBADO | Habilitada | No disponible | 30 |
+| `l-aprobado-bloq-disp` | Parrilla El Tano | APROBADO | Bloqueada | Disponible | 30 |
+| `l-aprobado-bloq-nodisp` | Rincón Vegano | APROBADO | Bloqueada | No disponible | 30 |
+| `l-aprobado-hab-disp-2` | Don Bistró | APROBADO | Habilitada | Disponible | 30 |
+| `l-aprobado-hab-disp-3` | Sabores del Río | APROBADO | Habilitada | Disponible | 30 |
 
 \*Disponibilidad operativa (`estaDisponible`) solo aplica vía API en locales **APROBADO**.
 
@@ -168,7 +175,7 @@ Contraseña tras el seed: `Secret1!`.
 
 ### Locales aprobados — platos
 
-Cada local aprobado recibe **30 platos propios** con nombres únicos (**120 platos distintos** en total), repartidos en las categorías globales que carga la API al arrancar (ids 1–6):
+Cada local aprobado recibe **30 platos propios** con nombres únicos (**180 platos distintos** en total), repartidos en las categorías globales que carga la API al arrancar (ids 1–6):
 
 | Id | Categoría |
 |----|-----------|
@@ -187,38 +194,55 @@ En todos los menús: 5 platos por categoría; **18** con `estaDisponible: true` 
 | `l-aprobado-hab-nodisp` | Picanha con chimichurri, Sorrentinos de jamón, Romana con anchoas, Uruguaya con frita, Griega con feta, Alfajor de maicena |
 | `l-aprobado-bloq-disp` | Osobuco braseado, Gnocchi gorgonzola, Muzza con orégano, Manhattan cebolla crujiente, César de camarones, Lemon pie |
 | `l-aprobado-bloq-nodisp` | Pamplona de pollo, Malfatti de espinaca, Pizza Detroiter, Onion smash, Niçoise clásica, Selva negra |
+| `l-aprobado-hab-disp-2` | Cordero al horno, Tortellini de queso, Stromboli italiano, Hawaiana tropical, Kale con granada, Crème brûlée |
+| `l-aprobado-hab-disp-3` | Brochetas mixtas, Ravioles de calabaza, Diavola picante, Gaucho criolla, Thai con pollo, Volcán chocolate |
 
-El listado completo está en [`seed.sh`](../seed.sh) (`SEED_PLATOS_MENU_A` … `SEED_PLATOS_MENU_D`).
+El listado completo está en [`seed.sh`](../seed.sh) (`SEED_PLATOS_MENU_A` … `SEED_PLATOS_MENU_F`).
 
 Todos los locales seed aceptan **DEBITO**, **CREDITO**, **EFECTIVO** y **MERCADO_PAGO**.
 
 ---
 
+## Promociones
+
+Solo en locales con solicitud **APROBADO**, cuenta **HABILITADO** (no bloqueado) y operativo **DISPONIBLE**. Por cada uno:
+
+- **5 promociones** creadas con fechas `fechaInicio` aleatoria (`01/06/2026`–`30/06/2026`) y `fechaFin` aleatoria (`01/08/2026`–`31/08/2026`).
+- Cada promoción se vincula a un plato **disponible** distinto del menú del local.
+- `porcentajeDescuento` y `diaAplica` (día concreto o `null` = todos los días) se eligen al azar.
+
+El resumen final del script indica cuántas promociones tiene cada local en la columna **Detalle**.
+
+---
+
 ## Pedidos
 
-### Modo `--quick` (5 pedidos)
+Al finalizar la carga, `asegurar_pedidos_minimos` revisa cada cliente y local del seed: si tiene menos de **5 pedidos** asociados (como `cliente_id` o `local_id`), crea los faltantes vía API. Para locales que aún no pueden recibir pedidos (solicitud PENDIENTE/RECHAZADO, cuenta bloqueada o NO_DISPONIBLE), el script **habilita temporalmente** lo necesario (aprobar solicitud, desbloquear cuenta, activar disponibilidad, menú mínimo de 5 platos), genera los pedidos con `c-habilitado` como comprador y **restaura** el estado operativo original (solicitud, bloqueo, disponibilidad).
 
-Solo `c-habilitado` contra `l-aprobado-hab-disp`, uno por cada estado:
+El resumen final del script incluye una columna **Pedidos** por usuario y el total de filas en la tabla `pedidos`.
+
+### Modo `--quick`
+
+Tras los 4 pedidos de prueba en `l-aprobado-hab-disp` (EN_ESPERA, ENTREGADO, RECHAZADO, CANCELADO), el paso de mínimos completa hasta 5 pedidos en `c-habilitado` y en los tres locales.
 
 | Estado | Método de pago |
 |--------|---------------|
 | EN_ESPERA | EFECTIVO |
-| ENVIADO (accept) | DEBITO |
 | ENTREGADO | CREDITO |
 | RECHAZADO | EFECTIVO |
 | CANCELADO | DEBITO |
 
-El CANCELADO lo genera el propio cliente vía `PATCH /clientes/yo/pedidos/{id}/cancelar`. El ENVIADO lo produce el local con `POST /locales/yo/pedidos/{id}/accept`; ENTREGADO y RECHAZADO se fijan en BD.
+El CANCELADO lo genera el propio cliente vía `PATCH /clientes/yo/pedidos/{id}/cancelar`. ENTREGADO y RECHAZADO se fijan en BD.
 
-### Modo completo (40 pedidos)
+### Modo completo
 
-**40 pedidos** entre los 4 clientes y los 2 locales APROBADO + HABILITADO (`l-aprobado-hab-disp` y `l-aprobado-hab-nodisp`). Las fechas reflejan el momento real de ejecución del script.
+Pedidos de escenario entre los 4 clientes y los locales `l-aprobado-hab-disp` / `l-aprobado-hab-nodisp` (varios estados). Luego el paso de mínimos reparte pedidos adicionales en el resto de locales seed que aún no tenían ninguno.
 
-#### Distribución por cliente
+#### Distribución principal por cliente
 
 | Cliente | Local | Pedidos | Estados |
 |---------|-------|---------|---------|
-| `c-habilitado` | `l-aprobado-hab-disp` | 5 | EN_ESPERA, ENVIADO (accept), ENTREGADO, RECHAZADO, CANCELADO |
+| `c-habilitado` | `l-aprobado-hab-disp` | 4+ | EN_ESPERA, ENTREGADO, RECHAZADO, CANCELADO (+ relleno si &lt; 5) |
 | `c-habilitado` | `l-aprobado-hab-nodisp` | 5 | ENTREGADO ×2, RECHAZADO, CANCELADO, EN_ESPERA |
 | `c-noverificado` | `l-aprobado-hab-disp` | 5 | ENTREGADO ×2, RECHAZADO, CANCELADO, EN_ESPERA |
 | `c-noverificado` | `l-aprobado-hab-nodisp` | 5 | ENTREGADO ×2, RECHAZADO, CANCELADO, EN_ESPERA |
@@ -229,9 +253,9 @@ El CANCELADO lo genera el propio cliente vía `PATCH /clientes/yo/pedidos/{id}/c
 
 #### Cómo se generan los pedidos
 
-- **c-habilitado en `l-aprobado-hab-disp` (5 pedidos, API):** Los pedidos test se crean vía `POST /clientes/yo/pedidos`. El CANCELADO lo produce el cliente con `PATCH /clientes/yo/pedidos/{id}/cancelar`; el ENVIADO lo produce el local con `POST /locales/yo/pedidos/{id}/accept`; ENTREGADO y RECHAZADO se fijan en BD.
-- **c-habilitado en `l-aprobado-hab-nodisp` (5 pedidos, API):** El script activa temporalmente la disponibilidad de ese local (`PUT /locales/yo/disponibilidad/activar`), crea los 5 pedidos y la desactiva de nuevo (`/cerrar`). El local vuelve a su estado NO_DISPONIBLE al finalizar.
-- **Otros 3 clientes (30 pedidos, BD):** Los clientes bloqueados o no verificados no pueden autenticarse, por lo que sus pedidos se insertan directamente con `INSERT INTO pedidos` + `items_pedido`. Los precios se calculan desde los platos reales en BD para mantener consistencia de datos.
+- **Clientes verificados temporalmente:** Antes del bloqueo/desverificación final, `c-noverificado` y `c-bloqueado-noverificado` se verifican para poder autenticarse y crear pedidos vía API.
+- **c-habilitado en `l-aprobado-hab-nodisp`:** El script activa temporalmente la disponibilidad (`PUT /locales/yo/disponibilidad/activar`), crea los pedidos y la desactiva de nuevo (`/cerrar`).
+- **Locales pendientes/rechazados/bloqueados sin pedidos:** Habilitación temporal descrita arriba; los pedidos quedan en BD aunque la solicitud vuelva a PENDIENTE o RECHAZADO.
 - **Fechas:** Todos los pedidos conservan la fecha real del momento de ejecución del script.
 
 ---
@@ -260,6 +284,8 @@ l-aprobado-hab-disp@sabore.com
 l-aprobado-hab-nodisp@sabore.com
 l-aprobado-bloq-disp@sabore.com
 l-aprobado-bloq-nodisp@sabore.com
+l-aprobado-hab-disp-2@sabore.com
+l-aprobado-hab-disp-3@sabore.com
 
 # Admin — contraseña Secret1!
 admin@sabore.com
@@ -271,6 +297,7 @@ admin@sabore.com
 |---------|----------------|
 | `Docker no está corriendo` | Iniciá Docker Desktop o el daemon |
 | `El contenedor sabore-db no está corriendo` | Levantá Postgres con Compose |
+| `El esquema de la base de datos aún no existe` | La API no está levantada o no respondió en `BASE_URL`; ejecutá `./mvnw spring-boot:run` (o `docker compose up`) |
 | `Ya existen usuarios seed` | Limpiá los usuarios seed en BD o usá otro `--email` |
 | `Login fallido para admin@…` | Pasá la contraseña actual con `--admin-initial-password` |
 | HTTP 400/422 en registro | Revisá `APP_TOMTOM_API_KEY` y que la API esté arriba |
