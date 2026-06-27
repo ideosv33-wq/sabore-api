@@ -1305,6 +1305,8 @@ seed_pedidos_quick() {
   marcar_pedido_entregado "$ID_PEN"
   rechazar_pedido "$TOKEN_LOCAL_A" "$ID_PR"
   cancelar_pedido "$TOKEN_C_HAB" "$ID_PC"
+  SEED_QUICK_PEDIDO_ENTREGADO_ID="$ID_PEN"
+  SEED_QUICK_PEDIDO_EN_ESPERA_ID="$ID_PE"
 }
 
 seed_favoritos_quick() {
@@ -1339,6 +1341,208 @@ seed_favoritos_quick() {
   eliminar_favorito "$token_cli" "$plato_a2"
 
   SEED_FAVORITOS_COUNT=3
+}
+
+seed_calificaciones_reclamos_quick() {
+  local email_c_hab email_local_a email_local_b email_local_c
+  local token_c_hab token_local_a token_local_b token_local_c
+  local local_a_id local_b_id local_c_id c_hab_id
+  local pedido_b_entregado_id pedido_c_entregado_id pedido_en_espera_local_b_id
+  local reclamo_id tmp body
+  local esc_c_hab esc_local_b esc_local_c
+
+  email_c_hab="$(build_email "c-habilitado")"
+  email_local_a="$(build_email "l-aprobado-hab-disp")"
+  email_local_b="$(build_email "l-aprobado-hab-disp-2")"
+  email_local_c="$(build_email "l-aprobado-hab-disp-3")"
+
+  login "/login" "$email_c_hab"
+  token_c_hab="$LOGIN_LAST_TOKEN"
+
+  login "/login-local" "$email_local_a"
+  token_local_a="$LOGIN_LAST_TOKEN"
+  local_a_id="$(json_num_field "$HTTP_LAST_BODY" "id")"
+
+  login "/login-local" "$email_local_b"
+  token_local_b="$LOGIN_LAST_TOKEN"
+  local_b_id="$(json_num_field "$HTTP_LAST_BODY" "id")"
+
+  login "/login-local" "$email_local_c"
+  token_local_c="$LOGIN_LAST_TOKEN"
+  local_c_id="$(json_num_field "$HTTP_LAST_BODY" "id")"
+
+  c_hab_id="$(usuario_id_sql "$email_c_hab")"
+  esc_c_hab="$(sql_escape "$email_c_hab")"
+  esc_local_b="$(sql_escape "$email_local_b")"
+  esc_local_c="$(sql_escape "$email_local_c")"
+
+  tmp="$(mktemp "$TMPDIR_SEED/cal.XXXXXX.json")"
+
+  # ── Calificaciones local-a (ya tiene pedido ENTREGADO) ────────────
+  printf '{"puntaje":5,"comentario":"Excelente comida y muy buena atencion"}' >"$tmp"
+  http_request POST "/calificacion/local/${local_a_id}" "200" "$token_c_hab" "$tmp" >/dev/null
+
+  printf '{"puntaje":4,"comentario":"Cliente puntual y muy amable con el repartidor"}' >"$tmp"
+  http_request POST "/calificacion/cliente/${c_hab_id}" "200" "$token_local_a" "$tmp" >/dev/null
+
+  # ── Calificaciones local-b ────────────────────────────────────────
+  pedido_b_entregado_id="$(psql_query "SELECT p.id FROM pedidos p
+    JOIN usuarios lu ON lu.id = p.local_id
+    JOIN usuarios cu ON cu.id = p.cliente_id
+    WHERE lu.email = '${esc_local_b}' AND cu.email = '${esc_c_hab}'
+    ORDER BY p.id LIMIT 1;")"
+  [[ -n "$pedido_b_entregado_id" ]] || die "No se encontró pedido en l-aprobado-hab-disp-2 para calificar"
+  marcar_pedido_entregado "$pedido_b_entregado_id"
+
+  printf '{"puntaje":4,"comentario":"Buena atencion y comida muy fresca"}' >"$tmp"
+  http_request POST "/calificacion/local/${local_b_id}" "200" "$token_c_hab" "$tmp" >/dev/null
+
+  printf '{"puntaje":5,"comentario":"Siempre puntual y muy agradable con el repartidor"}' >"$tmp"
+  http_request POST "/calificacion/cliente/${c_hab_id}" "200" "$token_local_b" "$tmp" >/dev/null
+
+  # ── Calificaciones local-c ────────────────────────────────────────
+  pedido_c_entregado_id="$(psql_query "SELECT p.id FROM pedidos p
+    JOIN usuarios lu ON lu.id = p.local_id
+    JOIN usuarios cu ON cu.id = p.cliente_id
+    WHERE lu.email = '${esc_local_c}' AND cu.email = '${esc_c_hab}'
+    ORDER BY p.id LIMIT 1;")"
+  [[ -n "$pedido_c_entregado_id" ]] || die "No se encontró pedido en l-aprobado-hab-disp-3 para calificar"
+  marcar_pedido_entregado "$pedido_c_entregado_id"
+
+  printf '{"puntaje":3,"comentario":"Comida correcta aunque la entrega fue algo lenta"}' >"$tmp"
+  http_request POST "/calificacion/local/${local_c_id}" "200" "$token_c_hab" "$tmp" >/dev/null
+
+  printf '{"puntaje":4,"comentario":"Buen cliente sin inconvenientes en la entrega"}' >"$tmp"
+  http_request POST "/calificacion/cliente/${c_hab_id}" "200" "$token_local_c" "$tmp" >/dev/null
+
+  # ── Reclamo 1: PROCESADO en local-a ──────────────────────────────
+  printf '{"idPedido":%s,"motivo":"El pedido demora mas de lo indicado"}' \
+    "$SEED_QUICK_PEDIDO_EN_ESPERA_ID" >"$tmp"
+  body="$(http_request POST "/clientes/yo/reclamos" "200" "$token_c_hab" "$tmp")"
+  reclamo_id="$(json_num_field "$body" "id")"
+
+  printf '{"estadoReclamo":"PROCESADO","respuestaLocal":"Pedido en camino, disculpe la demora"}' >"$tmp"
+  http_request PUT "/reclamos/${reclamo_id}/estado" "200" "$token_local_a" "$tmp" >/dev/null
+
+  # ── Reclamo 2: EN_ESPERA en local-b (pedido distinto al ENTREGADO) ─
+  pedido_en_espera_local_b_id="$(psql_query "SELECT p.id FROM pedidos p
+    JOIN usuarios lu ON lu.id = p.local_id
+    JOIN usuarios cu ON cu.id = p.cliente_id
+    WHERE lu.email = '${esc_local_b}'
+      AND cu.email = '${esc_c_hab}'
+      AND p.estado_pedido = 'EN_ESPERA'
+    LIMIT 1;")"
+  [[ -n "$pedido_en_espera_local_b_id" ]] || die "No se encontró pedido EN_ESPERA en l-aprobado-hab-disp-2"
+
+  printf '{"idPedido":%s,"motivo":"Recibi el pedido equivocado"}' \
+    "$pedido_en_espera_local_b_id" >"$tmp"
+  http_request POST "/clientes/yo/reclamos" "200" "$token_c_hab" "$tmp" >/dev/null
+
+  SEED_CALIFICACIONES_COUNT=6
+  SEED_RECLAMOS_COUNT=2
+}
+
+seed_calificaciones_reclamos() {
+  local -a slugs_locales=(
+    "l-aprobado-hab-disp"
+    "l-aprobado-hab-nodisp"
+    "l-aprobado-hab-disp-2"
+    "l-aprobado-hab-disp-3"
+  )
+  local -a puntajes_cli=(5 4 4 3)
+  local -a puntajes_loc=(4 5 5 4)
+  local -a comentarios_cli=(
+    "Excelente comida y muy buena atencion"
+    "Muy rico lo recomiendo"
+    "Buena atencion y comida muy fresca"
+    "Comida correcta aunque la entrega fue algo lenta"
+  )
+  local -a comentarios_loc=(
+    "Cliente puntual y muy amable con el repartidor"
+    "Excelente cliente muy educado"
+    "Siempre puntual y muy agradable"
+    "Buen cliente sin inconvenientes en la entrega"
+  )
+
+  local email_c_hab token_c_hab c_hab_id esc_c_hab tmp
+  email_c_hab="$(build_email "c-habilitado")"
+  login "/login" "$email_c_hab"
+  token_c_hab="$LOGIN_LAST_TOKEN"
+  c_hab_id="$(usuario_id_sql "$email_c_hab")"
+  esc_c_hab="$(sql_escape "$email_c_hab")"
+  tmp="$(mktemp "$TMPDIR_SEED/cal.XXXXXX.json")"
+
+  local i slug email_local token_local local_id esc_local pedido_entregado_id
+  for i in "${!slugs_locales[@]}"; do
+    slug="${slugs_locales[$i]}"
+    email_local="$(build_email "$slug")"
+    esc_local="$(sql_escape "$email_local")"
+
+    login "/login-local" "$email_local"
+    token_local="$LOGIN_LAST_TOKEN"
+    local_id="$(json_num_field "$HTTP_LAST_BODY" "id")"
+
+    pedido_entregado_id="$(psql_query "SELECT p.id FROM pedidos p
+      JOIN usuarios lu ON lu.id = p.local_id
+      JOIN usuarios cu ON cu.id = p.cliente_id
+      WHERE lu.email = '${esc_local}' AND cu.email = '${esc_c_hab}'
+        AND p.estado_pedido = 'ENTREGADO'
+      LIMIT 1;")"
+    if [[ -z "$pedido_entregado_id" ]]; then
+      pedido_entregado_id="$(psql_query "SELECT p.id FROM pedidos p
+        JOIN usuarios lu ON lu.id = p.local_id
+        JOIN usuarios cu ON cu.id = p.cliente_id
+        WHERE lu.email = '${esc_local}' AND cu.email = '${esc_c_hab}'
+        ORDER BY p.id LIMIT 1;")"
+      [[ -n "$pedido_entregado_id" ]] || die "No se encontró pedido en ${slug} para calificar"
+      marcar_pedido_entregado "$pedido_entregado_id"
+    fi
+
+    printf '{"puntaje":%s,"comentario":"%s"}' "${puntajes_cli[$i]}" "${comentarios_cli[$i]}" >"$tmp"
+    http_request POST "/calificacion/local/${local_id}" "200" "$token_c_hab" "$tmp" >/dev/null
+
+    printf '{"puntaje":%s,"comentario":"%s"}' "${puntajes_loc[$i]}" "${comentarios_loc[$i]}" >"$tmp"
+    http_request POST "/calificacion/cliente/${c_hab_id}" "200" "$token_local" "$tmp" >/dev/null
+  done
+
+  local esc_local_a email_local_a token_local_a pedido_en_espera_a reclamo_id body
+  email_local_a="$(build_email "l-aprobado-hab-disp")"
+  esc_local_a="$(sql_escape "$email_local_a")"
+  login "/login-local" "$email_local_a"
+  token_local_a="$LOGIN_LAST_TOKEN"
+
+  pedido_en_espera_a="$(psql_query "SELECT p.id FROM pedidos p
+    JOIN usuarios lu ON lu.id = p.local_id
+    JOIN usuarios cu ON cu.id = p.cliente_id
+    WHERE lu.email = '${esc_local_a}' AND cu.email = '${esc_c_hab}'
+      AND p.estado_pedido = 'EN_ESPERA'
+    LIMIT 1;")"
+  [[ -n "$pedido_en_espera_a" ]] || die "No se encontró pedido EN_ESPERA en l-aprobado-hab-disp para reclamo"
+
+  printf '{"idPedido":%s,"motivo":"El pedido demora mas de lo indicado"}' "$pedido_en_espera_a" >"$tmp"
+  body="$(http_request POST "/clientes/yo/reclamos" "200" "$token_c_hab" "$tmp")"
+  reclamo_id="$(json_num_field "$body" "id")"
+
+  printf '{"estadoReclamo":"PROCESADO","respuestaLocal":"Pedido en camino disculpe la demora"}' >"$tmp"
+  http_request PUT "/reclamos/${reclamo_id}/estado" "200" "$token_local_a" "$tmp" >/dev/null
+
+  local esc_local_b email_local_b pedido_en_espera_b
+  email_local_b="$(build_email "l-aprobado-hab-nodisp")"
+  esc_local_b="$(sql_escape "$email_local_b")"
+
+  pedido_en_espera_b="$(psql_query "SELECT p.id FROM pedidos p
+    JOIN usuarios lu ON lu.id = p.local_id
+    JOIN usuarios cu ON cu.id = p.cliente_id
+    WHERE lu.email = '${esc_local_b}' AND cu.email = '${esc_c_hab}'
+      AND p.estado_pedido = 'EN_ESPERA'
+    LIMIT 1;")"
+  [[ -n "$pedido_en_espera_b" ]] || die "No se encontró pedido EN_ESPERA en l-aprobado-hab-nodisp para reclamo"
+
+  printf '{"idPedido":%s,"motivo":"Recibi el pedido equivocado"}' "$pedido_en_espera_b" >"$tmp"
+  http_request POST "/clientes/yo/reclamos" "200" "$token_c_hab" "$tmp" >/dev/null
+
+  SEED_CALIFICACIONES_COUNT=8
+  SEED_RECLAMOS_COUNT=2
 }
 
 slug_from_email() {
@@ -1429,6 +1633,39 @@ contar_favoritos_cliente() {
   psql_query "SELECT COUNT(*) FROM favoritos WHERE cliente_id = (
     SELECT id FROM usuarios WHERE email = '${esc}'
   );"
+}
+
+contar_calificaciones_usuario() {
+  local email="$1" rol="$2" esc col tipo
+  esc="$(sql_escape "$email")"
+  case "$rol" in
+    CLIENTE) col="cliente_id"; tipo="CLIENTE_A_LOCAL" ;;
+    LOCAL)   col="local_id";   tipo="LOCAL_A_CLIENTE" ;;
+    *) echo 0; return ;;
+  esac
+  psql_query "SELECT COUNT(*) FROM calificaciones WHERE ${col} = (
+    SELECT id FROM usuarios WHERE email = '${esc}'
+  ) AND tipo = '${tipo}';"
+}
+
+contar_reclamos_usuario() {
+  local email="$1" rol="$2" esc
+  esc="$(sql_escape "$email")"
+  case "$rol" in
+    CLIENTE)
+      psql_query "SELECT COUNT(*) FROM reclamos WHERE cliente_id = (
+        SELECT id FROM usuarios WHERE email = '${esc}'
+      );"
+      ;;
+    LOCAL)
+      psql_query "SELECT COUNT(*) FROM reclamos r
+        JOIN pedidos p ON p.id = r.pedido_id
+        WHERE p.local_id = (
+          SELECT id FROM usuarios WHERE email = '${esc}'
+        );"
+      ;;
+    *) echo 0 ;;
+  esac
 }
 
 _PREP_SOLICITUD=""
@@ -1598,17 +1835,19 @@ assert_prerrequisitos() {
 }
 
 print_resumen() {
-  local total_clientes=0 total_locales=0 total_platos=0 total_promociones=0 pedidos favoritos
+  local total_clientes=0 total_locales=0 total_platos=0 total_promociones=0 pedidos favoritos calificaciones reclamos
   local sep
-  sep="$(printf '%.0s─' {1..153})"
+  sep="$(printf '%.0s─' {1..175})"
   SEED_PEDIDOS_COUNT="$(contar_total_pedidos)"
   printf '\n  \033[1mReporte\033[0m\n'
   printf '  \033[90m%s\033[0m\n' "$sep"
-  printf '  \033[90m%-44s %-8s %-11s %-11s %-11s %-11s %-11s %-8s %-7s %-10s %-9s\033[0m\n' \
-    "Email" "Rol" "Estado" "Verificado" "Solicitud" "Habilitado" "Disponible" "Pedidos" "Platos" "Promociones" "Favoritos"
+  printf '  \033[90m%-44s %-8s %-11s %-11s %-11s %-11s %-11s %-8s %-7s %-10s %-9s %-14s %-8s\033[0m\n' \
+    "Email" "Rol" "Estado" "Verificado" "Solicitud" "Habilitado" "Disponible" "Pedidos" "Platos" "Promociones" "Favoritos" "Calificaciones" "Reclamos"
   printf '  \033[90m%s\033[0m\n' "$sep"
   while IFS=$'\t' read -r email rol estado verificado solicitud habilitado disponible platos promociones; do
     pedidos="$(contar_pedidos_usuario "$email" "$rol")"
+    calificaciones="$(contar_calificaciones_usuario "$email" "$rol")"
+    reclamos="$(contar_reclamos_usuario "$email" "$rol")"
     if [[ "$rol" == "CLIENTE" ]]; then
       favoritos="$(contar_favoritos_cliente "$email")"
       total_clientes=$(( total_clientes + 1 ))
@@ -1616,17 +1855,24 @@ print_resumen() {
       favoritos="N/A"
       total_locales=$(( total_locales + 1 ))
     fi
-    printf '  %-44s %-8s %-11s %-11s %-11s %-11s %-11s %-8s %-7s %-10s %-9s\n' \
-      "$email" "$rol" "$estado" "$verificado" "$solicitud" "$habilitado" "$disponible" "$pedidos" "$platos" "$promociones" "$favoritos"
+    printf '  %-44s %-8s %-11s %-11s %-11s %-11s %-11s %-8s %-7s %-10s %-9s %-14s %-8s\n' \
+      "$email" "$rol" "$estado" "$verificado" "$solicitud" "$habilitado" "$disponible" "$pedidos" "$platos" "$promociones" "$favoritos" "$calificaciones" "$reclamos"
     total_platos=$(( total_platos + platos ))
     total_promociones=$(( total_promociones + promociones ))
   done <"$RESULT_FILE"
   printf '  \033[90m%s\033[0m\n\n' "$sep"
-  printf '  \033[32m✓\033[0m  Seed completado · \033[1m%d\033[0m clientes · \033[1m%d\033[0m locales · \033[1m%d\033[0m platos · \033[1m%d\033[0m promociones · \033[1m%d\033[0m pedidos\n\n' \
+  local extra_counts=""
+  [[ "$SEED_CALIFICACIONES_COUNT" -gt 0 ]] && \
+    extra_counts=" · \033[1m${SEED_CALIFICACIONES_COUNT}\033[0m calificaciones · \033[1m${SEED_RECLAMOS_COUNT}\033[0m reclamos"
+  printf "  \033[32m✓\033[0m  Seed completado · \033[1m%d\033[0m clientes · \033[1m%d\033[0m locales · \033[1m%d\033[0m platos · \033[1m%d\033[0m promociones · \033[1m%d\033[0m pedidos${extra_counts}\n\n" \
     "$total_clientes" "$total_locales" "$total_platos" "$total_promociones" "$SEED_PEDIDOS_COUNT"
 }
 
 ADMIN_TOKEN=""
+SEED_CALIFICACIONES_COUNT=0
+SEED_RECLAMOS_COUNT=0
+SEED_QUICK_PEDIDO_ENTREGADO_ID=""
+SEED_QUICK_PEDIDO_EN_ESPERA_ID=""
 
 main() {
   parse_args "$@"
@@ -1635,9 +1881,9 @@ main() {
   require_docker_running
 
   if [[ -n "$QUICK_MODE" ]]; then
-    _PASO_TOTAL=7   # admin + cliente + 3 locales + pedidos + favoritos
+    _PASO_TOTAL=8   # admin + cliente + 3 locales + pedidos + favoritos + calificaciones/reclamos
   else
-    _PASO_TOTAL=21  # admin + 4 clientes + 14 locales + pedidos + finalizar
+    _PASO_TOTAL=22  # admin + 4 clientes + 14 locales + pedidos + calificaciones/reclamos + finalizar
   fi
 
   TMPDIR_SEED="$(mktemp -d)"
@@ -1694,6 +1940,12 @@ main() {
     seed_favoritos_quick
     paso_ok "${SEED_FAVORITOS_COUNT} favoritos"
 
+    # ── Calificaciones y reclamos (quick) ────────────────────────────
+    ui_seccion "Calificaciones y reclamos"
+    spinner_start "Creando calificaciones y reclamos..."
+    seed_calificaciones_reclamos_quick
+    paso_ok "${SEED_CALIFICACIONES_COUNT} calificaciones · ${SEED_RECLAMOS_COUNT} reclamos"
+
   else
 
     # ── Clientes (completo) ──────────────────────────────────────────
@@ -1746,6 +1998,12 @@ main() {
     seed_pedidos
     asegurar_pedidos_minimos
     paso_ok "${SEED_PEDIDOS_COUNT} pedidos"
+
+    # ── Calificaciones y reclamos (completo) ─────────────────────────
+    ui_seccion "Calificaciones y reclamos"
+    spinner_start "Creando calificaciones y reclamos..."
+    seed_calificaciones_reclamos
+    paso_ok "${SEED_CALIFICACIONES_COUNT} calificaciones · ${SEED_RECLAMOS_COUNT} reclamos"
 
     # ── Bloqueo y desverificación final ──────────────────────────────
     ui_seccion "Finalizar cuentas cliente"

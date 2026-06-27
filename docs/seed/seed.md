@@ -10,6 +10,7 @@ Guía del script [`seed.sh`](../seed.sh): carga clientes, locales y platos en la
 4. **Platos (180)** — 30 por cada local con solicitud **APROBADO** (18 disponibles, 12 no disponibles), con nombres y categorías reales del catálogo inicial. Cada plato recibe una imagen aleatoria del pool `docs/seed/platos/`.
 5. **Promociones** — en cada local **APROBADO + HABILITADO + DISPONIBLE** (`l-aprobado-hab-disp`, `l-aprobado-hab-disp-2`, `l-aprobado-hab-disp-3` en `--quick`; mismos tres en modo completo), el script crea **5 promociones** vía `POST /locales/yo/promociones` y las asocia cada una a un plato disponible (`PUT /locales/yo/platos/{id}` con `promocionIds`). Fecha de inicio aleatoria en junio/2026; fecha de fin aleatoria en agosto/2026; porcentaje y día de la semana (`diaAplica`) variados.
 6. **Pedidos** — escenarios con varios estados en los locales operativos principales; luego `asegurar_pedidos_minimos` garantiza **al menos 5 pedidos por cada usuario seed** (clientes como compradores, locales como destino). Detalle en la sección [Pedidos](#pedidos).
+7. **Calificaciones y reclamos** — calificaciones bidireccionales entre `c-habilitado` y los locales APROBADO+HABILITADO, y 2 reclamos (uno PROCESADO, uno EN_ESPERA). En `--quick`: 6 calificaciones (3 locales); en modo completo: 8 calificaciones (4 locales). Detalle en la sección [Calificaciones y reclamos](#calificaciones-y-reclamos).
 
 La mayoría de las operaciones van por HTTP (`curl`). PostgreSQL se usa dentro de Docker (`docker exec sabore-db psql`) para sembrar códigos de verificación de clientes (sin depender de SMTP), y para actualizar estados y fechas de pedidos (acciones sin endpoint disponible).
 
@@ -61,7 +62,7 @@ chmod +x seed.sh   # una sola vez
 | Flag | Obligatorio | Descripción |
 |------|-------------|-------------|
 | `--env` | Sí | Ruta al `.env` del repo |
-| `--quick` | No | Seed mínimo: `c-habilitado`, 3 locales APROBADO+HABILITADO+DISPONIBLE (30 platos c/u) y 4 pedidos solo en `l-aprobado-hab-disp`. Mucho más rápido para desarrollo. Compatible con `--email`. |
+| `--quick` | No | Seed mínimo: `c-habilitado`, 3 locales APROBADO+HABILITADO+DISPONIBLE (30 platos c/u), 4 pedidos en `l-aprobado-hab-disp`, 2 calificaciones y 2 reclamos. Mucho más rápido para desarrollo. Compatible con `--email`. |
 | `--email` | No | Activa plus-addressing: `tu+<slug>@dominio`. Sin flag: `<slug>@sabore.com` |
 | `--base-url` | No | URL de la API (default: `APP_BASE_URL` o `http://localhost:8080`) |
 | `--admin-email` | No | Admin (default: `APP_ADMIN_EMAIL` o `admin@sabore.com`) |
@@ -292,6 +293,39 @@ l-aprobado-hab-disp-3@sabore.com
 # Admin — contraseña Secret1!
 admin@sabore.com
 ```
+
+## Calificaciones y reclamos
+
+Se ejecuta en ambos modos después de `asegurar_pedidos_minimos`. En modo completo usa 4 locales (APROBADO+HABILITADO, incluye `l-aprobado-hab-nodisp`); en `--quick` usa los 3 locales del seed rápido.
+
+### Calificaciones (6)
+
+Para cada par cliente-local se crean dos calificaciones (una en cada dirección). Las calificaciones requieren un pedido ENTREGADO entre el par:
+
+- `l-aprobado-hab-disp` ya tiene su pedido ENTREGADO desde `seed_pedidos_quick`.
+- `l-aprobado-hab-disp-2` y `l-aprobado-hab-disp-3` reciben un pedido marcado ENTREGADO vía SQL dentro de esta función.
+
+| Quién califica | Quién recibe | Puntaje | Endpoint |
+|---------------|-------------|---------|----------|
+| `c-habilitado` | `l-aprobado-hab-disp` | 5 | `POST /calificacion/local/{id}` |
+| `l-aprobado-hab-disp` | `c-habilitado` | 4 | `POST /calificacion/cliente/{id}` |
+| `c-habilitado` | `l-aprobado-hab-disp-2` | 4 | `POST /calificacion/local/{id}` |
+| `l-aprobado-hab-disp-2` | `c-habilitado` | 5 | `POST /calificacion/cliente/{id}` |
+| `c-habilitado` | `l-aprobado-hab-disp-3` | 3 | `POST /calificacion/local/{id}` |
+| `l-aprobado-hab-disp-3` | `c-habilitado` | 4 | `POST /calificacion/cliente/{id}` |
+
+La columna **Calificaciones** de la tabla final muestra cuántas calificaciones **hizo** cada usuario (no recibidas).
+
+### Reclamos (2)
+
+| Cliente | Local | Estado reclamo | Motivo | Respuesta local |
+|---------|-------|---------------|--------|-----------------|
+| `c-habilitado` | `l-aprobado-hab-disp` | PROCESADO | "El pedido demora mas de lo indicado" | "Pedido en camino, disculpe la demora" |
+| `c-habilitado` | `l-aprobado-hab-disp-2` | EN_ESPERA | "Recibi el pedido equivocado" | — |
+
+El primer reclamo recae sobre el pedido EN_ESPERA de `l-aprobado-hab-disp` (creado en `seed_pedidos_quick`); el segundo usa un pedido EN_ESPERA de `l-aprobado-hab-disp-2` generado por `asegurar_pedidos_minimos`.
+
+---
 
 ## Errores frecuentes
 
