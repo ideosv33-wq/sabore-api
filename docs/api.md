@@ -256,6 +256,25 @@ Errores habituales:
 - `mes` con formato inválido → `400` (`Mes inválido`).
 - Local `BLOQUEADO` → `403` (`Local no habilitado`).
 
+#### Clientes del local
+
+JWT de rol `LOCAL` con `EstadoLocal=HABILITADO`. Controlador: [`ClienteLocalController`](../src/main/java/com/sabore/usuario/local/ClienteLocalController.java); lógica en [`ConfigUsuarioService.getClientesDelLocal`](../src/main/java/com/sabore/usuario/ConfigUsuarioService.java) sobre la consulta agregada de [`PedidoRepositoryImpl`](../src/main/java/com/sabore/pedido/PedidoRepositoryImpl.java).
+
+Se considera **cliente del local** a quien tiene al menos un pedido en estado `ENTREGADO` con ese local.
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| `GET` | `/locales/yo/clientes` | Listado **paginado** de clientes del local con su cantidad de pedidos entregados. `200 OK` + `Page` de [`ClienteDelLocalResponse`](../src/main/java/com/sabore/usuario/local/ClienteDelLocalResponse.java) (`clienteId`, `nombre`, `departamento`, `cantidadPedidosEntregados`). |
+
+| Query param | Obligatorio | Criterio |
+|-------------|-------------|----------|
+| `departamento` | No | Filtra por [`Departamento`](../src/main/java/com/sabore/enums/Departamento.java) de la dirección del cliente (ej. `MONTEVIDEO`). |
+| `rango` | No | Filtra por cantidad de pedidos entregados: `HASTA_5` (1–5), `MAS_DE_5` (>5), `MAS_DE_20` (>20). |
+| `orden` | No | Ordenamiento: `NOMBRE_ASC` (default), `NOMBRE_DESC`, `CANTIDAD_ASC`, `CANTIDAD_DESC`. |
+| `page` / `size` | No | Paginación (def. `page=0`, `size=20`). |
+
+- JWT de otro rol → `403` (`Solo un local puede acceder a este recurso`).
+
 #### Solicitud de habilitación del local
 
 Flujo típico: `POST /registrar-local` → `POST /login-local` → `GET /locales/yo/solicitud` (consulta de estado) → revisión por administrador (CU-A1).
@@ -589,6 +608,11 @@ curl -s "http://localhost:8080/locales/yo/metricas/friccion?mes=2026-06" \
 curl -s "http://localhost:8080/locales/yo/metricas/friccion/reclamos?mes=2026-06&page=0&size=10" \
   -H "Authorization: Bearer $TOKEN"
 # → {"content":[{"id":1,"idPedido":5,"motivo":"...","estadoReclamo":"EN_ESPERA","nombreCliente":"Juan","respuestaLocal":"...","fechaPedido":"2026-06-20T15:30:00"}], "totalElements":12, ...}
+
+# Clientes del local (con >5 pedidos entregados, ordenados por cantidad descendente)
+curl -s "http://localhost:8080/locales/yo/clientes?rango=MAS_DE_5&orden=CANTIDAD_DESC&departamento=MONTEVIDEO" \
+  -H "Authorization: Bearer $TOKEN"
+# → {"content":[{"clienteId":42,"nombre":"Juan","departamento":"MONTEVIDEO","cantidadPedidosEntregados":7}], "totalElements":1, ...}
 ```
 
 Crear promoción y asociarla a un plato (mismo `TOKEN` de local habilitado):

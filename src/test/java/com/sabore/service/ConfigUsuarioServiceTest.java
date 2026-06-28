@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Set;
 import java.util.UUID;
 
@@ -22,12 +23,18 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.sabore.enums.ClienteDelLocalOrdenamiento;
 import com.sabore.enums.Departamento;
 import com.sabore.enums.DisponibilidadLocal;
 import com.sabore.enums.EstadoLocal;
+import com.sabore.enums.EstadoPago;
+import com.sabore.enums.EstadoPedido;
 import com.sabore.enums.EstadoUsuario;
 import com.sabore.enums.MetodoPago;
+import com.sabore.enums.RangoPedidos;
 import com.sabore.exception.UsuarioNotFoundException;
+import com.sabore.pedido.Pedido;
+import com.sabore.pedido.PedidoRepository;
 import com.sabore.usuario.ConfigUsuarioService;
 import com.sabore.usuario.Direccion;
 import com.sabore.usuario.administrador.Administrador;
@@ -39,6 +46,7 @@ import com.sabore.usuario.administrador.LocalAdministradorResponse;
 import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.cliente.ClienteResponse;
+import com.sabore.usuario.local.ClienteDelLocalResponse;
 import com.sabore.usuario.local.Local;
 import com.sabore.usuario.local.LocalRepository;
 
@@ -57,6 +65,9 @@ class ConfigUsuarioServiceTest {
 
 	@Autowired
 	private AdministradorRepository administradorRepository;
+
+	@Autowired
+	private PedidoRepository pedidoRepository;
 
 	@Test
 	void getClienteProfileForOwner_devuelveCupon() {
@@ -194,6 +205,90 @@ class ConfigUsuarioServiceTest {
 				.isInstanceOf(AccessDeniedException.class);
 	}
 
+	@Test
+	void getClientesDelLocal_conTokenCliente_lanzaForbidden() {
+		Cliente cliente = persistCliente("Juan", true, 0f);
+
+		assertThatThrownBy(() -> configUsuarioService.getClientesDelLocal(
+						cliente.getEmail(), null, null, null, PageRequest.of(0, 20)))
+				.isInstanceOf(AccessDeniedException.class);
+	}
+
+	@Test
+	void getClientesDelLocal_soloIncluyeClientesConPedidoEntregado() {
+		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
+		Local otroLocal = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
+		Cliente conEntregado = persistCliente("Conentregado", true, 0f);
+		Cliente soloEspera = persistCliente("Soloespera", true, 0f);
+		Cliente otroLocalCliente = persistCliente("Otrolocal", true, 0f);
+		persistPedido(conEntregado, local, EstadoPedido.ENTREGADO);
+		persistPedido(soloEspera, local, EstadoPedido.EN_ESPERA);
+		persistPedido(otroLocalCliente, otroLocal, EstadoPedido.ENTREGADO);
+
+		Page<ClienteDelLocalResponse> page = configUsuarioService.getClientesDelLocal(
+				local.getEmail(), null, null, null, PageRequest.of(0, 20));
+
+		assertThat(page.getContent()).extracting(ClienteDelLocalResponse::clienteId)
+				.containsExactly(conEntregado.getId());
+		assertThat(page.getContent().get(0).cantidadPedidosEntregados()).isEqualTo(1);
+	}
+
+	@Test
+	void getClientesDelLocal_filtraPorDepartamento() {
+		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
+		Cliente mvd = persistClienteEnDepto("Montevideana", Departamento.MONTEVIDEO);
+		Cliente canelones = persistClienteEnDepto("Canaria", Departamento.CANELONES);
+		persistPedido(mvd, local, EstadoPedido.ENTREGADO);
+		persistPedido(canelones, local, EstadoPedido.ENTREGADO);
+
+		Page<ClienteDelLocalResponse> page = configUsuarioService.getClientesDelLocal(
+				local.getEmail(), Departamento.CANELONES, null, null, PageRequest.of(0, 20));
+
+		assertThat(page.getContent()).extracting(ClienteDelLocalResponse::clienteId)
+				.containsExactly(canelones.getId());
+	}
+
+	@Test
+	void getClientesDelLocal_filtraPorRangoDeCantidad() {
+		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
+		Cliente pocos = persistCliente("Pocos", true, 0f);
+		Cliente medios = persistCliente("Medios", true, 0f);
+		Cliente muchos = persistCliente("Muchos", true, 0f);
+		persistPedidosEntregados(pocos, local, 3);
+		persistPedidosEntregados(medios, local, 7);
+		persistPedidosEntregados(muchos, local, 21);
+
+		Page<ClienteDelLocalResponse> hasta5 = configUsuarioService.getClientesDelLocal(
+				local.getEmail(), null, RangoPedidos.HASTA_5, null, PageRequest.of(0, 20));
+		assertThat(hasta5.getContent()).extracting(ClienteDelLocalResponse::clienteId)
+				.containsExactly(pocos.getId());
+
+		Page<ClienteDelLocalResponse> masDe5 = configUsuarioService.getClientesDelLocal(
+				local.getEmail(), null, RangoPedidos.MAS_DE_5, null, PageRequest.of(0, 20));
+		assertThat(masDe5.getContent()).extracting(ClienteDelLocalResponse::clienteId)
+				.containsExactlyInAnyOrder(medios.getId(), muchos.getId());
+
+		Page<ClienteDelLocalResponse> masDe20 = configUsuarioService.getClientesDelLocal(
+				local.getEmail(), null, RangoPedidos.MAS_DE_20, null, PageRequest.of(0, 20));
+		assertThat(masDe20.getContent()).extracting(ClienteDelLocalResponse::clienteId)
+				.containsExactly(muchos.getId());
+	}
+
+	@Test
+	void getClientesDelLocal_ordenaPorCantidadDescendente() {
+		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
+		Cliente pocos = persistCliente("Pocos", true, 0f);
+		Cliente muchos = persistCliente("Muchos", true, 0f);
+		persistPedidosEntregados(pocos, local, 2);
+		persistPedidosEntregados(muchos, local, 6);
+
+		Page<ClienteDelLocalResponse> page = configUsuarioService.getClientesDelLocal(
+				local.getEmail(), null, null, ClienteDelLocalOrdenamiento.CANTIDAD_DESC, PageRequest.of(0, 20));
+
+		assertThat(page.getContent()).extracting(ClienteDelLocalResponse::clienteId)
+				.containsExactly(muchos.getId(), pocos.getId());
+	}
+
 	private String persistAdministrador() {
 		String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
 		String email = "admin-usu-" + suffix + "@test.com";
@@ -218,6 +313,40 @@ class ConfigUsuarioServiceTest {
 				verificado);
 		cliente.setCupon(cupon);
 		return clienteRepository.save(cliente);
+	}
+
+	private Cliente persistClienteEnDepto(String nombre, Departamento departamento) {
+		long ci = Math.abs(UUID.randomUUID().getMostSignificantBits()) % 90000000L + 10000000L;
+		String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+		String email = "cliente-usu-" + suffix + "@test.com";
+		Direccion direccion = new Direccion(departamento, "Centro", "18 de Julio", 1234, 501);
+		Cliente cliente = new Cliente(
+				email,
+				"$2a$10$dummyhashdummyhashdummyhashdummyhashdummy",
+				nombre,
+				"Apellido",
+				ci,
+				direccion,
+				LocalDate.of(1990, 5, 15),
+				true);
+		return clienteRepository.save(cliente);
+	}
+
+	private void persistPedido(Cliente cliente, Local local, EstadoPedido estado) {
+		Pedido pedido = new Pedido(cliente, local, MetodoPago.EFECTIVO);
+		pedido.setFecha(LocalDateTime.now());
+		pedido.setSubtotal(100f);
+		pedido.setCostoEnvio(10f);
+		pedido.setTotal(110f);
+		pedido.setEstadoPedido(estado);
+		pedido.setEstadoPago(EstadoPago.APROBADO);
+		pedidoRepository.save(pedido);
+	}
+
+	private void persistPedidosEntregados(Cliente cliente, Local local, int cantidad) {
+		for (int i = 0; i < cantidad; i++) {
+			persistPedido(cliente, local, EstadoPedido.ENTREGADO);
+		}
 	}
 
 	private Local persistLocal(EstadoLocal habilitado, MetodoPago metodoPago) {
