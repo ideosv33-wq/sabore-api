@@ -72,11 +72,12 @@ public class AuthController {
         return authService.loginAdministrador(request.email(), request.password());
     }
 
-    @PostMapping("/mail-verificacion")
+    //Endpoint activar cuenta
+    @PostMapping("/verificar-usuario")
     @AutorizadoPara(publico = true)
-    @Operation(summary = "Enviar mail con codigo de verificación", description = "Genera codigo de un solo uso, asociado a un email de un usuario registrado, y lo envía a su dirección de correo.")
-    public void enviarMailVerificacion(@RequestParam @Email String emailDestino) throws MessagingException {
-        notificacionService.enviarMailVerificacion(emailDestino);
+    @Operation(summary = "Activar usuario por código de verificación", description = "Recibe el codigo ingresado por el usuario y lo valida, si es correcto verifica su cuenta y lo elimina")
+    public ActivacionResponse verificarUsuario(@Valid @RequestBody VerificarUsuarioDTO request){
+        return authService.verificarUsuario(request);
     }
 
 }

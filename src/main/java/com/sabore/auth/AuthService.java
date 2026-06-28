@@ -4,6 +4,7 @@
  */
 package com.sabore.auth;
 
+import com.sabore.usuario.NotificacionService;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -39,6 +40,7 @@ public class AuthService {
 	private final JwtService jwtService;
 	private final JwtProperties jwtProperties;
 	private final CodigoActivacionRepository codigoActivacionRepository;
+	private final NotificacionService notificacionService;
 
 	public AuthService(
 			UsuarioRepository usuarioRepository,
@@ -48,7 +50,8 @@ public class AuthService {
 			PasswordEncoder passwordEncoder,
 			JwtService jwtService,
 			JwtProperties jwtProperties,
-			CodigoActivacionRepository codigoActivacionRepository) {
+			CodigoActivacionRepository codigoActivacionRepository,
+			NotificacionService notificacionService) {
 		this.usuarioRepository = usuarioRepository;
 		this.clienteRepository = clienteRepository;
 		this.localRepository = localRepository;
@@ -57,6 +60,7 @@ public class AuthService {
 		this.jwtService = jwtService;
 		this.jwtProperties = jwtProperties;
 		this.codigoActivacionRepository = codigoActivacionRepository;
+		this.notificacionService = notificacionService;
 	}
 
 	@Transactional(readOnly = true)
@@ -159,7 +163,12 @@ public class AuthService {
 				.orElseThrow(() -> new CodigoInvalidoException("Código no valido"));
 
 		if (codigo.estaExpirado()) {
-			throw new CodigoExpiradoException("El código esta expirado");
+
+			notificacionService.enviarMailVerificacion(request.email());
+
+
+
+			throw new CodigoExpiradoException("El código esta expirado, un nuevo codigo fue enviado");
 		}
 		else {
 			Cliente cliente = (Cliente) codigo.getUsuario();
