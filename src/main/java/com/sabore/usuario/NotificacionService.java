@@ -10,7 +10,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
@@ -47,44 +46,45 @@ public class NotificacionService {
     // ── Locales ──────────────────────────────────────────────
 
     public void notifyCreacionSolicitud(String email) {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(mailFrom);
-        message.setTo(email);
-        message.setSubject("Tu solicitud de habilitación está en revisión - Sabore");
-        message.setText("Hola,\n\nGracias por registrarte en Sabore...\n\nEl equipo de Sabore");
-        sendSafely(message, email);
+        String cuerpo = parrafo("Gracias por registrarte en Sabore. Tu solicitud de habilitación está siendo "
+                + "revisada por nuestro equipo.")
+                + parrafo("Te avisaremos por este medio en cuanto tengamos una resolución.");
+        sendHtmlSafely(email, "Tu solicitud de habilitación está en revisión - Sabore",
+                htmlPlantilla("Solicitud en revisión", cuerpo));
     }
 
     public void notifyNuevoPedido(String emailLocal, Long pedidoId) {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(mailFrom);
-        message.setTo(emailLocal);
-        message.setSubject("Nuevo pedido recibido - Sabore");
-        message.setText("Hola,\n\nRecibiste un nuevo pedido (#" + pedidoId
-                + ") con el pago confirmado. Ingresá a Sabore para gestionarlo.\n\nEl equipo de Sabore");
-        sendSafely(message, emailLocal);
+        String cuerpo = parrafo("Recibiste un nuevo pedido (#" + pedidoId + ") con el pago confirmado.")
+                + parrafo("Ingresá a Sabore para gestionarlo.");
+        sendHtmlSafely(emailLocal, "Nuevo pedido recibido - Sabore",
+                htmlPlantilla("Nuevo pedido recibido", cuerpo));
     }
 
     public void notifyPedidoCanceladoLocal(String emailLocal, Long pedidoId, String emailCliente) {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(mailFrom);
-        message.setTo(emailLocal);
-        message.setSubject("Pedido cancelado - Sabore");
-        message.setText("Hola,\n\nEl pedido #" + pedidoId + " fue cancelado. "
-                + "Podés contactar al cliente al correo: " + emailCliente
-                + "\n\nEl equipo de Sabore");
-        sendSafely(message, emailLocal);
+        String cuerpo = parrafo("El pedido #" + pedidoId + " fue cancelado por el cliente.")
+                + parrafo("Podés contactar al cliente al correo: " + emailCliente + ".");
+        sendHtmlSafely(emailLocal, "Pedido cancelado - Sabore",
+                htmlPlantilla("Pedido cancelado", cuerpo));
+    }
+
+    public void notifyNuevoReclamoLocal(String emailLocal, Long pedidoId) {
+        String cuerpo = parrafo("Un cliente ingresó un reclamo sobre el pedido (#" + pedidoId + ").")
+                + parrafo("Ingresá a Sabore para revisarlo y responderlo.");
+        sendHtmlSafely(emailLocal, "Nuevo reclamo recibido - Sabore",
+                htmlPlantilla("Nuevo reclamo recibido", cuerpo));
     }
 
     public void notifyResolucionSolicitud(String emailDestino, EstadoSolicitud resolucion) {
         if (resolucion == EstadoSolicitud.APROBADO) {
-            sendResolucionSafely(emailDestino,
-                "Tu local fue aprobado - Sabore",
-                "Hola,\n\nTu solicitud fue aprobada...\n\nEl equipo de Sabore");
+            String cuerpo = parrafo("Tu solicitud fue aprobada. Ya podés ingresar a Sabore y comenzar a operar "
+                    + "con tu local.");
+            sendHtmlSafely(emailDestino, "Tu local fue aprobado - Sabore",
+                    htmlPlantilla("Tu local fue aprobado", cuerpo));
         } else if (resolucion == EstadoSolicitud.RECHAZADO) {
-            sendResolucionSafely(emailDestino,
-                "Resolución de tu solicitud - Sabore",
-                "Hola,\n\nLamentamos informarte que tu solicitud no fue aprobada...\n\nEl equipo de Sabore");
+            String cuerpo = parrafo("Lamentamos informarte que tu solicitud no fue aprobada.")
+                    + parrafo("Si considerás que esto es un error, comunicate con soporte.");
+            sendHtmlSafely(emailDestino, "Resolución de tu solicitud - Sabore",
+                    htmlPlantilla("Resolución de tu solicitud", cuerpo));
         }
     }
 
@@ -196,7 +196,7 @@ public class NotificacionService {
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             helper.setFrom(mailFrom);
             helper.setTo(email);
-            helper.setSubject("Tu reclamo ha sido suspendido y se ha añadido un cupón a tu billetera online - Sabore");
+            helper.setSubject("Tu reclamo ha sido atendido y se ha añadido un cupón a tu billetera online - Sabore");
             helper.setText(htmlReclamo(), true);
             mailSender.send(message);
         } catch (Exception ex) {
@@ -222,21 +222,39 @@ public class NotificacionService {
 
     // ── Helpers privados ──────────────────────────────────────
 
-    private void sendResolucionSafely(String emailDestino, String subject, String text) {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(mailFrom);
-        message.setTo(emailDestino);
-        message.setSubject(subject);
-        message.setText(text);
-        sendSafely(message, emailDestino);
-    }
-
-    private void sendSafely(SimpleMailMessage message, String destino) {
+    /* Envía un correo HTML con manejo seguro de errores (loguea sin propagar). */
+    private void sendHtmlSafely(String emailDestino, String subject, String html) {
         try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(mailFrom);
+            helper.setTo(emailDestino);
+            helper.setSubject(subject);
+            helper.setText(html, true);
             mailSender.send(message);
         } catch (Exception ex) {
-            log.warn("No se pudo enviar el correo a {}: {}", destino, ex.getMessage());
+            log.warn("No se pudo enviar el correo a {}: {}", emailDestino, ex.getMessage());
         }
+    }
+
+    /* Párrafo de cuerpo con el estilo estándar de la plantilla Sabore. */
+    private String parrafo(String texto) {
+        return "<p style='color:#444;font-size:14px;line-height:1.6;'>" + texto + "</p>";
+    }
+
+    /* Plantilla base Sabore: cabecera de marca, título, cuerpo HTML y pie. */
+    private String htmlPlantilla(String titulo, String cuerpoHtml) {
+        return "<div style='background:#f4f4f4;padding:2rem 1rem;font-family:Arial,sans-serif;'>"
+                + "<div style='max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #ddd;'>"
+                + "<div style='background:#1a5c3a;padding:2rem 1.5rem;text-align:center;'>"
+                + "<h1 style='color:#fff;font-size:22px;letter-spacing:2px;margin:0;'>SABORE</h1></div>"
+                + "<div style='padding:2rem 1.5rem;'>"
+                + "<h2 style='color:#1a5c3a;font-size:18px;'>" + titulo + "</h2>"
+                + cuerpoHtml
+                + "</div>"
+                + "<div style='background:#f9f9f9;border-top:1px solid #e0e0e0;padding:1rem 1.5rem;text-align:center;'>"
+                + "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>"
+                + "</div></div>";
     }
 
     private String htmlLocalBloqueado() {
@@ -333,13 +351,14 @@ public class NotificacionService {
         return "<div style='background:#f4f4f4;padding:2rem 1rem;font-family:Arial,sans-serif;'>" +
                 "<div style='max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #ddd;'>" +
                 "<div style='background:#1a5c3a;padding:2rem 1.5rem;text-align:center;'>" +
-                "<img src='' alt='Sabore' style='width:80px;height:80px;border-radius:50%;object-fit:contain;'/>" +
-                "<h1 style='color:#fff;font-size:22px;letter-spacing:2px;margin:0.75rem 0 0;'>SABORE</h1></div>" +
+                "<h1 style='color:#fff;font-size:22px;letter-spacing:2px;margin:0;'>SABORE</h1></div>" +
                 "<div style='padding:2rem 1.5rem;'>" +
-                "<h2 style='color:#1a5c3a;font-size:18px;'>Código de recuperación</h2>" +
-                "<div style='background:#e8f5ee;border:1.5px dashed #1D9E75;border-radius:8px;text-align:center;padding:1rem;margin:1.5rem 0;'>" +
-                "<span style='font-size:28px;font-weight:700;letter-spacing:8px;color:#0F6E56;font-family:monospace;'>" +
-                "<p style='font-size:12px;color:#888;margin:6px 0 0;'>Consulta tu ventana de reclamos</p></div>" +
+                "<h2 style='color:#1a5c3a;font-size:18px;'>Tu reclamo ha sido atendido</h2>" +
+                "<p style='color:#444;font-size:14px;line-height:1.6;'>Revisamos tu reclamo y ya fue atendido por el local. " +
+                "Como compensación, acreditamos un cupón en tu billetera online de Sabore.</p>" +
+                "<p style='color:#444;font-size:14px;line-height:1.6;'>Podés usar ese saldo en tu próximo pedido. " +
+                "Consultá el detalle en tu ventana de reclamos.</p>" +
+                "</div>" +
                 "<div style='background:#f9f9f9;border-top:1px solid #e0e0e0;padding:1rem 1.5rem;text-align:center;'>" +
                 "<p style='font-size:12px;color:#888;margin:0;'>© 2026 Sabore · Correo automático, no responder.</p></div>" +
                 "</div></div>";

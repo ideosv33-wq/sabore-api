@@ -82,6 +82,10 @@ public class ReclamoService {
         String respuestaVacia = "";
         Reclamo reclamo = new Reclamo(cliente, pedido, motivo, respuestaVacia);
         Reclamo reclamoSaved = reclamoRepository.save(reclamo);
+
+        // Notifica al local que recibió un nuevo reclamo del cliente.
+        notificacionService.notifyNuevoReclamoLocal(pedido.getLocal().getEmail(), pedido.getId());
+
         return new ReclamoSimpleResponse(reclamoSaved.getId(),
                 pedido.getId(),
                 reclamoSaved.getMotivo(),
