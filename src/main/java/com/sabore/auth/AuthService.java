@@ -29,6 +29,8 @@ import com.sabore.usuario.CodigoActivacionRepository;
 import com.sabore.usuario.local.LocalRepository;
 import com.sabore.usuario.UsuarioRepository;
 
+import java.util.Optional;
+
 @Service
 public class AuthService {
 
@@ -156,19 +158,20 @@ public class AuthService {
 				.orElseThrow(() -> new AccessDeniedException("Solo un administrador puede acceder a este recurso"));
 	}
 
-	@Transactional
+	@Transactional(noRollbackFor = {CodigoInvalidoException.class, CodigoExpiradoException.class})
 	public ActivacionResponse verificarUsuario(VerificarUsuarioDTO request) {
-		CodigoVerificacion codigo = codigoActivacionRepository
-				.findById(request.codigo())
-				.orElseThrow(() -> new CodigoInvalidoException("Código no valido"));
+		Optional<CodigoVerificacion> codigoOptional = codigoActivacionRepository.findById(request.codigo());
+
+		if(codigoOptional.isEmpty()){
+			notificacionService.enviarMailVerificacion(request.email());
+			throw new CodigoInvalidoException("El codigo es invalida y se mando otro");
+		}
+		CodigoVerificacion codigo = codigoOptional.get();
+
 
 		if (codigo.estaExpirado()) {
-
 			notificacionService.enviarMailVerificacion(request.email());
-
-
-
-			throw new CodigoExpiradoException("El código esta expirado, un nuevo codigo fue enviado");
+			throw new CodigoExpiradoException("El código esta expirado");
 		}
 		else {
 			Cliente cliente = (Cliente) codigo.getUsuario();
