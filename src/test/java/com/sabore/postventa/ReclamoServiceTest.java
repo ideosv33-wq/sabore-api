@@ -48,6 +48,7 @@ import com.sabore.support.ClienteBuilder;
 import com.sabore.support.LocalBuilder;
 import com.sabore.support.PedidoBuilder;
 import com.sabore.support.ReclamoBuilder;
+import com.sabore.usuario.NotificacionService;
 import com.sabore.usuario.UsuarioRepository;
 import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.local.Local;
@@ -61,6 +62,7 @@ class ReclamoServiceTest {
 	@Mock private UsuarioRepository usuarioRepository;
 	@Mock private PedidoRepository pedidoRepository;
 	@Mock private LocalRepository localRepository;
+	@Mock private NotificacionService notificacionService;
 
 	@InjectMocks private ReclamoService reclamoService;
 
@@ -108,6 +110,7 @@ class ReclamoServiceTest {
 		assertThat(response.getEstadoReclamo()).isEqualTo(EstadoReclamo.EN_ESPERA);
 		assertThat(response.getNombreCliente()).isEqualTo("Juan");
 		verify(reclamoRepository).save(any(Reclamo.class));
+		verify(notificacionService).notifyNuevoReclamoLocal(LOCAL_EMAIL, PEDIDO_ID);
 	}
 
 	@Test

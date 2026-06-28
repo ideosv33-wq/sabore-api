@@ -4,15 +4,18 @@
 package com.sabore.service;
 
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.Properties;
 
 import com.sabore.usuario.NotificacionService;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import com.sabore.usuario.UsuarioRepository;
 import com.sabore.usuario.CodigoActivacionRepository;
@@ -26,10 +29,10 @@ class NotificacionServiceTest {
 
 	@Mock
 	private UsuarioRepository usuarioRepository;
-	
+
 	@Mock
 	private CodigoActivacionRepository codigoActivacionRepository;
-	
+
 	@Mock
 	private JavaMailSender mailSender;
 
@@ -41,27 +44,31 @@ class NotificacionServiceTest {
 	}
 
 	@Test
-	void notifyResolucionSolicitud_whenAprobado_sendsFromConfiguredUsername() {
+	void notifyResolucionSolicitud_whenAprobado_sendsFromConfiguredUsername() throws Exception {
+		MimeMessage mime = freshMime();
+		when(mailSender.createMimeMessage()).thenReturn(mime);
+
 		notificacionService.notifyResolucionSolicitud("local@example.com", EstadoSolicitud.APROBADO);
 
-		SimpleMailMessage message = captureSentMessage();
-		org.assertj.core.api.Assertions.assertThat(message.getFrom()).isEqualTo(MAIL_FROM);
-		org.assertj.core.api.Assertions.assertThat(message.getTo()).containsExactly("local@example.com");
-		org.assertj.core.api.Assertions.assertThat(message.getSubject()).contains("aprobado");
+		verify(mailSender).send(mime);
+		org.assertj.core.api.Assertions.assertThat(mime.getFrom()[0].toString()).isEqualTo(MAIL_FROM);
+		org.assertj.core.api.Assertions.assertThat(mime.getAllRecipients()[0].toString()).isEqualTo("local@example.com");
+		org.assertj.core.api.Assertions.assertThat(mime.getSubject()).contains("aprobado");
 	}
 
 	@Test
-	void notifyResolucionSolicitud_whenRechazado_sendsRejectionSubject() {
+	void notifyResolucionSolicitud_whenRechazado_sendsRejectionSubject() throws Exception {
+		MimeMessage mime = freshMime();
+		when(mailSender.createMimeMessage()).thenReturn(mime);
+
 		notificacionService.notifyResolucionSolicitud("local@example.com", EstadoSolicitud.RECHAZADO);
 
-		SimpleMailMessage message = captureSentMessage();
-		org.assertj.core.api.Assertions.assertThat(message.getFrom()).isEqualTo(MAIL_FROM);
-		org.assertj.core.api.Assertions.assertThat(message.getSubject()).contains("Resolución");
+		verify(mailSender).send(mime);
+		org.assertj.core.api.Assertions.assertThat(mime.getFrom()[0].toString()).isEqualTo(MAIL_FROM);
+		org.assertj.core.api.Assertions.assertThat(mime.getSubject()).contains("Resolución");
 	}
 
-	private SimpleMailMessage captureSentMessage() {
-		ArgumentCaptor<SimpleMailMessage> captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
-		verify(mailSender).send(captor.capture());
-		return captor.getValue();
+	private MimeMessage freshMime() {
+		return new MimeMessage(Session.getInstance(new Properties()));
 	}
 }
