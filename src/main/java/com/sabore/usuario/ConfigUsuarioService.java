@@ -25,10 +25,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.sabore.enums.ClienteDelLocalOrdenamiento;
 import com.sabore.enums.Departamento;
+import com.sabore.enums.RangoPedidos;
 import com.sabore.enums.Rol;
 import com.sabore.exception.CiYaExisteException;
 import com.sabore.exception.UsuarioNotFoundException;
+import com.sabore.pedido.PedidoRepository;
 import com.sabore.usuario.administrador.ClienteAdministradorResponse;
 import com.sabore.usuario.administrador.FilterClienteAdministradorDTO;
 import com.sabore.usuario.administrador.FilterLocalAdministradorDTO;
@@ -37,6 +40,7 @@ import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.cliente.ClienteResponse;
 import com.sabore.usuario.cliente.UpdateClienteRequest;
+import com.sabore.usuario.local.ClienteDelLocalResponse;
 import com.sabore.usuario.local.Local;
 import com.sabore.usuario.local.LocalRepository;
 import com.sabore.util.ImagenArchivoSupport;
@@ -52,6 +56,7 @@ public class ConfigUsuarioService {
 	private final ClienteRepository clienteRepository;
 	private final LocalRepository localRepository;
 	private final UsuarioRepository usuarioRepository;
+	private final PedidoRepository pedidoRepository;
 	private final ImagenArchivoSupport imagenArchivoSupport;
 	private final PasswordEncoder passwordEncoder;
 	private final RoutingAPIsService routingAPIsService;
@@ -62,6 +67,7 @@ public class ConfigUsuarioService {
 			ClienteRepository clienteRepository,
 			LocalRepository localRepository,
 			UsuarioRepository usuarioRepository,
+			PedidoRepository pedidoRepository,
 			ImagenArchivoSupport imagenArchivoSupport,
 			PasswordEncoder passwordEncoder,
 			RoutingAPIsService routingAPIsService,
@@ -70,6 +76,7 @@ public class ConfigUsuarioService {
 		this.clienteRepository = clienteRepository;
 		this.localRepository = localRepository;
 		this.usuarioRepository = usuarioRepository;
+		this.pedidoRepository = pedidoRepository;
 		this.imagenArchivoSupport = imagenArchivoSupport;
 		this.passwordEncoder = passwordEncoder;
 		this.routingAPIsService = routingAPIsService;
@@ -208,6 +215,37 @@ public class ConfigUsuarioService {
 		Specification<Local> spec = buildLocalSpecification(criteria);
 		return localRepository.findAll(spec, pageable)
 				.map(local -> LocalAdministradorResponse.from(local, incluirFoto, imagenArchivoSupport));
+	}
+
+	@Transactional(readOnly = true)
+	public Page<ClienteDelLocalResponse> getClientesDelLocal(
+			String principalEmail,
+			Departamento departamento,
+			RangoPedidos rango,
+			ClienteDelLocalOrdenamiento orden,
+			Pageable pageable) {
+		String email = principalEmail.trim().toLowerCase();
+		Usuario usuario = usuarioRepository
+				.findByEmail(email)
+				.orElseThrow(() -> new UsuarioNotFoundException("Local no encontrado: " + email));
+		if (usuario.getRol() != Rol.LOCAL || !(usuario instanceof Local local)) {
+			throw new AccessDeniedException("Solo un local puede acceder a este recurso");
+		}
+
+		String departamentoFiltro = departamento != null ? departamento.name() : "";
+		long min = -1L;
+		long max = Integer.MAX_VALUE;
+		if (rango != null) {
+			switch (rango) {
+				case HASTA_5 -> max = 5L;
+				case MAS_DE_5 -> min = 5L;
+				case MAS_DE_20 -> min = 20L;
+			}
+		}
+		ClienteDelLocalOrdenamiento ordenFiltro = orden != null ? orden : ClienteDelLocalOrdenamiento.NOMBRE_ASC;
+
+		return pedidoRepository.findClientesDelLocal(
+				local.getId(), departamentoFiltro, min, max, ordenFiltro, pageable);
 	}
 
 	private Cliente getClienteByEmailOrDeny(String principalEmail) {
