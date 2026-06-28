@@ -2,9 +2,8 @@
 # Carga datos de prueba usando endpoints REST de Sabore API.
 #
 # PostgreSQL solo vía docker exec (contenedor sabore-db):
-#   - sembrar códigos de verificación (codigo_verificacion; sin SMTP)
+#   - marcar clientes verificados (el código lo genera /registrar-cliente; ya no hay /verificar-usuario)
 #   - marcar pedidos ENTREGADO (sin endpoint de entrega)
-#   - desverificar clientes seed (c-noverificado)
 #   - chequeos operativos de esquema / usuarios existentes
 #
 # Bloqueo de cuentas vía API (JWT admin):
@@ -764,19 +763,6 @@ EOF
   http_request POST "/registrar-local" "200" "" "$tmp" "multipart" "" "${SEED_AVATARES_DIR}/avatar-local.jpg" >/dev/null
 }
 
-# Inserta un código de verificación en BD (equivalente a /mail-verificacion sin enviar correo).
-sembrar_codigo_verificacion() {
-  local email="$1" esc uid token
-  esc="$(sql_escape "$email")"
-  uid="$(usuario_id_sql "$email")"
-  [[ -n "$uid" ]] || die "No se encontró usuario para sembrar código: $email"
-  token="$(printf '%06d' $(( RANDOM % 1000000 )))"
-  psql_query "DELETE FROM codigo_verificacion WHERE usuario_id = ${uid};" >/dev/null
-  psql_query "INSERT INTO codigo_verificacion (token, expiracion, usuario_id)
-    VALUES ('${token}', NOW() + INTERVAL '15 minutes', ${uid});" >/dev/null
-  echo "$token"
-}
-
 usuario_id_por_email() {
   local rol="$1"
   local email="$2"
@@ -996,20 +982,9 @@ crear_pedido_con_estado() {
 
 verificar_cliente() {
   local email="$1"
-  local codigo tmp
-  codigo="$(sembrar_codigo_verificacion "$email")"
-  tmp="$(mktemp "$TMPDIR_SEED/verificar.XXXXXX.json")"
-  cat >"$tmp" <<EOF
-{"email":"$(json_escape "$email")","codigo":"$(json_escape "$codigo")"}
-EOF
-  http_request POST "/verificar-usuario" "200" "" "$tmp" >/dev/null
-}
-
-desverificar_cliente() {
-  local email="$1"
   local esc
   esc="$(sql_escape "$email")"
-  psql_query "UPDATE clientes SET verificado = false WHERE id = (SELECT id FROM usuarios WHERE email = '${esc}');" \
+  psql_query "UPDATE clientes SET verificado = true WHERE id = (SELECT id FROM usuarios WHERE email = '${esc}');" \
     >/dev/null
 }
 
@@ -1343,12 +1318,12 @@ seed_favoritos_quick() {
   SEED_FAVORITOS_COUNT=3
 }
 
-seed_calificaciones_reclamos_quick() {
+seed_calificaciones_quick() {
   local email_c_hab email_local_a email_local_b email_local_c
   local token_c_hab token_local_a token_local_b token_local_c
   local local_a_id local_b_id local_c_id c_hab_id
-  local pedido_b_entregado_id pedido_c_entregado_id pedido_en_espera_local_b_id
-  local reclamo_id tmp body
+  local pedido_b_entregado_id pedido_c_entregado_id
+  local tmp
   local esc_c_hab esc_local_b esc_local_c
 
   email_c_hab="$(build_email "c-habilitado")"
@@ -1378,14 +1353,12 @@ seed_calificaciones_reclamos_quick() {
 
   tmp="$(mktemp "$TMPDIR_SEED/cal.XXXXXX.json")"
 
-  # ── Calificaciones local-a (ya tiene pedido ENTREGADO) ────────────
   printf '{"puntaje":5,"comentario":"Excelente comida y muy buena atencion"}' >"$tmp"
   http_request POST "/calificacion/local/${local_a_id}" "200" "$token_c_hab" "$tmp" >/dev/null
 
   printf '{"puntaje":4,"comentario":"Cliente puntual y muy amable con el repartidor"}' >"$tmp"
   http_request POST "/calificacion/cliente/${c_hab_id}" "200" "$token_local_a" "$tmp" >/dev/null
 
-  # ── Calificaciones local-b ────────────────────────────────────────
   pedido_b_entregado_id="$(psql_query "SELECT p.id FROM pedidos p
     JOIN usuarios lu ON lu.id = p.local_id
     JOIN usuarios cu ON cu.id = p.cliente_id
@@ -1400,7 +1373,6 @@ seed_calificaciones_reclamos_quick() {
   printf '{"puntaje":5,"comentario":"Siempre puntual y muy agradable con el repartidor"}' >"$tmp"
   http_request POST "/calificacion/cliente/${c_hab_id}" "200" "$token_local_b" "$tmp" >/dev/null
 
-  # ── Calificaciones local-c ────────────────────────────────────────
   pedido_c_entregado_id="$(psql_query "SELECT p.id FROM pedidos p
     JOIN usuarios lu ON lu.id = p.local_id
     JOIN usuarios cu ON cu.id = p.cliente_id
@@ -1415,7 +1387,27 @@ seed_calificaciones_reclamos_quick() {
   printf '{"puntaje":4,"comentario":"Buen cliente sin inconvenientes en la entrega"}' >"$tmp"
   http_request POST "/calificacion/cliente/${c_hab_id}" "200" "$token_local_c" "$tmp" >/dev/null
 
-  # ── Reclamo 1: PROCESADO en local-a ──────────────────────────────
+  SEED_CALIFICACIONES_COUNT=6
+}
+
+seed_reclamos_quick() {
+  local email_c_hab email_local_a email_local_b
+  local token_c_hab token_local_a token_local_b
+  local pedido_en_espera_local_b_id reclamo_id tmp body esc_local_b esc_c_hab
+
+  email_c_hab="$(build_email "c-habilitado")"
+  email_local_a="$(build_email "l-aprobado-hab-disp")"
+  email_local_b="$(build_email "l-aprobado-hab-disp-2")"
+  esc_c_hab="$(sql_escape "$email_c_hab")"
+  esc_local_b="$(sql_escape "$email_local_b")"
+
+  login "/login" "$email_c_hab"
+  token_c_hab="$LOGIN_LAST_TOKEN"
+  login "/login-local" "$email_local_a"
+  token_local_a="$LOGIN_LAST_TOKEN"
+
+  tmp="$(mktemp "$TMPDIR_SEED/reclamo.XXXXXX.json")"
+
   printf '{"idPedido":%s,"motivo":"El pedido demora mas de lo indicado"}' \
     "$SEED_QUICK_PEDIDO_EN_ESPERA_ID" >"$tmp"
   body="$(http_request POST "/clientes/yo/reclamos" "200" "$token_c_hab" "$tmp")"
@@ -1424,7 +1416,6 @@ seed_calificaciones_reclamos_quick() {
   printf '{"estadoReclamo":"PROCESADO","respuestaLocal":"Pedido en camino, disculpe la demora"}' >"$tmp"
   http_request PUT "/reclamos/${reclamo_id}/estado" "200" "$token_local_a" "$tmp" >/dev/null
 
-  # ── Reclamo 2: EN_ESPERA en local-b (pedido distinto al ENTREGADO) ─
   pedido_en_espera_local_b_id="$(psql_query "SELECT p.id FROM pedidos p
     JOIN usuarios lu ON lu.id = p.local_id
     JOIN usuarios cu ON cu.id = p.cliente_id
@@ -1438,11 +1429,10 @@ seed_calificaciones_reclamos_quick() {
     "$pedido_en_espera_local_b_id" >"$tmp"
   http_request POST "/clientes/yo/reclamos" "200" "$token_c_hab" "$tmp" >/dev/null
 
-  SEED_CALIFICACIONES_COUNT=6
   SEED_RECLAMOS_COUNT=2
 }
 
-seed_calificaciones_reclamos() {
+seed_calificaciones() {
   local -a slugs_locales=(
     "l-aprobado-hab-disp"
     "l-aprobado-hab-nodisp"
@@ -1505,7 +1495,20 @@ seed_calificaciones_reclamos() {
     http_request POST "/calificacion/cliente/${c_hab_id}" "200" "$token_local" "$tmp" >/dev/null
   done
 
+  SEED_CALIFICACIONES_COUNT=8
+}
+
+seed_reclamos() {
+  local email_c_hab token_c_hab esc_c_hab tmp
   local esc_local_a email_local_a token_local_a pedido_en_espera_a reclamo_id body
+  local esc_local_b email_local_b pedido_en_espera_b
+
+  email_c_hab="$(build_email "c-habilitado")"
+  esc_c_hab="$(sql_escape "$email_c_hab")"
+  login "/login" "$email_c_hab"
+  token_c_hab="$LOGIN_LAST_TOKEN"
+  tmp="$(mktemp "$TMPDIR_SEED/reclamo.XXXXXX.json")"
+
   email_local_a="$(build_email "l-aprobado-hab-disp")"
   esc_local_a="$(sql_escape "$email_local_a")"
   login "/login-local" "$email_local_a"
@@ -1526,7 +1529,6 @@ seed_calificaciones_reclamos() {
   printf '{"estadoReclamo":"PROCESADO","respuestaLocal":"Pedido en camino disculpe la demora"}' >"$tmp"
   http_request PUT "/reclamos/${reclamo_id}/estado" "200" "$token_local_a" "$tmp" >/dev/null
 
-  local esc_local_b email_local_b pedido_en_espera_b
   email_local_b="$(build_email "l-aprobado-hab-nodisp")"
   esc_local_b="$(sql_escape "$email_local_b")"
 
@@ -1541,7 +1543,6 @@ seed_calificaciones_reclamos() {
   printf '{"idPedido":%s,"motivo":"Recibi el pedido equivocado"}' "$pedido_en_espera_b" >"$tmp"
   http_request POST "/clientes/yo/reclamos" "200" "$token_c_hab" "$tmp" >/dev/null
 
-  SEED_CALIFICACIONES_COUNT=8
   SEED_RECLAMOS_COUNT=2
 }
 
@@ -1863,7 +1864,9 @@ print_resumen() {
   printf '  \033[90m%s\033[0m\n\n' "$sep"
   local extra_counts=""
   [[ "$SEED_CALIFICACIONES_COUNT" -gt 0 ]] && \
-    extra_counts=" · \033[1m${SEED_CALIFICACIONES_COUNT}\033[0m calificaciones · \033[1m${SEED_RECLAMOS_COUNT}\033[0m reclamos"
+    extra_counts="${extra_counts} · \033[1m${SEED_CALIFICACIONES_COUNT}\033[0m calificaciones"
+  [[ "$SEED_RECLAMOS_COUNT" -gt 0 ]] && \
+    extra_counts="${extra_counts} · \033[1m${SEED_RECLAMOS_COUNT}\033[0m reclamos"
   printf "  \033[32m✓\033[0m  Seed completado · \033[1m%d\033[0m clientes · \033[1m%d\033[0m locales · \033[1m%d\033[0m platos · \033[1m%d\033[0m promociones · \033[1m%d\033[0m pedidos${extra_counts}\n\n" \
     "$total_clientes" "$total_locales" "$total_platos" "$total_promociones" "$SEED_PEDIDOS_COUNT"
 }
@@ -1881,9 +1884,9 @@ main() {
   require_docker_running
 
   if [[ -n "$QUICK_MODE" ]]; then
-    _PASO_TOTAL=8   # admin + cliente + 3 locales + pedidos + favoritos + calificaciones/reclamos
+    _PASO_TOTAL=9   # admin + cliente + 3 locales + pedidos + favoritos + calificaciones + reclamos
   else
-    _PASO_TOTAL=22  # admin + 4 clientes + 14 locales + pedidos + calificaciones/reclamos + finalizar
+    _PASO_TOTAL=23  # admin + 4 clientes + 14 locales + pedidos + calificaciones + reclamos + bloquear
   fi
 
   TMPDIR_SEED="$(mktemp -d)"
@@ -1940,11 +1943,17 @@ main() {
     seed_favoritos_quick
     paso_ok "${SEED_FAVORITOS_COUNT} favoritos"
 
-    # ── Calificaciones y reclamos (quick) ────────────────────────────
-    ui_seccion "Calificaciones y reclamos"
-    spinner_start "Creando calificaciones y reclamos..."
-    seed_calificaciones_reclamos_quick
-    paso_ok "${SEED_CALIFICACIONES_COUNT} calificaciones · ${SEED_RECLAMOS_COUNT} reclamos"
+    # ── Calificaciones (quick) ───────────────────────────────────────
+    ui_seccion "Calificaciones"
+    spinner_start "Creando calificaciones..."
+    seed_calificaciones_quick
+    paso_ok "${SEED_CALIFICACIONES_COUNT} calificaciones"
+
+    # ── Reclamos (quick) ─────────────────────────────────────────────
+    ui_seccion "Reclamos"
+    spinner_start "Creando reclamos..."
+    seed_reclamos_quick
+    paso_ok "${SEED_RECLAMOS_COUNT} reclamos"
 
   else
 
@@ -1999,17 +2008,23 @@ main() {
     asegurar_pedidos_minimos
     paso_ok "${SEED_PEDIDOS_COUNT} pedidos"
 
-    # ── Calificaciones y reclamos (completo) ─────────────────────────
-    ui_seccion "Calificaciones y reclamos"
-    spinner_start "Creando calificaciones y reclamos..."
-    seed_calificaciones_reclamos
-    paso_ok "${SEED_CALIFICACIONES_COUNT} calificaciones · ${SEED_RECLAMOS_COUNT} reclamos"
+    # ── Calificaciones (completo) ────────────────────────────────────
+    ui_seccion "Calificaciones"
+    spinner_start "Creando calificaciones..."
+    seed_calificaciones
+    paso_ok "${SEED_CALIFICACIONES_COUNT} calificaciones"
 
-    # ── Bloqueo y desverificación final ──────────────────────────────
-    ui_seccion "Finalizar cuentas cliente"
-    spinner_start "Bloquear y desverificar"
+    # ── Reclamos (completo) ──────────────────────────────────────────
+    ui_seccion "Reclamos"
+    spinner_start "Creando reclamos..."
+    seed_reclamos
+    paso_ok "${SEED_RECLAMOS_COUNT} reclamos"
+
+    # ── Bloqueo final de clientes seed ───────────────────────────────
+    ui_seccion "Bloquear clientes seed"
+    spinner_start "Bloqueando cuentas..."
     finalizar_cuentas_cliente
-    paso_ok "c-bloqueado bloqueado · c-noverificado desverificado"
+    paso_ok "c-bloqueado · c-bloqueado-noverificado"
 
   fi
 
