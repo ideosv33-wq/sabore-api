@@ -164,7 +164,7 @@ public class LocalService {
 
         Cliente cliente = getClienteConCoordenadas(email);
 
-		Object[] wrapper = localRepository.getLocalId(idLocal, EstadoLocal.HABILITADO)
+		Object[] wrapper = localRepository.getLocalId(idLocal, EstadoLocal.HABILITADO, TipoCalificacion.CLIENTE_A_LOCAL)
 				.orElseThrow(() -> new LocalNotFoundException("Local no encontrado"));
 
         if (wrapper.length == 0) {

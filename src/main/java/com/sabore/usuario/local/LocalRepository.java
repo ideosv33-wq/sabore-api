@@ -8,6 +8,7 @@ import java.util.Set;
 
 import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.MetodoPago;
+import com.sabore.enums.TipoCalificacion;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -43,11 +44,13 @@ public interface LocalRepository extends JpaRepository<Local, Long>, JpaSpecific
 			"AVG(c.valor), COUNT(c.id) " +
 			"FROM Local l LEFT JOIN l.calificaciones c ON c.tipo = com.sabore.enums.TipoCalificacion.CLIENTE_A_LOCAL " +
 			"WHERE l.id = :idLocal AND l.estaHabilitado = :estado " +
+			"AND c.tipo = :tipoCalificacion " +
 			"GROUP BY l.id, l.nombre, l.direccion.departamento, l.direccion.localidad, " +
 			"l.direccion.calle, l.direccion.numero, l.direccion.apto, " +
 			"l.estaDisponible, l.precioKM, l.rangoKM, l.comision, l.fotoPath")
 	Optional<Object[]> getLocalId(
 			@Param("idLocal") Long idLocal,
-			@Param("estado") EstadoLocal estado);
+			@Param("estado") EstadoLocal estado,
+			@Param("tipoCalificacion") TipoCalificacion tipoCalificacion);
 
 }

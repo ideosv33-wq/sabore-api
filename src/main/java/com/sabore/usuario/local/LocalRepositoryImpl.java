@@ -3,6 +3,7 @@
     import com.sabore.enums.DisponibilidadLocal;
     import com.sabore.enums.EstadoLocal;
     import com.sabore.enums.EstadoUsuario;
+    import com.sabore.enums.TipoCalificacion;
     import jakarta.persistence.EntityManager;
     import jakarta.persistence.PersistenceContext;
     import org.springframework.data.domain.Page;
@@ -18,8 +19,9 @@
 
         @PersistenceContext
         private EntityManager em;
+        private static final TipoCalificacion tipoCalificacion = TipoCalificacion.CLIENTE_A_LOCAL;
 
-        static final String SELECT =
+        private static final String SELECT =
                 "SELECT new com.sabore.usuario.local.SimpleLocalDTO(" +
                         "l.id, l.nombre, u.fotoPath, l.rangoKM, l.precioKM, l.estaDisponible, " +
                         "l.direccion.departamento, l.direccion.localidad, l.direccion.calle, " +
@@ -43,6 +45,7 @@
                 "WHERE l.estaHabilitado = :habilitado " +
                         "AND l.estado = :estadoCuenta " +
                         "AND (:estaDisponible IS NULL OR l.estaDisponible = :estaDisponible) " +
+                        "AND c.tipo = :tipoCalificacion " +
                         "AND (6371 * acos(cos(radians(:lat)) * cos(radians(l.direccion.lat)) * cos(radians(l.direccion.lon) - radians(:lon)) + sin(radians(:lat)) * sin(radians(l.direccion.lat)))) " +
                         "<= (CASE WHEN :dentroDeAlcance = false THEN 15.0 ELSE l.rangoKM END) " +
                         "AND (" +
@@ -84,6 +87,7 @@
 
             var query = em.createQuery(queryStr, SimpleLocalDTO.class)
                     .setParameter("nombre", filtro.getNombre())
+                    .setParameter("tipoCalificacion", tipoCalificacion)
                     .setParameter("estaDisponible", disponibilidadLocal)
                     .setParameter("habilitado", EstadoLocal.HABILITADO)
                     .setParameter("estadoCuenta", EstadoUsuario.HABILITADO)
