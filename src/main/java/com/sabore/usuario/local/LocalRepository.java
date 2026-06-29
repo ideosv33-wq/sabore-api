@@ -44,7 +44,7 @@ public interface LocalRepository extends JpaRepository<Local, Long>, JpaSpecific
 			"AVG(c.valor), COUNT(c.id) " +
 			"FROM Local l LEFT JOIN l.calificaciones c ON c.tipo = com.sabore.enums.TipoCalificacion.CLIENTE_A_LOCAL " +
 			"WHERE l.id = :idLocal AND l.estaHabilitado = :estado " +
-			"AND c.tipo = :tipoCalificacion " +
+			"AND (c.tipo IS NULL OR c.tipo = :tipoCalificacion)  " +
 			"GROUP BY l.id, l.nombre, l.direccion.departamento, l.direccion.localidad, " +
 			"l.direccion.calle, l.direccion.numero, l.direccion.apto, " +
 			"l.estaDisponible, l.precioKM, l.rangoKM, l.comision, l.fotoPath")

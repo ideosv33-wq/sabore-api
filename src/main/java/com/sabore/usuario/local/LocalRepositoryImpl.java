@@ -45,7 +45,7 @@
                 "WHERE l.estaHabilitado = :habilitado " +
                         "AND l.estado = :estadoCuenta " +
                         "AND (:estaDisponible IS NULL OR l.estaDisponible = :estaDisponible) " +
-                        "AND c.tipo = :tipoCalificacion " +
+                        "AND (c.tipo IS NULL OR c.tipo = :tipoCalificacion) " +
                         "AND (6371 * acos(cos(radians(:lat)) * cos(radians(l.direccion.lat)) * cos(radians(l.direccion.lon) - radians(:lon)) + sin(radians(:lat)) * sin(radians(l.direccion.lat)))) " +
                         "<= (CASE WHEN :dentroDeAlcance = false THEN 15.0 ELSE l.rangoKM END) " +
                         "AND (" +
