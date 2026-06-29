@@ -49,12 +49,16 @@ public class SecurityConfig {
 				.contentTypeOptions(Customizer.withDefaults())
 				.frameOptions(frame -> frame.deny()));
 		http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
-		http.authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+		http.authorizeHttpRequests(auth -> auth
+				.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 				.requestMatchers(HttpMethod.POST, "/login", "/login-local", "/login-admin").permitAll()
 				.requestMatchers(HttpMethod.POST, "/clientes").permitAll()
 				.requestMatchers(HttpMethod.GET, "/locales/*/foto").permitAll()
+				.requestMatchers(HttpMethod.PATCH, "/locales/password", "/locales/password/recovery").permitAll()
+				.requestMatchers(HttpMethod.PATCH, "/clientes/yo/password", "/clientes/yo/password/recovery").permitAll()
 				.requestMatchers("/clientes/**", "/locales/**", "/administradores/**", "/categorias", "/categorias/**")
-				.authenticated().anyRequest().permitAll());
+				.authenticated()
+				.anyRequest().permitAll());
 		http.formLogin(AbstractHttpConfigurer::disable);
 		http.httpBasic(AbstractHttpConfigurer::disable);
 		http.exceptionHandling(ex -> ex
@@ -79,7 +83,6 @@ public class SecurityConfig {
 		}
 		configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 		configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
-		// Bearer en header Authorization; sin cookies de sesión (SessionCreationPolicy.STATELESS).
 		configuration.setAllowCredentials(false);
 		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
 		source.registerCorsConfiguration("/**", configuration);
