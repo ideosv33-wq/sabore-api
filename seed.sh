@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # Carga datos de prueba usando endpoints REST de Sabore API.
 #
-# PostgreSQL solo vía docker exec (contenedor sabore-db):
-#   - marcar clientes verificados (el código lo genera /registrar-cliente; ya no hay /verificar-usuario)
-#   - marcar pedidos ENTREGADO (sin endpoint de entrega)
-#   - chequeos operativos de esquema / usuarios existentes
+# PostgreSQL solo vía docker exec (contenedor sabore-db) para lecturas:
+#   - SELECT código de verificación (POST /verificar-usuario)
+#   - SELECT conteos idempotencia / reporte
 #
 # Bloqueo de cuentas vía API (JWT admin):
 #   GET /administradores/clientes|locales?email=… → id
 #   PUT /administradores/usuarios/{id}/bloquear
 #
 # Prerrequisitos: bash, curl, docker, contenedor sabore-db corriendo,
-# API levantada, APP_TOMTOM_API_KEY válida en .env.
+# API levantada, APP_TOMTOM_API_KEY con créditos en .env (si no hay cuota,
+# el script aborta con un mensaje detallado antes de registrar usuarios).
 #
 # Uso:
 #   ./seed.sh --env .env
-#   ./seed.sh --email mauricio@gmail.com --env .env
+#   ./seed.sh --env .env --quick
 
 set -euo pipefail
 
@@ -238,7 +238,7 @@ SEED_PLATOS_MENU_MINI=(
   "Chocotorta casera|Galletas de chocolate, dulce de leche y crema|180|6|true"
 )
 
-# Nombres y apellidos para clientes habilitados extra (modo completo, c-habilitado-2…61).
+# Nombres y apellidos para clientes habilitados extra (modo completo, c-habilitado-2…59).
 SEED_NOMBRES_CLIENTES=(
   "Agustina" "Bruno" "Camila" "Diego" "Elena" "Facundo" "Gabriela" "Hernán"
   "Inés" "Joaquín" "Karina" "Leandro" "Mariana" "Nicolás" "Olivia" "Pablo"
@@ -309,32 +309,40 @@ SEED_DIRECCIONES_MVD=(
   "Paso de la Arena|Av. Giannattasio|8100" "Paso de la Arena|Calle 17|3456"
   "Centro|Calle Landrad|2340"
   "Cordón|Calle Jackson|1180" "Cordón|Calle Durazno|1650"
+  "Centro|Calle Ejido|1320" "Centro|Calle Mercedes|1088"
+  "Centro|Calle Yi|1232" "Centro|Calle Andes|1290"
+  "Centro|Calle Paraguay|1285"
 )
 
-# Claves normalizadas (calle|numero) ya reservadas por clientes/locales seed fijos.
+# Claves normalizadas (calle|numero) ya reservadas por clientes/locales seed fijos (4+9).
 SEED_DIRECCIONES_USADAS=(
   "18 de julio|1360" "colonia|925" "ejido|1414" "andes|1365"
-  "soriano|1198" "ejido|1320" "cerrito|620" "mercedes|1088"
-  "paraguay|1478" "yi|1232" "gaboto|1267" "andes|1290"
   "bartolomé mitre|1340" "soriano|1056" "andes|1421" "maldonado|1120"
-  "paraguay|1285" "julio césar|1425"
+  "julio césar|1425" "soriano|1198" "cerrito|620" "paraguay|1478" "gaboto|1267"
 )
 
-SEED_CLIENTES_HABILITADOS_EXTRA=60
+SEED_CLIENTES_HABILITADOS_EXTRA=58
 
-# Locales que reciben pedidos seed (mapa de calor).
-SEED_LOCALES_PEDIDOS_FULL=(
-  "l-aprobado-hab-disp"
-  "l-aprobado-hab-disp-2"
-  "l-aprobado-hab-disp-3"
-  "l-aprobado-hab-nodisp"
-  "l-aprobado-bloq-disp"
-  "l-aprobado-bloq-nodisp"
+# Catálogo declarativo de locales: slug:solicitud:bloqueado:disp:vinculos:quick
+# solicitud = pendiente|aprobado|rechazado; bloqueado/disp/vinculos/quick = true|false
+SEED_LOCALES=(
+  "l-aprobado-hab-disp:aprobado:false:true:true:true"
+  "l-aprobado-hab-disp-2:aprobado:false:true:true:true"
+  "l-aprobado-hab-disp-3:aprobado:false:true:true:true"
+  "l-aprobado-hab-nodisp:aprobado:false:false:true:true"
+  "l-aprobado-bloq-nodisp:aprobado:true:false:true:false"
+  "l-pendiente-hab-nodisp:pendiente:false:false:false:false"
+  "l-pendiente-bloq-nodisp:pendiente:true:false:false:false"
+  "l-rechazado-hab-nodisp:rechazado:false:false:false:false"
+  "l-rechazado-bloq-nodisp:rechazado:true:false:false:false"
 )
-SEED_LOCALES_PEDIDOS_QUICK=(
-  "l-aprobado-hab-disp"
-  "l-aprobado-hab-disp-2"
-  "l-aprobado-hab-disp-3"
+
+# Catálogo declarativo de clientes base: slug:verificado:bloqueado:vinculos:quick
+SEED_CLIENTES=(
+  "c-habilitado:true:false:true:true"
+  "c-noverificado:false:false:false:false"
+  "c-bloqueado:true:true:true:false"
+  "c-bloqueado-noverificado:false:true:false:false"
 )
 
 SEED_PLATOS_DISP_MIN=5
@@ -361,8 +369,6 @@ SEED_COMENTARIOS_CALIF_LOCAL=(
   "Muy claro con las indicaciones de entrega"
 )
 
-EMAIL_BASE=""
-USE_PLUS_EMAIL=""
 SEED_EMAIL_DOMAIN="sabore.com"
 ENV_FILE=""
 BASE_URL=""
@@ -381,8 +387,7 @@ SEED_PROMOCIONES_COUNT=0
 SEED_FAVORITOS_COUNT=0
 QUICK_MODE=""
 SEED_PLATOS_IMAGES=()
-SEED_NOMBRES_SHUF=()
-SEED_APELLIDOS_SHUF=()
+SEED_PARES_NOMBRE_APELLIDO=()
 SEED_DIRS_SHUF=()
 SEED_DIRS_SHUF_IDX=0
 
@@ -449,9 +454,8 @@ Opciones obligatorias:
 
 Opciones:
   --quick                Seed mínimo: c-habilitado, 3 locales APROBADO+HABILITADO+
-                         DISPONIBLE (30 platos c/u) y pedidos solo en l-aprobado-hab-disp.
+                         DISPONIBLE (30 platos c/u) y pedidos solo en locales con vínculos.
                          Ideal para desarrollo rápido.
-  --email EMAIL          Email base para plus-addressing (default: <slug>@sabore.com)
   --base-url URL         API base (default: APP_BASE_URL del .env o http://localhost:8080)
   --admin-email EMAIL         Admin (default: APP_ADMIN_EMAIL o admin@sabore.com)
   --admin-initial-password P  Contraseña actual del admin para el primer login
@@ -474,11 +478,6 @@ trap cleanup EXIT
 parse_args() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --email)
-        EMAIL_BASE="${2:-}"
-        USE_PLUS_EMAIL=1
-        shift 2
-        ;;
       --env)
         ENV_FILE="${2:-}"
         shift 2
@@ -534,11 +533,6 @@ env_get() {
 }
 
 load_config() {
-  if [[ -n "$USE_PLUS_EMAIL" ]]; then
-    EMAIL_BASE="$(echo "$EMAIL_BASE" | tr '[:upper:]' '[:lower:]' | xargs)"
-    [[ "$EMAIL_BASE" == *@* ]] || die "Email base inválido: $EMAIL_BASE"
-  fi
-
   BASE_URL="${BASE_URL:-$(env_get APP_BASE_URL http://localhost:8080)}"
   BASE_URL="${BASE_URL%/}"
 
@@ -632,23 +626,186 @@ problem_detail() {
   fi
 }
 
-build_email() {
-  local slug="$1"
-  if [[ -n "$USE_PLUS_EMAIL" ]]; then
-    local local_part="${EMAIL_BASE%@*}"
-    local domain="${EMAIL_BASE#*@}"
-    echo "${local_part}+${slug}@${domain}"
-  else
-    echo "${slug}@${SEED_EMAIL_DOMAIN}"
+_TOMTOM_SIN_CREDITOS_CACHE=""
+
+tomtom_sin_creditos() {
+  local key query body
+  if [[ "$_TOMTOM_SIN_CREDITOS_CACHE" == "si" ]]; then
+    return 0
+  fi
+  if [[ "$_TOMTOM_SIN_CREDITOS_CACHE" == "no" ]]; then
+    return 1
+  fi
+  key="$(env_get APP_TOMTOM_API_KEY "")"
+  if [[ -z "$key" ]]; then
+    _TOMTOM_SIN_CREDITOS_CACHE="no"
+    return 1
+  fi
+  query="$(url_encode "18 de Julio 1360, Montevideo, Uruguay")"
+  body="$(MSYS_NO_PATHCONV=1 curl -sS --max-time 15 \
+    "https://api.tomtom.com/search/2/geocode/${query}.json?key=${key}&countrySet=UY&limit=1" \
+    2>/dev/null || true)"
+  if [[ "$body" == *InsufficientFunds* ]]; then
+    _TOMTOM_SIN_CREDITOS_CACHE="si"
+    return 0
+  fi
+  _TOMTOM_SIN_CREDITOS_CACHE="no"
+  return 1
+}
+
+texto_tomtom_sin_creditos() {
+  cat <<'EOF'
+TomTom Search API sin créditos (respuesta InsufficientFunds).
+La API geocodifica cada dirección al registrar; sin créditos devuelve HTTP 422
+«La dirección no fue encontrada» aunque la calle sea válida.
+
+Qué podés hacer:
+  · Renovar o ampliar el plan en https://developer.tomtom.com/user/me/apps
+  · Verificar que APP_TOMTOM_API_KEY en el .env de la API tenga cuota disponible
+  · Revisar en los logs de sabore-app la respuesta JSON de TomTom si el fallo persiste
+EOF
+}
+
+die_fallo_registro_direccion() {
+  local operacion="$1"
+  local detalle
+  detalle="$(problem_detail "$HTTP_LAST_BODY")"
+  if registro_fallo_es_direccion && tomtom_sin_creditos; then
+    die "${operacion} → ${detalle}
+
+$(texto_tomtom_sin_creditos)"
+  fi
+  die "${operacion} → ${detalle}"
+}
+
+assert_creditos_tomtom() {
+  if tomtom_sin_creditos; then
+    die "TomTom Search API sin créditos. Abortando seed antes de registrar usuarios.
+
+$(texto_tomtom_sin_creditos)"
   fi
 }
 
+build_email() {
+  echo "${1}@${SEED_EMAIL_DOMAIN}"
+}
+
 seed_email_namespace() {
-  if [[ -n "$USE_PLUS_EMAIL" ]]; then
-    echo "$EMAIL_BASE"
+  echo "$SEED_EMAIL_DOMAIN"
+}
+
+# ── Catálogo seed (SEED_LOCALES / SEED_CLIENTES) ────────────────────
+
+seed_local_entry() {
+  local slug="$1" entry s
+  for entry in "${SEED_LOCALES[@]}"; do
+    IFS=: read -r s _ _ _ _ _ <<<"$entry"
+    if [[ "$s" == "$slug" ]]; then
+      echo "$entry"
+      return 0
+    fi
+  done
+  die "Local no definido en SEED_LOCALES: $slug"
+}
+
+seed_local_field() {
+  local slug="$1" field="$2" entry
+  local s solicitud bloqueado disp vinculos quick
+  entry="$(seed_local_entry "$slug")"
+  IFS=: read -r s solicitud bloqueado disp vinculos quick <<<"$entry"
+  case "$field" in
+    solicitud) echo "$solicitud" ;;
+    bloqueado) echo "$bloqueado" ;;
+    disp) echo "$disp" ;;
+    vinculos) echo "$vinculos" ;;
+    quick) echo "$quick" ;;
+    *) die "Campo de local desconocido: $field" ;;
+  esac
+}
+
+seed_cliente_entry() {
+  local slug="$1" entry s
+  for entry in "${SEED_CLIENTES[@]}"; do
+    IFS=: read -r s _ _ _ _ <<<"$entry"
+    if [[ "$s" == "$slug" ]]; then
+      echo "$entry"
+      return 0
+    fi
+  done
+  return 1
+}
+
+seed_cliente_field() {
+  local slug="$1" field="$2" entry
+  local s verificado bloqueado vinculos quick
+  if [[ "$slug" =~ ^c-habilitado-[0-9]+$ ]]; then
+    verificado=true
+    bloqueado=false
+    vinculos=true
+    quick=false
   else
-    echo "$SEED_EMAIL_DOMAIN"
+    entry="$(seed_cliente_entry "$slug")" || die "Cliente no definido en SEED_CLIENTES: $slug"
+    IFS=: read -r s verificado bloqueado vinculos quick <<<"$entry"
   fi
+  case "$field" in
+    verificado) echo "$verificado" ;;
+    bloqueado) echo "$bloqueado" ;;
+    vinculos) echo "$vinculos" ;;
+    quick) echo "$quick" ;;
+    *) die "Campo de cliente desconocido: $field" ;;
+  esac
+}
+
+seed_locales_catalog() {
+  local entry slug quick_flag
+  for entry in "${SEED_LOCALES[@]}"; do
+    IFS=: read -r slug _ _ _ _ quick_flag <<<"$entry"
+    if [[ -n "$QUICK_MODE" ]]; then
+      [[ "$quick_flag" == "true" ]] && echo "$slug"
+    else
+      echo "$slug"
+    fi
+  done
+}
+
+seed_clientes_catalog() {
+  local entry slug quick_flag
+  for entry in "${SEED_CLIENTES[@]}"; do
+    IFS=: read -r slug _ _ _ quick_flag <<<"$entry"
+    if [[ -n "$QUICK_MODE" ]]; then
+      [[ "$quick_flag" == "true" ]] && echo "$slug"
+    else
+      echo "$slug"
+    fi
+  done
+  if [[ -z "$QUICK_MODE" ]]; then
+    local i
+    for i in $(seq 2 $((SEED_CLIENTES_HABILITADOS_EXTRA + 1))); do
+      echo "c-habilitado-${i}"
+    done
+  fi
+}
+
+locales_pedidos_seed() {
+  local entry slug vinculos quick_flag
+  for entry in "${SEED_LOCALES[@]}"; do
+    IFS=: read -r slug _ _ _ vinculos quick_flag <<<"$entry"
+    [[ "$vinculos" == "true" ]] || continue
+    if [[ -n "$QUICK_MODE" ]]; then
+      [[ "$quick_flag" == "true" ]] || continue
+    fi
+    echo "$slug"
+  done
+}
+
+clientes_con_pedidos_seed() {
+  local slug
+  while IFS= read -r slug; do
+    [[ -z "$slug" ]] && continue
+    [[ "$(seed_cliente_field "$slug" verificado)" == "true" ]] || continue
+    [[ "$(seed_cliente_field "$slug" vinculos)" == "true" ]] || continue
+    build_email "$slug"
+  done < <(seed_clientes_catalog)
 }
 
 hash_num() {
@@ -656,27 +813,6 @@ hash_num() {
 }
 
 SAMPLE_RESULT=()
-
-locales_pedidos_seed() {
-  if [[ -n "$QUICK_MODE" ]]; then
-    printf '%s\n' "${SEED_LOCALES_PEDIDOS_QUICK[@]}"
-  else
-    printf '%s\n' "${SEED_LOCALES_PEDIDOS_FULL[@]}"
-  fi
-}
-
-clientes_con_pedidos_seed() {
-  if [[ -n "$QUICK_MODE" ]]; then
-    build_email "c-habilitado"
-    return
-  fi
-  build_email "c-habilitado"
-  build_email "c-bloqueado"
-  local i
-  for i in $(seq 2 $((SEED_CLIENTES_HABILITADOS_EXTRA + 1))); do
-    build_email "c-habilitado-${i}"
-  done
-}
 
 clientes_con_al_menos_un_pedido() {
   local email count esc
@@ -690,81 +826,17 @@ clientes_con_al_menos_un_pedido() {
   done < <(clientes_con_pedidos_seed)
 }
 
-coords_cliente_sql() {
-  local email="$1" esc
-  esc="$(sql_escape "$email")"
-  psql_query "SELECT COALESCE(lat::text, '') || '|' || COALESCE(lon::text, '')
-    FROM clientes c JOIN usuarios u ON u.id = c.id WHERE u.email = '${esc}';"
-}
-
-coords_local_sql() {
-  local email="$1" esc
-  esc="$(sql_escape "$email")"
-  psql_query "SELECT COALESCE(lat::text, '') || '|' || COALESCE(lon::text, '')
-    FROM locales l JOIN usuarios u ON u.id = l.id WHERE u.email = '${esc}';"
-}
-
-haversine_km() {
-  awk -v lat1="$1" -v lon1="$2" -v lat2="$3" -v lon2="$4" '
-  BEGIN {
-    PI = 3.141592653589793
-    rlat1 = lat1 * PI / 180
-    rlat2 = lat2 * PI / 180
-    dlat = (lat2 - lat1) * PI / 180
-    dlon = (lon2 - lon1) * PI / 180
-    a = sin(dlat / 2) ^ 2 + cos(rlat1) * cos(rlat2) * sin(dlon / 2) ^ 2
-    c = 2 * atan2(sqrt(a), sqrt(1 - a))
-    printf "%.6f", 6371 * c
-  }'
-}
-
 cantidad_pedidos_par() {
-  local email="$1" slug="$2"
-  local email_local coords_cli coords_loc lat1 lon1 lat2 lon2 dist_km base jitter cant
-
-  email_local="$(build_email "$slug")"
-  coords_cli="$(coords_cliente_sql "$email")"
-  coords_loc="$(coords_local_sql "$email_local")"
-
-  if [[ -z "$coords_cli" || -z "$coords_loc" || "$coords_cli" == "|" || "$coords_loc" == "|" ]]; then
-    echo 0
-    return
-  fi
-  IFS='|' read -r lat1 lon1 <<<"$coords_cli"
-  IFS='|' read -r lat2 lon2 <<<"$coords_loc"
-
-  dist_km="$(haversine_km "$lat1" "$lon1" "$lat2" "$lon2")"
-
-  if awk -v d="$dist_km" 'BEGIN { exit (d > 12 ? 0 : 1) }'; then
-    echo 0
-    return
-  fi
-
-  base="$(awk -v d="$dist_km" 'BEGIN {
-    if (d <= 2) print 4
-    else if (d <= 5) print 3
-    else if (d <= 10) print 2
-    else print 1
-  }')"
-  jitter=$(( $(hash_num "${email}:${slug}") % 3 ))
-  cant=$(( base - jitter ))
-  (( cant < 0 )) && cant=0
-  (( cant > 5 )) && cant=5
-  echo "$cant"
+  local slug_cli="$1" slug_loc="$2"
+  echo $(( $(hash_num "${slug_cli}:${slug_loc}") % 9 ))
 }
 
-estado_pedido_seed() {
-  local email="$1" slug="$2" idx="$3"
-  local h=$(( $(hash_num "${email}:${slug}:${idx}") % 100 ))
-  if (( h < 85 )); then
-    echo "ENTREGADO"
-  elif (( h < 90 )); then
-    echo "EN_ESPERA"
-  elif (( h < 95 )); then
-    echo "CANCELADO"
-  else
-    echo "RECHAZADO"
-  fi
+pedido_estado_sql() {
+  psql_query "SELECT estado_pedido FROM pedidos WHERE id = ${1};"
+}
+
+par_key() {
+  echo "${1}|${2}"
 }
 
 platos_pedidos_cliente_sql() {
@@ -854,7 +926,21 @@ asegurar_pedido_entregado_par() {
     WHERE cu.email = '${esc_cli}' AND lu.email = '${esc_loc}'
     ORDER BY p.id LIMIT 1;")"
   [[ -n "$pedido_id" ]] || die "Sin pedido para calificar: ${email_cli} en ${email_local}"
-  marcar_pedido_entregado "$pedido_id"
+  local estado token_local token_cli
+  estado="$(psql_query "SELECT estado_pedido FROM pedidos WHERE id = ${pedido_id};")"
+  login "/login-local" "$email_local"
+  token_local="$LOGIN_LAST_TOKEN"
+  login "/login" "$email_cli"
+  token_cli="$LOGIN_LAST_TOKEN"
+  case "$estado" in
+    EN_ESPERA)
+      accept_pedido "$token_local" "$pedido_id" 30
+      confirmar_entrega_pedido "$token_cli" "$pedido_id"
+      ;;
+    ENVIADO) confirmar_entrega_pedido "$token_cli" "$pedido_id" ;;
+    ENTREGADO) ;;
+    *) die "Estado inesperado para entrega (${estado}): pedido ${pedido_id}" ;;
+  esac
 }
 
 puntaje_calificacion_seed() {
@@ -894,20 +980,50 @@ rut_from_slug() {
 nombre_local_por_slug() {
   case "$1" in
     l-pendiente-hab-nodisp) echo "El Fogón Criollo" ;;
-    l-pendiente-hab-disp) echo "La Pasiva del Prado" ;;
     l-pendiente-bloq-nodisp) echo "Parrilla Don Horacio" ;;
-    l-pendiente-bloq-disp) echo "Café Montevideo" ;;
     l-rechazado-hab-nodisp) echo "Sushi del Puerto" ;;
-    l-rechazado-hab-disp) echo "Pizzería Bella Vista" ;;
     l-rechazado-bloq-nodisp) echo "Empanadas del Sur" ;;
-    l-rechazado-bloq-disp) echo "Barrio Chino Express" ;;
     l-aprobado-hab-disp) echo "Chivito y Cía" ;;
     l-aprobado-hab-nodisp) echo "La Cocina de Ana" ;;
-    l-aprobado-bloq-disp) echo "Parrilla El Tano" ;;
     l-aprobado-bloq-nodisp) echo "Rincón Vegano" ;;
     l-aprobado-hab-disp-2) echo "Don Bistró" ;;
     l-aprobado-hab-disp-3) echo "Sabores del Río" ;;
     *) die "Nombre seed no definido para local: $1" ;;
+  esac
+}
+
+direccion_local_por_slug() {
+  case "$1" in
+    l-pendiente-hab-nodisp) echo "Soriano|1198" ;;
+    l-pendiente-bloq-nodisp) echo "Cerrito|620" ;;
+    l-rechazado-hab-nodisp) echo "Paraguay|1478" ;;
+    l-rechazado-bloq-nodisp) echo "Gaboto|1267" ;;
+    l-aprobado-hab-disp) echo "Bartolomé Mitre|1340" ;;
+    l-aprobado-hab-disp-2) echo "Soriano|1056" ;;
+    l-aprobado-hab-disp-3) echo "Andes|1421" ;;
+    l-aprobado-hab-nodisp) echo "Maldonado|1120" ;;
+    l-aprobado-bloq-nodisp) echo "Julio César|1425" ;;
+    *) die "Dirección seed no definida para local: $1" ;;
+  esac
+}
+
+direccion_cliente_por_slug() {
+  case "$1" in
+    c-habilitado) echo "18 de Julio|1360" ;;
+    c-noverificado) echo "Colonia|925" ;;
+    c-bloqueado) echo "Ejido|1414" ;;
+    c-bloqueado-noverificado) echo "Andes|1365" ;;
+    *) die "Dirección seed no definida para cliente: $1" ;;
+  esac
+}
+
+nombre_apellido_cliente_por_slug() {
+  case "$1" in
+    c-habilitado) echo "Lucas|Fernandez" ;;
+    c-noverificado) echo "Valentina|Rodriguez" ;;
+    c-bloqueado) echo "Martin|Gonzalez" ;;
+    c-bloqueado-noverificado) echo "Sofia|Pereira" ;;
+    *) die "Nombre seed no definido para cliente: $1" ;;
   esac
 }
 
@@ -932,6 +1048,38 @@ append_result() {
   local email="$1" rol="$2" estado="$3" verificado="$4" solicitud="$5" habilitado="$6" disponible="$7" platos="$8" promociones="$9"
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
     "$email" "$rol" "$estado" "$verificado" "$solicitud" "$habilitado" "$disponible" "$platos" "$promociones" >>"$RESULT_FILE"
+}
+
+result_set_fields() {
+  local email="$1"
+  shift
+  local tmp line email_col patch field val idx
+  local -a cols
+  tmp="$(mktemp "$TMPDIR_SEED/result.XXXXXX")"
+  while IFS=$'\t' read -r line; do
+    email_col="${line%%$'\t'*}"
+    if [[ "$email_col" == "$email" ]]; then
+      IFS=$'\t' read -ra cols <<<"$line"
+      for patch in "$@"; do
+        field="${patch%%=*}"
+        val="${patch#*=}"
+        case "$field" in
+          estado) idx=2 ;;
+          verificado) idx=3 ;;
+          solicitud) idx=4 ;;
+          habilitado) idx=5 ;;
+          disponible) idx=6 ;;
+          platos) idx=7 ;;
+          promociones) idx=8 ;;
+          *) die "Campo de reporte desconocido: ${field}" ;;
+        esac
+        cols[$idx]="$val"
+      done
+      line="$(IFS=$'\t'; echo "${cols[*]}")"
+    fi
+    printf '%s\n' "$line" >>"$tmp"
+  done <"$RESULT_FILE"
+  mv "$tmp" "$RESULT_FILE"
 }
 
 http_request() {
@@ -1048,7 +1196,7 @@ EOF
 
 registrar_cliente() {
   try_registrar_cliente "$@" \
-    || die "POST /registrar-cliente → $(problem_detail "$HTTP_LAST_BODY")"
+    || die_fallo_registro_direccion "POST /registrar-cliente"
 }
 
 try_registrar_cliente() {
@@ -1094,14 +1242,20 @@ EOF
 }
 
 registrar_local() {
+  try_registrar_local "$@" \
+    || die_fallo_registro_direccion "POST /registrar-local"
+}
+
+try_registrar_local() {
   local email="$1"
   local slug="$2"
   local rut="$3"
   local calle="$4"
   local numero="$5"
-  local nombre razon tmp
+  local nombre razon tmp url response http_code body rango_km
   nombre="$(nombre_local_por_slug "$slug")"
   razon="${nombre} SRL"
+  rango_km=$(( 5 + RANDOM % 6 ))
   tmp="$(mktemp "$TMPDIR_SEED/local.XXXXXX.json")"
   cat >"$tmp" <<EOF
 {
@@ -1120,12 +1274,23 @@ registrar_local() {
   "nombreBanco": "BROU",
   "cuentaBancaria": "1234567890",
   "metodosDePago": ["DEBITO", "CREDITO", "EFECTIVO", "MERCADO_PAGO"],
-  "rangoKM": 5,
+  "rangoKM": ${rango_km},
   "precioKM": 25.5,
   "descripcion": "Descripcion gastronomica de prueba para ${slug}"
 }
 EOF
-  http_request POST "/registrar-local" "200" "" "$tmp" "multipart" "" "${SEED_AVATARES_DIR}/avatar-local.jpg" >/dev/null
+  url="${BASE_URL}/registrar-local"
+  response="$(MSYS_NO_PATHCONV=1 curl -sS -w "\n%{http_code}" -X POST "$url" \
+    -F "datos=@${tmp};type=application/json" \
+    -F "imagen=@${SEED_AVATARES_DIR}/avatar-local.jpg;type=image/jpeg")"
+  http_code="${response##*$'\n'}"
+  body="${response%$'\n'$http_code}"
+  if [[ "$http_code" != "200" ]]; then
+    HTTP_LAST_BODY="$body"
+    return 1
+  fi
+  HTTP_LAST_BODY="$body"
+  return 0
 }
 
 usuario_id_por_email() {
@@ -1163,19 +1328,62 @@ desbloquear_usuario() {
     "application/json" "incluirFoto=false" >/dev/null
 }
 
-solicitud_id_por_email() {
-  local email="$1"
-  local esc
-  esc="$(sql_escape "$email")"
-  psql_query "SELECT s.id FROM solicitudes s JOIN locales l ON s.local_id = l.id JOIN usuarios u ON u.id = l.id WHERE u.email = '${esc}' LIMIT 1;"
+json_solicitud_id_por_email() {
+  local json="$1" target="$2"
+  local esc chunk id found
+  esc="$(json_escape "$target")"
+  json="${json#[}"
+  json="${json%]}"
+  json="${json//\},\{/\}\n\{}"
+  while IFS= read -r chunk; do
+    [[ -z "$chunk" ]] && continue
+    found="$(echo "$chunk" | sed -n "s/.*\"email\":\"${esc}\".*/1/p")"
+    if [[ "$found" == "1" ]]; then
+      id="$(json_num_field "$chunk" "id")"
+      [[ -n "$id" ]] && echo "$id" && return 0
+    fi
+  done <<<"$json"
+  return 1
 }
 
-resolver_solicitud_id() {
-  local email="$1"
-  local id
-  id="$(solicitud_id_por_email "$email")"
+codigo_verificacion_cliente() {
+  local email="$1" esc
+  esc="$(sql_escape "$email")"
+  psql_query "SELECT cv.token FROM codigo_verificacion cv
+    JOIN usuarios u ON cv.usuario_id = u.id
+    WHERE u.email = '${esc}';"
+}
+
+verificar_cliente_api() {
+  local email="$1" codigo tmp
+  codigo="$(codigo_verificacion_cliente "$email")"
+  [[ -n "$codigo" ]] || die "No hay código de verificación para $email"
+  tmp="$(mktemp "$TMPDIR_SEED/verificar.XXXXXX.json")"
+  cat >"$tmp" <<EOF
+{"email":"$(json_escape "$email")","codigo":"$(json_escape "$codigo")"}
+EOF
+  http_request POST "/verificar-usuario" "200" "" "$tmp" >/dev/null
+}
+
+resolver_solicitud_api() {
+  local email="$1" body id
+  body="$(http_request GET "/locales/solicitudes" "200" "$ADMIN_TOKEN" "" "application/json" \
+    "estado=PENDIENTE")"
+  id="$(json_solicitud_id_por_email "$body" "$email")"
   [[ -n "$id" ]] || die "No se encontró solicitud PENDIENTE para $email"
   echo "$id"
+}
+
+accept_pedido() {
+  local token_local="$1" pedido_id="$2" demora="${3:-30}"
+  http_request POST "/locales/yo/pedidos/${pedido_id}/accept" "200" "$token_local" "" \
+    "application/json" "demoraEstimada=${demora}" >/dev/null
+}
+
+confirmar_entrega_pedido() {
+  local token_cliente="$1" pedido_id="$2"
+  http_request POST "/clientes/yo/pedidos/${pedido_id}/confirmar-entrega" "200" "$token_cliente" \
+    >/dev/null
 }
 
 crear_plato() {
@@ -1277,10 +1485,36 @@ EOF
   json_num_field "$body" "pedidoId"
 }
 
-local_id_desde_login() {
-  local email="$1"
-  login "/login-local" "$email"
-  json_num_field "$HTTP_LAST_BODY" "id"
+calificar_local_api() {
+  local token_cli="$1" local_id="$2" puntaje="$3" comentario="$4" tmp
+  tmp="$(mktemp "$TMPDIR_SEED/calif-local.XXXXXX.json")"
+  printf '{"puntaje":%s,"comentario":"%s"}' "$puntaje" "$(json_escape "$comentario")" >"$tmp"
+  http_request POST "/calificacion/local/${local_id}" "200" "$token_cli" "$tmp" >/dev/null
+}
+
+calificar_cliente_api() {
+  local token_local="$1" cliente_id="$2" puntaje="$3" comentario="$4" tmp
+  tmp="$(mktemp "$TMPDIR_SEED/calif-cli.XXXXXX.json")"
+  printf '{"puntaje":%s,"comentario":"%s"}' "$puntaje" "$(json_escape "$comentario")" >"$tmp"
+  http_request POST "/calificacion/cliente/${cliente_id}" "200" "$token_local" "$tmp" >/dev/null
+}
+
+crear_reclamo_api() {
+  local token_cli="$1" pedido_id="$2" motivo="$3" tmp
+  tmp="$(mktemp "$TMPDIR_SEED/reclamo.XXXXXX.json")"
+  printf '{"idPedido":%s,"motivo":"%s"}' "$pedido_id" "$(json_escape "$motivo")" >"$tmp"
+  http_request POST "/clientes/yo/reclamos" "200" "$token_cli" "$tmp" >/dev/null
+}
+
+json_plato_ids_disponibles() {
+  echo "$1" | grep -oE '"id":[0-9]+,"localId"' | sed 's/"id":\([0-9]*\),.*/\1/'
+}
+
+pedidos_en_espera_local_api() {
+  local token="$1" body
+  body="$(http_request GET "/locales/yo/pedidos" "200" "$token" "" "application/json" \
+    "estadoPedido=EN_ESPERA&size=100&page=0")"
+  echo "$body" | grep -oE '"id":[0-9]+,"[Cc]lienteId"' | sed 's/"id":\([0-9]*\),.*/\1/'
 }
 
 platos_disponibles_ids() {
@@ -1312,47 +1546,6 @@ agregar_favorito() {
   http_request POST "/clientes/favoritos" "200" "$token" "" "application/json" "platoId=${plato_id}" >/dev/null
 }
 
-eliminar_favorito() {
-  local token="$1" plato_id="$2"
-  http_request DELETE "/clientes/favoritos" "200" "$token" "" "application/json" "platoId=${plato_id}" >/dev/null
-}
-
-marcar_pedido_entregado() {
-  local pedido_id="$1"
-  [[ -n "$pedido_id" ]] || die "marcar_pedido_entregado: falta pedido_id"
-  psql_query "UPDATE pedidos SET estado_pedido = 'ENTREGADO' WHERE id = ${pedido_id};" >/dev/null
-}
-
-aplicar_transicion_pedido() {
-  local estado_objetivo="$1"
-  local pedido_id="$2"
-  local token_cliente="$3"
-  local token_local="$4"
-  case "$estado_objetivo" in
-    EN_ESPERA) ;;
-    ENTREGADO) marcar_pedido_entregado "$pedido_id" ;;
-    RECHAZADO) rechazar_pedido "$token_local" "$pedido_id" ;;
-    CANCELADO) cancelar_pedido "$token_cliente" "$pedido_id" ;;
-    *) die "Estado objetivo de pedido desconocido: ${estado_objetivo}" ;;
-  esac
-}
-
-crear_pedido_con_estado() {
-  local token_cli="$1" local_id="$2" plato_id="$3" metodo="$4" estado="$5"
-  local token_local="$6" propina="${7:-0}"
-  local id
-  id="$(crear_pedido_api "$token_cli" "$local_id" "$plato_id" "$metodo" "$propina")"
-  aplicar_transicion_pedido "$estado" "$id" "$token_cli" "$token_local"
-}
-
-verificar_cliente() {
-  local email="$1"
-  local esc
-  esc="$(sql_escape "$email")"
-  psql_query "UPDATE clientes SET verificado = true WHERE id = (SELECT id FROM usuarios WHERE email = '${esc}');" \
-    >/dev/null
-}
-
 seed_platos() {
   local local_token="$1"
   local slug="$2"
@@ -1360,16 +1553,15 @@ seed_platos() {
   case "$slug" in
     l-aprobado-hab-disp) menu=SEED_PLATOS_MENU_A ;;
     l-aprobado-hab-nodisp) menu=SEED_PLATOS_MENU_B ;;
-    l-aprobado-bloq-disp) menu=SEED_PLATOS_MENU_C ;;
     l-aprobado-bloq-nodisp) menu=SEED_PLATOS_MENU_D ;;
     l-aprobado-hab-disp-2) menu=SEED_PLATOS_MENU_E ;;
     l-aprobado-hab-disp-3) menu=SEED_PLATOS_MENU_F ;;
     *) die "Menú seed no definido para local: $slug" ;;
   esac
-  local entry nombre descripcion precio categoria disponible creados=0
+  local entry nombre descripcion precio categoria creados=0
   for entry in "${menu[@]}"; do
-    IFS='|' read -r nombre descripcion precio categoria disponible <<<"$entry"
-    crear_plato "$local_token" "$nombre" "$descripcion" "$precio" "$disponible" "$categoria"
+    IFS='|' read -r nombre descripcion precio categoria _disponible <<<"$entry"
+    crear_plato "$local_token" "$nombre" "$descripcion" "$precio" "true" "$categoria"
     creados=$((creados + 1))
   done
   SEED_PLATOS_COUNT=$creados
@@ -1386,30 +1578,18 @@ seed_platos_minimos() {
 
 seed_cliente() {
   local slug="$1"
-  local verificado_final="$2"
-  local bloqueado_final="${3:-false}"
   local email nombre apellido ci calle numero verif_txt estado_txt
+  local verificado_final bloqueado_final
   email="$(build_email "$slug")"
   ci="$(ci_from_slug "$slug")"
+  verificado_final="$(seed_cliente_field "$slug" verificado)"
+  bloqueado_final="$(seed_cliente_field "$slug" bloqueado)"
 
-  case "$slug" in
-    c-habilitado)
-      nombre="Lucas";     apellido="Fernandez"; calle="18 de Julio"; numero=1360 ;;
-    c-noverificado)
-      nombre="Valentina"; apellido="Rodriguez"; calle="Colonia";     numero=925  ;;
-    c-bloqueado)
-      nombre="Martin";    apellido="Gonzalez";  calle="Ejido";       numero=1414 ;;
-    c-bloqueado-noverificado)
-      nombre="Sofia";     apellido="Pereira";   calle="Andes";       numero=1365 ;;
-    *) die "Nombre seed no definido para cliente: $slug" ;;
-  esac
+  IFS='|' read -r nombre apellido <<<"$(nombre_apellido_cliente_por_slug "$slug")"
+  IFS='|' read -r calle numero <<<"$(direccion_cliente_por_slug "$slug")"
 
   registrar_cliente "$email" "$nombre" "$apellido" "$ci" "$calle" "$numero" "Centro"
   marcar_direccion_usada "$(direccion_key "$calle" "$numero")"
-
-  if [[ "$verificado_final" == "true" ]]; then
-    verificar_cliente "$email"
-  fi
 
   verif_txt="NO"
   [[ "$verificado_final" == "true" ]] && verif_txt="SI"
@@ -1453,41 +1633,18 @@ normalizar_direccion_key() {
 }
 
 verificar_direcciones_seed_definicion() {
-  local -a keys=() key entry calle numero localidad
-  local slug
+  local -a keys=() key slug calle numero localidad entry
 
   for slug in c-habilitado c-noverificado c-bloqueado c-bloqueado-noverificado; do
-    case "$slug" in
-      c-habilitado) calle="18 de Julio"; numero=1360 ;;
-      c-noverificado) calle="Colonia"; numero=925 ;;
-      c-bloqueado) calle="Ejido"; numero=1414 ;;
-      c-bloqueado-noverificado) calle="Andes"; numero=1365 ;;
-    esac
+    IFS='|' read -r calle numero <<<"$(direccion_cliente_por_slug "$slug")"
     keys+=("$(direccion_key "$calle" "$numero")")
   done
 
-  for slug in l-pendiente-hab-nodisp l-pendiente-hab-disp l-pendiente-bloq-nodisp l-pendiente-bloq-disp \
-    l-rechazado-hab-nodisp l-rechazado-hab-disp l-rechazado-bloq-nodisp l-rechazado-bloq-disp \
-    l-aprobado-hab-disp l-aprobado-hab-disp-2 l-aprobado-hab-disp-3 l-aprobado-hab-nodisp \
-    l-aprobado-bloq-disp l-aprobado-bloq-nodisp; do
-    case "$slug" in
-      l-pendiente-hab-nodisp) calle="Soriano"; numero=1198 ;;
-      l-pendiente-hab-disp) calle="Ejido"; numero=1320 ;;
-      l-pendiente-bloq-nodisp) calle="Cerrito"; numero=620 ;;
-      l-pendiente-bloq-disp) calle="Mercedes"; numero=1088 ;;
-      l-rechazado-hab-nodisp) calle="Paraguay"; numero=1478 ;;
-      l-rechazado-hab-disp) calle="Yi"; numero=1232 ;;
-      l-rechazado-bloq-nodisp) calle="Gaboto"; numero=1267 ;;
-      l-rechazado-bloq-disp) calle="Andes"; numero=1290 ;;
-      l-aprobado-hab-disp) calle="Bartolomé Mitre"; numero=1340 ;;
-      l-aprobado-hab-disp-2) calle="Soriano"; numero=1056 ;;
-      l-aprobado-hab-disp-3) calle="Andes"; numero=1421 ;;
-      l-aprobado-hab-nodisp) calle="Maldonado"; numero=1120 ;;
-      l-aprobado-bloq-disp) calle="Paraguay"; numero=1285 ;;
-      l-aprobado-bloq-nodisp) calle="Julio César"; numero=1425 ;;
-    esac
+  while IFS= read -r slug; do
+    [[ -z "$slug" ]] && continue
+    IFS='|' read -r calle numero <<<"$(direccion_local_por_slug "$slug")"
     keys+=("$(direccion_key "$calle" "$numero")")
-  done
+  done < <(seed_locales_catalog)
 
   for entry in "${SEED_DIRECCIONES_MVD[@]}"; do
     IFS='|' read -r localidad calle numero <<<"$entry"
@@ -1502,17 +1659,38 @@ verificar_direcciones_seed_definicion() {
   done
 
   local reservadas=0
-  for key in "${SEED_DIRECCIONES_USADAS[@]}"; do
-    reservadas=$((reservadas + 1))
-    [[ -n "${seen[$key]:-}" ]] \
-      || die "SEED_DIRECCIONES_USADAS desincronizada: ${key} no está en clientes/locales fijos"
-  done
-  [[ "$reservadas" -eq 18 ]] \
-    || die "SEED_DIRECCIONES_USADAS debe tener 18 entradas (tiene ${reservadas})"
+  if [[ -n "$QUICK_MODE" ]]; then
+    local -a fijas_quick=()
+    while IFS= read -r slug; do
+      [[ -z "$slug" ]] && continue
+      if [[ "$slug" == "c-habilitado" ]]; then
+        IFS='|' read -r calle numero <<<"$(direccion_cliente_por_slug "$slug")"
+        fijas_quick+=("$(direccion_key "$calle" "$numero")")
+      fi
+    done < <(seed_clientes_catalog)
+    while IFS= read -r slug; do
+      [[ -z "$slug" ]] && continue
+      IFS='|' read -r calle numero <<<"$(direccion_local_por_slug "$slug")"
+      fijas_quick+=("$(direccion_key "$calle" "$numero")")
+    done < <(seed_locales_catalog)
+    for key in "${fijas_quick[@]}"; do
+      [[ -n "${seen[$key]:-}" ]] \
+        || die "Dirección quick no reservada en catálogo: ${key}"
+    done
+  else
+    for key in "${SEED_DIRECCIONES_USADAS[@]}"; do
+      key="$(normalizar_direccion_key "$key")"
+      reservadas=$((reservadas + 1))
+      [[ -n "${seen[$key]:-}" ]] \
+        || die "SEED_DIRECCIONES_USADAS desincronizada: ${key} no está en clientes/locales fijos"
+    done
+    [[ "$reservadas" -eq 13 ]] \
+      || die "SEED_DIRECCIONES_USADAS debe tener 13 entradas (tiene ${reservadas})"
+  fi
 
   if [[ -z "$QUICK_MODE" ]]; then
     local fijas extras necesarias disponibles
-    fijas=18
+    fijas=13
     extras=$SEED_CLIENTES_HABILITADOS_EXTRA
     necesarias=$((fijas + extras))
     disponibles=${#keys[@]}
@@ -1522,27 +1700,11 @@ verificar_direcciones_seed_definicion() {
 }
 
 seed_email_sql_like_clientes() {
-  if [[ -n "$USE_PLUS_EMAIL" ]]; then
-    local local_part domain esc
-    local_part="${EMAIL_BASE%@*}"
-    domain="${EMAIL_BASE#*@}"
-    esc="$(sql_escape "${local_part}+%@${domain}")"
-    echo "'${esc}'"
-  else
-    echo "'c-%@${SEED_EMAIL_DOMAIN}'"
-  fi
+  echo "'c-%@${SEED_EMAIL_DOMAIN}'"
 }
 
 seed_email_sql_like_locales() {
-  if [[ -n "$USE_PLUS_EMAIL" ]]; then
-    local local_part domain esc
-    local_part="${EMAIL_BASE%@*}"
-    domain="${EMAIL_BASE#*@}"
-    esc="$(sql_escape "${local_part}+%@${domain}")"
-    echo "'${esc}'"
-  else
-    echo "'l-%@${SEED_EMAIL_DOMAIN}'"
-  fi
+  echo "'l-%@${SEED_EMAIL_DOMAIN}'"
 }
 
 verificar_coordenadas_unicas_seed() {
@@ -1590,10 +1752,36 @@ registro_fallo_es_direccion() {
 }
 
 seed_clientes_habilitados_extra_init() {
-  mapfile -t SEED_NOMBRES_SHUF < <(printf '%s\n' "${SEED_NOMBRES_CLIENTES[@]}" | shuf)
-  mapfile -t SEED_APELLIDOS_SHUF < <(printf '%s\n' "${SEED_APELLIDOS_CLIENTES[@]}" | shuf)
+  local -A used_pairs=()
+  local -a _n _a
+  local i j attempt count key nombre apellido
+  count=${#SEED_NOMBRES_CLIENTES[@]}
+
+  used_pairs["Lucas|Fernandez"]=1
+  used_pairs["Valentina|Rodriguez"]=1
+  used_pairs["Martin|Gonzalez"]=1
+  used_pairs["Sofia|Pereira"]=1
+
+  mapfile -t _n < <(printf '%s\n' "${SEED_NOMBRES_CLIENTES[@]}" | shuf)
+  mapfile -t _a < <(printf '%s\n' "${SEED_APELLIDOS_CLIENTES[@]}" | shuf)
   mapfile -t SEED_DIRS_SHUF < <(printf '%s\n' "${SEED_DIRECCIONES_MVD[@]}" | shuf)
   SEED_DIRS_SHUF_IDX=0
+  SEED_PARES_NOMBRE_APELLIDO=()
+
+  for ((i = 0; i < SEED_CLIENTES_HABILITADOS_EXTRA; i++)); do
+    nombre="${_n[$((i % count))]}"
+    j=$(( (i * 17 + 3) % count ))
+    key=""
+    for ((attempt = 0; attempt < count; attempt++)); do
+      apellido="${_a[$(( (j + attempt) % count ))]}"
+      key="${nombre}|${apellido}"
+      [[ -z "${used_pairs[$key]:-}" ]] && break
+      key=""
+    done
+    [[ -n "$key" ]] || die "No se pudo asignar par nombre/apellido único para c-habilitado-$((i + 2))"
+    used_pairs[$key]=1
+    SEED_PARES_NOMBRE_APELLIDO+=("$key")
+  done
 }
 
 seed_clientes_habilitados_extra_one() {
@@ -1605,8 +1793,7 @@ seed_clientes_habilitados_extra_one() {
   slug="c-habilitado-${i}"
   email="$(build_email "$slug")"
   ci="$(ci_from_slug "$slug")"
-  nombre="${SEED_NOMBRES_SHUF[$idx]}"
-  apellido="${SEED_APELLIDOS_SHUF[$idx]}"
+  IFS='|' read -r nombre apellido <<<"${SEED_PARES_NOMBRE_APELLIDO[$idx]}"
   ok=0
   intentos=0
   saltos=0
@@ -1643,316 +1830,476 @@ seed_clientes_habilitados_extra_one() {
     if [[ "$saltos" -ge "$max_saltos" ]]; then
       die "Sin direcciones disponibles para ${email} (pool agotado)"
     fi
+    if registro_fallo_es_direccion && tomtom_sin_creditos; then
+      die "No se pudo registrar ${email} tras ${intentos} intentos de dirección: ${ultimo_error}
+
+$(texto_tomtom_sin_creditos)"
+    fi
     die "No se pudo registrar ${email} tras ${intentos} intentos de dirección: ${ultimo_error}"
   fi
 
-  verificar_cliente "$email"
-  append_result "$email" "CLIENTE" "HABILITADO" "SI" "N/A" "N/A" "N/A" "0" "0"
+  append_result "$email" "CLIENTE" "HABILITADO" "NO" "N/A" "N/A" "N/A" "0" "0"
 }
 
-seed_local() {
-  local slug="$1"
-  local solicitud="$2"
-  local bloqueado="$3"
-  local disp="$4"
-  local email rut calle numero platos=0 promociones=0 local_token solicitud_id
-
-  SEED_PLATOS_COUNT=0
-  SEED_PROMOCIONES_COUNT=0
+cache_local_session() {
+  local slug="$1" email
   email="$(build_email "$slug")"
-  rut="$(rut_from_slug "$slug")"
+  login "/login-local" "$email"
+  SEED_LOCAL_TOKEN_CACHE[$slug]="$LOGIN_LAST_TOKEN"
+  SEED_LOCAL_ID_CACHE[$slug]="$(json_num_field "$HTTP_LAST_BODY" "id")"
+}
 
-  case "$slug" in
-    l-pendiente-hab-nodisp)   calle="Soriano";   numero=1198 ;;
-    l-pendiente-hab-disp)     calle="Ejido";     numero=1320 ;;
-    l-pendiente-bloq-nodisp)  calle="Cerrito"; numero=620 ;;
-    l-pendiente-bloq-disp)    calle="Mercedes";  numero=1088 ;;
-    l-rechazado-hab-nodisp)   calle="Paraguay";  numero=1478 ;;
-    l-rechazado-hab-disp)     calle="Yi";        numero=1232 ;;
-    l-rechazado-bloq-nodisp)  calle="Gaboto";    numero=1267 ;;
-    l-rechazado-bloq-disp)    calle="Andes";     numero=1290 ;;
-    l-aprobado-hab-disp)      calle="Bartolomé Mitre"; numero=1340 ;;
-    l-aprobado-hab-disp-2)    calle="Soriano";   numero=1056 ;;
-    l-aprobado-hab-disp-3)    calle="Andes";     numero=1421 ;;
-    l-aprobado-hab-nodisp)    calle="Maldonado"; numero=1120 ;;
-    l-aprobado-bloq-disp)     calle="Paraguay";  numero=1285 ;;
-    l-aprobado-bloq-nodisp)   calle="Julio César"; numero=1425 ;;
-    *) die "Direccion seed no definida para local: $slug" ;;
+cache_cliente_session() {
+  local slug="$1" email
+  email="$(build_email "$slug")"
+  login "/login" "$email"
+  SEED_CLIENTE_TOKEN_CACHE[$slug]="$LOGIN_LAST_TOKEN"
+  SEED_CLIENTE_ID_CACHE[$slug]="$(json_num_field "$HTTP_LAST_BODY" "id")"
+}
+
+preparar_local_para_pedidos() {
+  local slug="$1" email="$2" local_token
+  if [[ "$(seed_local_field "$slug" bloqueado)" == "true" ]]; then
+    desbloquear_usuario "LOCAL" "$email"
+  fi
+  login "/login-local" "$email"
+  local_token="$LOGIN_LAST_TOKEN"
+  asegurar_platos_disponibles_para_pedidos "$email"
+  http_request PUT "/locales/yo/disponibilidad/activar" "200" "$local_token" >/dev/null
+}
+
+pedidos_par_ids() {
+  local key="$1"
+  echo "${SEED_PEDIDOS_POR_PAR[$key]:-}"
+}
+
+pedidos_par_count() {
+  local key="$1" ids
+  ids="$(pedidos_par_ids "$key")"
+  [[ -z "$ids" ]] && echo 0 && return
+  echo "$ids" | wc -w | tr -d ' '
+}
+
+pedidos_par_add() {
+  local key="$1" id="$2"
+  if [[ -z "${SEED_PEDIDOS_POR_PAR[$key]:-}" ]]; then
+    SEED_PEDIDOS_POR_PAR[$key]="$id"
+  else
+    SEED_PEDIDOS_POR_PAR[$key]+=" $id"
+  fi
+}
+
+pedidos_par_first_en_espera() {
+  local key="$1" id estado
+  for id in $(pedidos_par_ids "$key"); do
+    estado="$(pedido_estado_sql "$id")"
+    [[ "$estado" == "EN_ESPERA" ]] && echo "$id" && return 0
+  done
+  return 1
+}
+
+pedidos_par_first_entregable() {
+  local key="$1" id estado
+  for id in $(pedidos_par_ids "$key"); do
+    estado="$(pedido_estado_sql "$id")"
+    case "$estado" in
+      EN_ESPERA|ENVIADO) echo "$id" && return 0 ;;
+    esac
+  done
+  for id in $(pedidos_par_ids "$key"); do
+    estado="$(pedido_estado_sql "$id")"
+    [[ "$estado" == "ENTREGADO" ]] && echo "$id" && return 0
+  done
+  return 1
+}
+
+entregar_pedido_par() {
+  local slug_cli="$1" slug_loc="$2" pedido_id="$3"
+  local token_cli token_local
+  token_cli="${SEED_CLIENTE_TOKEN_CACHE[$slug_cli]:-}"
+  token_local="${SEED_LOCAL_TOKEN_CACHE[$slug_loc]:-}"
+  [[ -n "$token_cli" && -n "$token_local" ]] || die "Sesión faltante para entregar ${slug_cli}@${slug_loc}"
+  case "$(pedido_estado_sql "$pedido_id")" in
+    EN_ESPERA)
+      accept_pedido "$token_local" "$pedido_id" 30
+      confirmar_entrega_pedido "$token_cli" "$pedido_id"
+      ;;
+    ENVIADO) confirmar_entrega_pedido "$token_cli" "$pedido_id" ;;
+    ENTREGADO) ;;
+    *) die "Pedido ${pedido_id} no entregable desde $(pedido_estado_sql "$pedido_id")" ;;
   esac
-
-  registrar_local "$email" "$slug" "$rut" "$calle" "$numero"
-  marcar_direccion_usada "$(direccion_key "$calle" "$numero")"
-
-  if [[ "$solicitud" == "rechazado" || "$solicitud" == "aprobado" ]]; then
-    solicitud_id="$(resolver_solicitud_id "$email")"
-    if [[ "$solicitud" == "rechazado" ]]; then
-      http_request PUT "/locales/solicitudes/${solicitud_id}/rechazar" "200" "$ADMIN_TOKEN" >/dev/null
-    else
-      http_request PUT "/locales/solicitudes/${solicitud_id}/aprobar" "200" "$ADMIN_TOKEN" >/dev/null
-      login "/login-local" "$email"
-      local_token="$LOGIN_LAST_TOKEN"
-      if [[ "$disp" == "true" ]]; then
-        http_request PUT "/locales/yo/disponibilidad/activar" "200" "$local_token" >/dev/null
-      fi
-      seed_platos "$local_token" "$slug"
-      platos=$SEED_PLATOS_COUNT
-    fi
-  fi
-
-  if [[ "$bloqueado" == "true" ]]; then
-    bloquear_usuario "LOCAL" "$email"
-  fi
-
-  if [[ "$solicitud" == "aprobado" && "$bloqueado" != "true" && "$disp" == "true" && $platos -gt 0 ]]; then
-    login "/login-local" "$email"
-    seed_promociones_local "$LOGIN_LAST_TOKEN"
-    promociones=$SEED_PROMOCIONES_COUNT
-  fi
-
-  local estado_txt solicitud_txt disponible_txt
-  if [[ "$bloqueado" == "true" ]]; then estado_txt="BLOQUEADO"; else estado_txt="HABILITADO"; fi
-  solicitud_txt="$(uppercase "$solicitud")"
-  if [[ "$solicitud" == "aprobado" && "$disp" == "true" ]]; then disponible_txt="SI"; else disponible_txt="NO"; fi
-  append_result "$email" "LOCAL" "$estado_txt" "N/A" "$solicitud_txt" "$estado_txt" "$disponible_txt" "$platos" "$promociones"
 }
 
-preparar_locales_para_pedidos_mapa() {
-  local slug email
-  while IFS= read -r slug; do
-    [[ -z "$slug" ]] && continue
-    email="$(build_email "$slug")"
-    preparar_local_para_pedidos "$slug" "$email"
-  done < <(locales_pedidos_seed)
-}
-
-restaurar_locales_tras_pedidos_mapa() {
-  local slug email
-  while IFS= read -r slug; do
-    [[ -z "$slug" ]] && continue
-    email="$(build_email "$slug")"
-    restaurar_local_tras_pedidos "$slug" "$email"
-  done < <(locales_pedidos_seed)
-}
-
-seed_pedidos_mapa_calor() {
+seed_pedidos_crear() {
   local -a locales clientes
-  local email_cli token_cli slug_local email_local local_id token_local
-  local n i plato_id metodo estado
-  local -a metodos=(EFECTIVO DEBITO CREDITO EFECTIVO DEBITO)
-  declare -A LOCAL_ID_CACHE LOCAL_TOKEN_CACHE
+  local slug_cli slug_loc email_cli email_local token_cli local_id token_local
+  local n i plato_id metodo key
+  local -a metodos=(EFECTIVO DEBITO CREDITO)
+  declare -gA SEED_PEDIDOS_POR_PAR SEED_LOCAL_ID_CACHE SEED_LOCAL_TOKEN_CACHE
+  declare -gA SEED_CLIENTE_ID_CACHE SEED_CLIENTE_TOKEN_CACHE
+  SEED_PEDIDOS_POR_PAR=()
+  SEED_LOCAL_ID_CACHE=()
+  SEED_LOCAL_TOKEN_CACHE=()
+  SEED_CLIENTE_ID_CACHE=()
+  SEED_CLIENTE_TOKEN_CACHE=()
 
   mapfile -t locales < <(locales_pedidos_seed)
   mapfile -t clientes < <(clientes_con_pedidos_seed)
 
-  preparar_locales_para_pedidos_mapa
+  for slug_local in "${locales[@]}"; do
+    [[ -z "$slug_local" ]] && continue
+    email_local="$(build_email "$slug_local")"
+    preparar_local_para_pedidos "$slug_local" "$email_local"
+    cache_local_session "$slug_local"
+  done
 
   SEED_PEDIDOS_COUNT=0
-  for email_cli in "${clientes[@]}"; do
-    [[ -z "$email_cli" ]] && continue
-    login "/login" "$email_cli"
-    token_cli="$LOGIN_LAST_TOKEN"
+  for slug_cli in $(seed_clientes_catalog); do
+    [[ -z "$slug_cli" ]] && continue
+    [[ "$(seed_cliente_field "$slug_cli" verificado)" == "true" ]] || continue
+    [[ "$(seed_cliente_field "$slug_cli" vinculos)" == "true" ]] || continue
+    cache_cliente_session "$slug_cli"
+    token_cli="${SEED_CLIENTE_TOKEN_CACHE[$slug_cli]}"
 
     for slug_local in "${locales[@]}"; do
-      n="$(cantidad_pedidos_par "$email_cli" "$slug_local")"
+      [[ -z "$slug_local" ]] && continue
+      n="$(cantidad_pedidos_par "$slug_cli" "$slug_local")"
       [[ "$n" -eq 0 ]] && continue
-
-      email_local="$(build_email "$slug_local")"
-      if [[ -z "${LOCAL_ID_CACHE[$slug_local]:-}" ]]; then
-        login "/login-local" "$email_local"
-        LOCAL_TOKEN_CACHE[$slug_local]="$LOGIN_LAST_TOKEN"
-        LOCAL_ID_CACHE[$slug_local]="$(json_num_field "$HTTP_LAST_BODY" "id")"
-      fi
-      local_id="${LOCAL_ID_CACHE[$slug_local]}"
-      token_local="${LOCAL_TOKEN_CACHE[$slug_local]}"
+      key="$(par_key "$slug_cli" "$slug_local")"
+      local_id="${SEED_LOCAL_ID_CACHE[$slug_local]}"
+      token_local="${SEED_LOCAL_TOKEN_CACHE[$slug_local]}"
 
       for ((i = 0; i < n; i++)); do
         plato_id="$(platos_disponibles_ids "$token_local" $((i % 10)))"
         metodo="${metodos[$((i % ${#metodos[@]}))]}"
-        estado="$(estado_pedido_seed "$email_cli" "$slug_local" "$i")"
-        crear_pedido_con_estado "$token_cli" "$local_id" "$plato_id" "$metodo" "$estado" \
-          "$token_local" 0
+        pedidos_par_add "$key" "$(crear_pedido_api "$token_cli" "$local_id" "$plato_id" "$metodo" 0)"
         SEED_PEDIDOS_COUNT=$(( SEED_PEDIDOS_COUNT + 1 ))
       done
     done
   done
+}
 
+seed_pedidos_cancelar() {
+  local slug_cli slug_loc key pedido_id token_cli total
+  for slug_cli in $(seed_clientes_catalog); do
+    [[ -z "$slug_cli" ]] && continue
+    [[ "$(seed_cliente_field "$slug_cli" verificado)" == "true" ]] || continue
+    [[ "$(seed_cliente_field "$slug_cli" vinculos)" == "true" ]] || continue
+    token_cli="${SEED_CLIENTE_TOKEN_CACHE[$slug_cli]}"
+    for slug_local in $(locales_pedidos_seed); do
+      [[ -z "$slug_local" ]] && continue
+      key="$(par_key "$slug_cli" "$slug_local")"
+      total="$(pedidos_par_count "$key")"
+      (( total > 2 )) || continue
+      pedido_id="$(pedidos_par_first_en_espera "$key")" || continue
+      cancelar_pedido "$token_cli" "$pedido_id"
+    done
+  done
+}
+
+seed_pedidos_accept() {
+  local slug_local email_local token_local pedido_id total aceptar
+  local -a ids
+  for slug_local in $(locales_pedidos_seed); do
+    [[ -z "$slug_local" ]] && continue
+    email_local="$(build_email "$slug_local")"
+    token_local="${SEED_LOCAL_TOKEN_CACHE[$slug_local]}"
+    mapfile -t ids < <(pedidos_en_espera_local_api "$token_local")
+    total=${#ids[@]}
+    (( total > 2 )) || continue
+    aceptar=$(( total - 1 ))
+    for ((i = 0; i < aceptar; i++)); do
+      pedido_id="${ids[$i]}"
+      [[ -n "$pedido_id" ]] || continue
+      accept_pedido "$token_local" "$pedido_id" 30
+    done
+  done
+}
+
+seed_pedidos_entregas_y_calificaciones() {
+  local slug_cli slug_loc key pedido_id local_id token_cli comentario
+  local -a locales_cliente
+  local hizo_positiva=0 hizo_media=0 puntaje
+
+  for slug_cli in $(seed_clientes_catalog); do
+    [[ -z "$slug_cli" ]] && continue
+    [[ "$(seed_cliente_field "$slug_cli" verificado)" == "true" ]] || continue
+    [[ "$(seed_cliente_field "$slug_cli" vinculos)" == "true" ]] || continue
+    token_cli="${SEED_CLIENTE_TOKEN_CACHE[$slug_cli]}"
+    mapfile -t locales_cliente < <(locales_pedidos_seed)
+    hizo_positiva=0
+    hizo_media=0
+
+    for slug_loc in "${locales_cliente[@]}"; do
+      [[ -z "$slug_loc" ]] && continue
+      key="$(par_key "$slug_cli" "$slug_loc")"
+      (( $(pedidos_par_count "$key") > 0 )) || continue
+      pedido_id="$(pedidos_par_first_entregable "$key")" || continue
+      entregar_pedido_par "$slug_cli" "$slug_loc" "$pedido_id"
+      local_id="${SEED_LOCAL_ID_CACHE[$slug_loc]}"
+      if [[ "$hizo_positiva" -eq 0 ]]; then
+        puntaje=5
+        hizo_positiva=1
+      elif [[ "$hizo_media" -eq 0 ]]; then
+        puntaje=3
+        hizo_media=1
+      else
+        continue
+      fi
+      comentario="$(comentario_calificacion_seed "$(build_email "$slug_cli")" "$(build_email "$slug_loc")" "cliente")"
+      calificar_local_api "$token_cli" "$local_id" "$puntaje" "$comentario"
+      SEED_PAR_CALIFICADO[$key]=1
+      SEED_CALIFICACIONES_COUNT=$(( SEED_CALIFICACIONES_COUNT + 1 ))
+    done
+  done
+}
+
+seed_pedidos_reclamos_negativos() {
+  local slug_cli slug_loc key pedido_id token_cli local_id total motivo_idx=0 puntaje comentario motivo
+  for slug_cli in $(seed_clientes_catalog); do
+    [[ -z "$slug_cli" ]] && continue
+    [[ "$(seed_cliente_field "$slug_cli" verificado)" == "true" ]] || continue
+    [[ "$(seed_cliente_field "$slug_cli" vinculos)" == "true" ]] || continue
+    token_cli="${SEED_CLIENTE_TOKEN_CACHE[$slug_cli]}"
+    for slug_loc in $(locales_pedidos_seed); do
+      [[ -z "$slug_loc" ]] && continue
+      key="$(par_key "$slug_cli" "$slug_loc")"
+      total="$(pedidos_par_count "$key")"
+      (( total > 2 )) || continue
+      [[ -n "${SEED_PAR_CALIFICADO[$key]:-}" ]] && continue
+      pedido_id="$(pedidos_par_first_entregable "$key")" || continue
+      entregar_pedido_par "$slug_cli" "$slug_loc" "$pedido_id"
+      pedido_id="$(pedidos_par_first_entregable "$key")" || pedido_id="$(pedidos_par_ids "$key" | awk '{print $NF}')"
+      [[ -n "$pedido_id" ]] || continue
+      motivo="${SEED_MOTIVOS_RECLAMO[$((motivo_idx % ${#SEED_MOTIVOS_RECLAMO[@]}))]}"
+      motivo_idx=$(( motivo_idx + 1 ))
+      crear_reclamo_api "$token_cli" "$pedido_id" "$motivo"
+      SEED_RECLAMOS_COUNT=$(( SEED_RECLAMOS_COUNT + 1 ))
+      local_id="${SEED_LOCAL_ID_CACHE[$slug_loc]}"
+      puntaje=$(( 1 + $(hash_num "${slug_cli}:${slug_loc}:neg") % 2 ))
+      comentario="$(comentario_calificacion_seed "$(build_email "$slug_cli")" "$(build_email "$slug_loc")" "cliente")"
+      calificar_local_api "$token_cli" "$local_id" "$puntaje" "$comentario"
+      SEED_PAR_CALIFICADO[$key]=1
+      SEED_CALIFICACIONES_COUNT=$(( SEED_CALIFICACIONES_COUNT + 1 ))
+    done
+  done
+}
+
+seed_favoritos_desde_pedidos() {
+  local slug email token_cli plato_id
+  SEED_FAVORITOS_COUNT=0
+  for slug in $(seed_clientes_catalog); do
+    [[ -z "$slug" ]] && continue
+    [[ "$(seed_cliente_field "$slug" verificado)" == "true" ]] || continue
+    email="$(build_email "$slug")"
+    login "/login" "$email"
+    token_cli="$LOGIN_LAST_TOKEN"
+    mapfile -t platos < <(platos_pedidos_cliente_sql "$email")
+    [[ ${#platos[@]} -gt 0 ]] || continue
+    plato_id="${platos[0]}"
+    agregar_favorito "$token_cli" "$plato_id"
+    SEED_FAVORITOS_COUNT=$(( SEED_FAVORITOS_COUNT + 1 ))
+  done
+}
+
+seed_calificaciones_locales_clientes() {
+  local slug_cli slug_loc key pedido_id token_local cliente_id comentario puntaje existe
+  for slug_loc in $(locales_pedidos_seed); do
+    [[ -z "$slug_loc" ]] && continue
+    token_local="${SEED_LOCAL_TOKEN_CACHE[$slug_loc]}"
+    for slug_cli in $(seed_clientes_catalog); do
+      [[ -z "$slug_cli" ]] && continue
+      [[ "$(seed_cliente_field "$slug_cli" verificado)" == "true" ]] || continue
+      key="$(par_key "$slug_cli" "$slug_loc")"
+      pedido_id="$(psql_query "SELECT p.id FROM pedidos p
+        JOIN usuarios cu ON cu.id = p.cliente_id
+        JOIN usuarios lu ON lu.id = p.local_id
+        WHERE cu.email = '$(sql_escape "$(build_email "$slug_cli")")'
+          AND lu.email = '$(sql_escape "$(build_email "$slug_loc")")'
+          AND p.estado_pedido = 'ENTREGADO'
+        ORDER BY p.id LIMIT 1;")"
+      [[ -n "$pedido_id" ]] || continue
+      existe="$(psql_query "SELECT 1 FROM calificaciones c
+        JOIN usuarios lu ON lu.id = c.local_id
+        WHERE lu.email = '$(sql_escape "$(build_email "$slug_loc")")'
+          AND c.cliente_id = ${SEED_CLIENTE_ID_CACHE[$slug_cli]}
+          AND c.tipo = 'LOCAL_A_CLIENTE' LIMIT 1;")"
+      [[ -n "$existe" ]] && continue
+      cliente_id="${SEED_CLIENTE_ID_CACHE[$slug_cli]}"
+      puntaje="$(puntaje_calificacion_seed "$(build_email "$slug_cli")" "$(build_email "$slug_loc")" "local")"
+      comentario="$(comentario_calificacion_seed "$(build_email "$slug_cli")" "$(build_email "$slug_loc")" "local")"
+      calificar_cliente_api "$token_local" "$cliente_id" "$puntaje" "$comentario"
+      SEED_CALIFICACIONES_COUNT=$(( SEED_CALIFICACIONES_COUNT + 1 ))
+    done
+  done
+}
+
+seed_pedidos_postventa() {
+  declare -gA SEED_PAR_CALIFICADO=()
+  SEED_CALIFICACIONES_COUNT=0
+  SEED_RECLAMOS_COUNT=0
+  SEED_FAVORITOS_COUNT=0
+  seed_pedidos_crear
+  seed_pedidos_cancelar
+  seed_pedidos_accept
+  seed_pedidos_entregas_y_calificaciones
+  seed_pedidos_reclamos_negativos
+  seed_favoritos_desde_pedidos
+  seed_calificaciones_locales_clientes
   SEED_PEDIDOS_COUNT="$(contar_total_pedidos)"
 }
 
-seed_reclamos_demo_respuesta_local() {
-  local email_c_hab esc tmp rid local_email token_local line max_demo
-  email_c_hab="$(build_email "c-habilitado")"
-  esc="$(sql_escape "$email_c_hab")"
-  tmp="$(mktemp "$TMPDIR_SEED/reclamo-demo.XXXXXX.json")"
-  max_demo=2
-
-  local -a reclamos_demo=()
-  mapfile -t reclamos_demo < <(psql_query "SELECT r.id, lu.email FROM reclamos r
-    JOIN pedidos p ON p.id = r.pedido_id
-    JOIN usuarios cu ON cu.id = r.cliente_id
-    JOIN usuarios lu ON lu.id = p.local_id
-    WHERE cu.email = '${esc}' AND r.estado_reclamo = 'EN_ESPERA'
-    ORDER BY r.id LIMIT ${max_demo};")
-
-  for line in "${reclamos_demo[@]}"; do
-    [[ -z "$line" ]] && continue
-    IFS='|' read -r rid local_email <<<"$line"
-    login "/login-local" "$local_email"
-    token_local="$LOGIN_LAST_TOKEN"
-    printf '{"estadoReclamo":"PROCESADO","respuestaLocal":"Pedido en camino, disculpe la demora"}' >"$tmp"
-    http_request PUT "/reclamos/${rid}/estado" "200" "$token_local" "$tmp" >/dev/null
+desactivar_platos_local() {
+  local slug="$1" cant="${2:-10}"
+  local email token body tmp id count=0
+  [[ "$(seed_local_field "$slug" solicitud)" == "aprobado" ]] || return 0
+  email="$(build_email "$slug")"
+  login "/login-local" "$email"
+  token="$LOGIN_LAST_TOKEN"
+  body="$(http_request GET "/locales/yo/platos" "200" "$token" "" "application/json" \
+    "estaDisponible=true&size=50")"
+  tmp="$(mktemp "$TMPDIR_SEED/plato-off.XXXXXX.json")"
+  for id in $(json_plato_ids_disponibles "$body"); do
+    [[ $count -ge $cant ]] && break
+    printf '{"estaDisponible":false}' >"$tmp"
+    http_request PUT "/locales/yo/platos/${id}" "200" "$token" "$tmp" "multipart" >/dev/null
+    count=$(( count + 1 ))
   done
 }
 
-seed_favoritos_clientes_con_pedidos() {
-  local email token_cli plato_id
-  local -a platos emails
+finalizar_estados_seed() {
+  local slug email bloqueado disp estado_txt disponible_txt
+  while IFS= read -r slug; do
+    [[ -z "$slug" ]] && continue
+    [[ "$(seed_local_field "$slug" solicitud)" == "aprobado" ]] || continue
+    desactivar_platos_local "$slug" 10
+  done < <(seed_locales_catalog)
 
-  mapfile -t emails < <(clientes_con_al_menos_un_pedido)
-  SEED_FAVORITOS_COUNT=0
+  while IFS= read -r slug; do
+    [[ -z "$slug" ]] && continue
+    [[ "$(seed_local_field "$slug" solicitud)" == "aprobado" ]] || continue
+    disp="$(seed_local_field "$slug" disp)"
+    [[ "$disp" == "true" ]] && continue
+    email="$(build_email "$slug")"
+    login "/login-local" "$email"
+    http_request PUT "/locales/yo/disponibilidad/cerrar" "200" "$LOGIN_LAST_TOKEN" >/dev/null
+    result_set_fields "$email" "disponible=NO"
+  done < <(seed_locales_catalog)
 
-  for email in "${emails[@]}"; do
-    [[ -z "$email" ]] && continue
-    login "/login" "$email"
-    token_cli="$LOGIN_LAST_TOKEN"
+  while IFS= read -r slug; do
+    [[ -z "$slug" ]] && continue
+    bloqueado="$(seed_local_field "$slug" bloqueado)"
+    [[ "$bloqueado" == "true" ]] || continue
+    email="$(build_email "$slug")"
+    bloquear_usuario "LOCAL" "$email"
+    result_set_fields "$email" "estado=BLOQUEADO" "habilitado=BLOQUEADO" "disponible=NO"
+  done < <(seed_locales_catalog)
 
-    mapfile -t platos < <(platos_pedidos_cliente_sql "$email")
-    if [[ ${#platos[@]} -gt 0 ]]; then
-      sample_n_deterministic platos $(( ${#platos[@]} < 5 ? ${#platos[@]} : 5 )) "${email}:favoritos"
-      for plato_id in "${SAMPLE_RESULT[@]}"; do
-        agregar_favorito "$token_cli" "$plato_id"
-        SEED_FAVORITOS_COUNT=$(( SEED_FAVORITOS_COUNT + 1 ))
-      done
+  while IFS= read -r slug; do
+    [[ -z "$slug" ]] && continue
+    bloqueado="$(seed_cliente_field "$slug" bloqueado)"
+    [[ "$bloqueado" == "true" ]] || continue
+    email="$(build_email "$slug")"
+    bloquear_usuario "CLIENTE" "$email"
+    result_set_fields "$email" "estado=BLOQUEADO"
+  done < <(seed_clientes_catalog)
+
+  while IFS= read -r slug; do
+    [[ -z "$slug" ]] && continue
+    [[ "$(seed_local_field "$slug" solicitud)" == "aprobado" ]] || continue
+    email="$(build_email "$slug")"
+    bloqueado="$(seed_local_field "$slug" bloqueado)"
+    disp="$(seed_local_field "$slug" disp)"
+    if [[ "$bloqueado" == "true" ]]; then
+      estado_txt="BLOQUEADO"
+    else
+      estado_txt="HABILITADO"
     fi
-  done
-}
-
-seed_reclamos_clientes_con_pedidos() {
-  local email token_cli pedido_id tmp motivo motivo_idx
-  local -a pedidos emails
-
-  mapfile -t emails < <(clientes_con_al_menos_un_pedido)
-  SEED_RECLAMOS_COUNT=0
-  tmp="$(mktemp "$TMPDIR_SEED/postventa.XXXXXX.json")"
-  motivo_idx=0
-
-  for email in "${emails[@]}"; do
-    [[ -z "$email" ]] && continue
-    login "/login" "$email"
-    token_cli="$LOGIN_LAST_TOKEN"
-
-    mapfile -t pedidos < <(pedidos_reclamables_cliente_sql "$email")
-    if [[ ${#pedidos[@]} -gt 0 ]]; then
-      sample_n_deterministic pedidos $(( ${#pedidos[@]} < 5 ? ${#pedidos[@]} : 5 )) "${email}:reclamos"
-      for pedido_id in "${SAMPLE_RESULT[@]}"; do
-        motivo="${SEED_MOTIVOS_RECLAMO[$((motivo_idx % ${#SEED_MOTIVOS_RECLAMO[@]}))]}"
-        motivo_idx=$(( motivo_idx + 1 ))
-        printf '{"idPedido":%s,"motivo":"%s"}' "$pedido_id" "$motivo" >"$tmp"
-        http_request POST "/clientes/yo/reclamos" "200" "$token_cli" "$tmp" >/dev/null
-        SEED_RECLAMOS_COUNT=$(( SEED_RECLAMOS_COUNT + 1 ))
-      done
+    if [[ "$disp" == "true" && "$bloqueado" != "true" ]]; then
+      disponible_txt="SI"
+    else
+      disponible_txt="NO"
     fi
-  done
-
-  seed_reclamos_demo_respuesta_local
+    result_set_fields "$email" "estado=${estado_txt}" "habilitado=${estado_txt}" "disponible=${disponible_txt}"
+  done < <(seed_locales_catalog)
 }
 
-seed_calificaciones_pares() {
-  local -a pares
-  local line email_cli email_local local_id cliente_id token_cli token_local
-  local puntaje_cli puntaje_loc comentario_cli comentario_loc tmp
-
-  mapfile -t pares < <(pares_cliente_local_con_pedidos_sql)
-  SEED_CALIFICACIONES_COUNT=0
-  tmp="$(mktemp "$TMPDIR_SEED/cal-par.XXXXXX.json")"
-
-  for line in "${pares[@]}"; do
-    [[ -z "$line" ]] && continue
-    IFS='|' read -r email_cli email_local local_id cliente_id <<<"$line"
-    asegurar_pedido_entregado_par "$email_cli" "$email_local"
-
-    puntaje_cli="$(puntaje_calificacion_seed "$email_cli" "$email_local" "cliente")"
-    puntaje_loc="$(puntaje_calificacion_seed "$email_cli" "$email_local" "local")"
-    comentario_cli="$(comentario_calificacion_seed "$email_cli" "$email_local" "cliente")"
-    comentario_loc="$(comentario_calificacion_seed "$email_cli" "$email_local" "local")"
-
-    login "/login" "$email_cli"
-    token_cli="$LOGIN_LAST_TOKEN"
-    printf '{"puntaje":%s,"comentario":"%s"}' "$puntaje_cli" "$(json_escape "$comentario_cli")" >"$tmp"
-    http_request POST "/calificacion/local/${local_id}" "200" "$token_cli" "$tmp" >/dev/null
-    SEED_CALIFICACIONES_COUNT=$(( SEED_CALIFICACIONES_COUNT + 1 ))
-
-    login "/login-local" "$email_local"
-    token_local="$LOGIN_LAST_TOKEN"
-    printf '{"puntaje":%s,"comentario":"%s"}' "$puntaje_loc" "$(json_escape "$comentario_loc")" >"$tmp"
-    http_request POST "/calificacion/cliente/${cliente_id}" "200" "$token_local" "$tmp" >/dev/null
-    SEED_CALIFICACIONES_COUNT=$(( SEED_CALIFICACIONES_COUNT + 1 ))
-  done
+registrar_local_seed() {
+  local slug="$1"
+  local email rut calle numero
+  email="$(build_email "$slug")"
+  rut="$(rut_from_slug "$slug")"
+  IFS='|' read -r calle numero <<<"$(direccion_local_por_slug "$slug")"
+  registrar_local "$email" "$slug" "$rut" "$calle" "$numero"
+  marcar_direccion_usada "$(direccion_key "$calle" "$numero")"
+  append_result "$email" "LOCAL" "HABILITADO" "N/A" "PENDIENTE" "HABILITADO" "NO" "0" "0"
 }
 
-slug_from_email() {
-  local email="$1"
-  if [[ -n "$USE_PLUS_EMAIL" ]]; then
-    echo "$email" | sed -n 's/.*+\([^@]*\)@.*/\1/p'
-  else
-    echo "${email%%@*}"
-  fi
+resolver_solicitudes_admin() {
+  local slug email solicitud solicitud_id solicitud_txt
+  while IFS= read -r slug; do
+    [[ -z "$slug" ]] && continue
+    solicitud="$(seed_local_field "$slug" solicitud)"
+    [[ "$solicitud" == "pendiente" ]] && continue
+    email="$(build_email "$slug")"
+    solicitud_id="$(resolver_solicitud_api "$email")"
+    if [[ "$solicitud" == "rechazado" ]]; then
+      http_request PUT "/locales/solicitudes/${solicitud_id}/rechazar" "200" "$ADMIN_TOKEN" >/dev/null
+    else
+      http_request PUT "/locales/solicitudes/${solicitud_id}/aprobar" "200" "$ADMIN_TOKEN" >/dev/null
+    fi
+    solicitud_txt="$(uppercase "$solicitud")"
+    result_set_fields "$email" "solicitud=${solicitud_txt}"
+  done < <(seed_locales_catalog)
 }
 
-slug_solicitud_local() {
-  case "$1" in
-    l-pendiente-*) echo "pendiente" ;;
-    l-rechazado-*) echo "rechazado" ;;
-    l-aprobado-*) echo "aprobado" ;;
-    *) die "Slug de local desconocido: $1" ;;
-  esac
+seed_platos_locales_aprobados() {
+  local slug email local_token platos
+  while IFS= read -r slug; do
+    [[ -z "$slug" ]] && continue
+    [[ "$(seed_local_field "$slug" solicitud)" == "aprobado" ]] || continue
+    email="$(build_email "$slug")"
+    login "/login-local" "$email"
+    local_token="$LOGIN_LAST_TOKEN"
+    seed_platos "$local_token" "$slug"
+    platos=$SEED_PLATOS_COUNT
+    result_set_fields "$email" "platos=${platos}"
+  done < <(seed_locales_catalog)
 }
 
-slug_debe_quedar_disponible() {
-  [[ "$1" == l-aprobado-hab-disp* ]] && [[ "$1" != *nodisp* ]] && [[ "$1" != *-bloq-* ]]
+seed_promociones_locales_habilitados() {
+  local slug email bloqueado disp local_token promociones
+  while IFS= read -r slug; do
+    [[ -z "$slug" ]] && continue
+    [[ "$(seed_local_field "$slug" solicitud)" == "aprobado" ]] || continue
+    bloqueado="$(seed_local_field "$slug" bloqueado)"
+    disp="$(seed_local_field "$slug" disp)"
+    [[ "$bloqueado" != "true" && "$disp" == "true" ]] || continue
+    email="$(build_email "$slug")"
+    login "/login-local" "$email"
+    local_token="$LOGIN_LAST_TOKEN"
+    seed_promociones_local "$local_token"
+    promociones=$SEED_PROMOCIONES_COUNT
+    result_set_fields "$email" "promociones=${promociones}"
+  done < <(seed_locales_catalog)
 }
 
-usuario_id_sql() {
-  local email="$1" esc
-  esc="$(sql_escape "$email")"
-  psql_query "SELECT id FROM usuarios WHERE email = '${esc}';"
-}
-
-contar_platos_local() {
-  local email="$1" esc
-  esc="$(sql_escape "$email")"
-  psql_query "SELECT COUNT(*) FROM platos WHERE local_id = (
-    SELECT id FROM usuarios WHERE email = '${esc}'
-  );"
-}
-
-contar_platos_disponibles_local() {
-  local email="$1" esc
-  esc="$(sql_escape "$email")"
-  psql_query "SELECT COUNT(*) FROM platos WHERE local_id = (
-    SELECT id FROM usuarios WHERE email = '${esc}'
-  ) AND esta_disponible = true;"
-}
-
-# Bloquear un local vía API marca todos sus platos como no disponibles; reactivar los necesarios para pedidos seed.
-habilitar_platos_para_pedidos() {
-  local email="$1" cantidad="$2" esc
-  esc="$(sql_escape "$email")"
-  psql_query "UPDATE platos SET esta_disponible = true WHERE id IN (
-    SELECT p.id FROM platos p
-    JOIN usuarios u ON u.id = p.local_id
-    WHERE u.email = '${esc}' AND p.esta_disponible = false
-    ORDER BY p.id
-    LIMIT ${cantidad}
-  );" >/dev/null
+verificar_clientes_seed() {
+  local slug email
+  while IFS= read -r slug; do
+    [[ -z "$slug" ]] && continue
+    [[ "$(seed_cliente_field "$slug" verificado)" == "true" ]] || continue
+    email="$(build_email "$slug")"
+    verificar_cliente_api "$email"
+    result_set_fields "$email" "verificado=SI"
+  done < <(seed_clientes_catalog)
 }
 
 asegurar_platos_disponibles_para_pedidos() {
-  local email="$1" disponibles faltan
+  local email="$1" disponibles
   disponibles="$(contar_platos_disponibles_local "$email")"
-  faltan=$(( SEED_PLATOS_DISP_MIN - disponibles ))
-  [[ "$faltan" -le 0 ]] && return 0
-  habilitar_platos_para_pedidos "$email" "$faltan"
+  [[ "${disponibles:-0}" -ge "$SEED_PLATOS_DISP_MIN" ]] \
+    || die "Local ${email} tiene ${disponibles} platos disponibles; se necesitan ${SEED_PLATOS_DISP_MIN}"
 }
 
 contar_pedidos_usuario() {
@@ -2013,80 +2360,20 @@ contar_reclamos_usuario() {
   esac
 }
 
-_PREP_SOLICITUD=""
-_PREP_CUENTA_BLOQUEADA=false
-_PREP_CERRAR_DISP=false
-_PREP_HABILITADO_SQL=false
-
-preparar_local_para_pedidos() {
-  local slug="$1" email="$2"
-  local solicitud_id local_token uid platos
-
-  _PREP_SOLICITUD="$(slug_solicitud_local "$slug")"
-  _PREP_CUENTA_BLOQUEADA=false
-  [[ "$slug" == *-bloq-* ]] && _PREP_CUENTA_BLOQUEADA=true
-  _PREP_CERRAR_DISP=false
-  slug_debe_quedar_disponible "$slug" || _PREP_CERRAR_DISP=true
-  _PREP_HABILITADO_SQL=false
-
-  if [[ "$_PREP_SOLICITUD" == "pendiente" ]]; then
-    solicitud_id="$(resolver_solicitud_id "$email")"
-    http_request PUT "/locales/solicitudes/${solicitud_id}/aprobar" "200" "$ADMIN_TOKEN" >/dev/null
-  elif [[ "$_PREP_SOLICITUD" == "rechazado" ]]; then
-    uid="$(usuario_id_sql "$email")"
-    psql_query "UPDATE locales SET esta_habilitado = 'HABILITADO' WHERE id = ${uid};" >/dev/null
-    _PREP_HABILITADO_SQL=true
-  fi
-
-  if [[ "$_PREP_CUENTA_BLOQUEADA" == "true" ]]; then
-    desbloquear_usuario "LOCAL" "$email"
-  fi
-
-  login "/login-local" "$email"
-  local_token="$LOGIN_LAST_TOKEN"
-
-  platos="$(contar_platos_local "$email")"
-  if [[ "${platos:-0}" -eq 0 ]]; then
-    seed_platos_minimos "$local_token"
-  fi
-  asegurar_platos_disponibles_para_pedidos "$email"
-
-  # La API exige DISPONIBLE para recibir pedidos; cerrar después si el seed no es operativo DISPONIBLE.
-  http_request PUT "/locales/yo/disponibilidad/activar" "200" "$local_token" >/dev/null
+contar_platos_local() {
+  local email="$1" esc
+  esc="$(sql_escape "$email")"
+  psql_query "SELECT COUNT(*) FROM platos WHERE local_id = (
+    SELECT id FROM usuarios WHERE email = '${esc}'
+  );"
 }
 
-restaurar_local_tras_pedidos() {
-  local slug="$1" email="$2"
-  local local_token uid
-
-  if [[ "$_PREP_CERRAR_DISP" == "true" ]]; then
-    login "/login-local" "$email"
-    local_token="$LOGIN_LAST_TOKEN"
-    http_request PUT "/locales/yo/disponibilidad/cerrar" "200" "$local_token" >/dev/null
-  fi
-
-  if [[ "$_PREP_CUENTA_BLOQUEADA" == "true" ]]; then
-    bloquear_usuario "LOCAL" "$email"
-  fi
-
-  uid="$(usuario_id_sql "$email")"
-
-  if [[ "$_PREP_HABILITADO_SQL" == "true" ]]; then
-    psql_query "UPDATE locales SET esta_habilitado = 'BLOQUEADO' WHERE id = ${uid};" >/dev/null
-  fi
-
-  if [[ "$_PREP_SOLICITUD" == "pendiente" ]]; then
-    psql_query "UPDATE solicitudes SET estado = 'PENDIENTE' WHERE local_id = ${uid};" >/dev/null
-    psql_query "UPDATE locales SET esta_habilitado = 'BLOQUEADO' WHERE id = ${uid};" >/dev/null
-  fi
-}
-
-finalizar_cuentas_cliente() {
-  local email
-  email="$(build_email "c-bloqueado")"
-  bloquear_usuario "CLIENTE" "$email"
-  email="$(build_email "c-bloqueado-noverificado")"
-  bloquear_usuario "CLIENTE" "$email"
+contar_platos_disponibles_local() {
+  local email="$1" esc
+  esc="$(sql_escape "$email")"
+  psql_query "SELECT COUNT(*) FROM platos WHERE local_id = (
+    SELECT id FROM usuarios WHERE email = '${esc}'
+  ) AND esta_disponible = true;"
 }
 
 assert_prerrequisitos() {
@@ -2107,33 +2394,32 @@ assert_prerrequisitos() {
        (o docker compose up si usás la pila completa)"
   fi
 
-  local pattern esc existentes count
-  if [[ -n "$USE_PLUS_EMAIL" ]]; then
-    local local_part domain
-    local_part="${EMAIL_BASE%@*}"
-    domain="${EMAIL_BASE#*@}"
-    pattern="${local_part}+%@${domain}"
-    esc="$(sql_escape "$pattern")"
-    existentes="$(psql_query "SELECT email FROM usuarios WHERE email LIKE '${esc}';")"
-  else
-    existentes="$(psql_query "SELECT email FROM usuarios WHERE email LIKE 'c-%@${SEED_EMAIL_DOMAIN}' OR email LIKE 'l-%@${SEED_EMAIL_DOMAIN}';")"
-  fi
+  local existentes count
+  existentes="$(psql_query "SELECT email FROM usuarios WHERE email LIKE 'c-%@${SEED_EMAIL_DOMAIN}' OR email LIKE 'l-%@${SEED_EMAIL_DOMAIN}';")"
   if [[ -n "$existentes" ]]; then
     count="$(echo "$existentes" | grep -c . || true)"
     die "Ya existen usuarios seed (${count}): $(echo "$existentes" | head -3 | tr '\n' ', ' | sed 's/, $//'). Abortando."
   fi
   http_request GET "/openapi.json" "200" >/dev/null
+  assert_creditos_tomtom
 }
 
 print_resumen() {
-  local total_clientes=0 total_locales=0 total_platos=0 total_promociones=0 pedidos favoritos calificaciones reclamos
-  local sep
-  sep="$(printf '%.0s─' {1..175})"
+  local pedidos favoritos calificaciones reclamos sep
+  # Anchos por contenido; cabecera siempre %- (izq.); números en filas con %* (der.)
+  local -r W_EMAIL=36 W_ROL=7 W_EST=10 W_VER=10 W_SOL=10 W_HAB=10 W_DISP=5
+  local -r W_PED=7 W_PLA=6 W_PRO=6 W_FAV=5 W_CAL=6 W_REC=8
+  local -r _FMT_HDR='| %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s |'
+  local -r _FMT_ROW='  | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %*s | %*s | %*s | %*s | %*s | %*s |'
+  sep="$(printf '%.0s─' {1..171})"
   SEED_PEDIDOS_COUNT="$(contar_total_pedidos)"
   printf '\n  \033[1mReporte\033[0m\n'
   printf '  \033[90m%s\033[0m\n' "$sep"
-  printf '  \033[90m%-44s %-8s %-11s %-11s %-11s %-11s %-11s %-8s %-7s %-10s %-9s %-14s %-8s\033[0m\n' \
-    "Email" "Rol" "Estado" "Verificado" "Solicitud" "Habilitado" "Disponible" "Pedidos" "Platos" "Promociones" "Favoritos" "Calificaciones" "Reclamos"
+  printf '  \033[90m'"${_FMT_HDR}"'\033[0m\n' \
+    "$W_EMAIL" "Email" "$W_ROL" "Rol" "$W_EST" "Estado" "$W_VER" "Verificado" "$W_SOL" "Solicitud" \
+    "$W_HAB" "Habilitado" "$W_DISP" "Disp." \
+    "$W_PED" "Pedidos" "$W_PLA" "Platos" "$W_PRO" "Promo." \
+    "$W_FAV" "Fav." "$W_CAL" "Calif." "$W_REC" "Reclamos"
   printf '  \033[90m%s\033[0m\n' "$sep"
   while IFS=$'\t' read -r email rol estado verificado solicitud habilitado disponible platos promociones; do
     pedidos="$(contar_pedidos_usuario "$email" "$rol")"
@@ -2141,18 +2427,22 @@ print_resumen() {
     reclamos="$(contar_reclamos_usuario "$email" "$rol")"
     if [[ "$rol" == "CLIENTE" ]]; then
       favoritos="$(contar_favoritos_cliente "$email")"
-      total_clientes=$(( total_clientes + 1 ))
     else
-      favoritos="N/A"
-      total_locales=$(( total_locales + 1 ))
+      favoritos="-"
     fi
-    printf '  %-44s %-8s %-11s %-11s %-11s %-11s %-11s %-8s %-7s %-10s %-9s %-14s %-8s\n' \
-      "$email" "$rol" "$estado" "$verificado" "$solicitud" "$habilitado" "$disponible" "$pedidos" "$platos" "$promociones" "$favoritos" "$calificaciones" "$reclamos"
-    total_platos=$(( total_platos + platos ))
-    total_promociones=$(( total_promociones + promociones ))
+    printf "${_FMT_ROW}\n" \
+      "$W_EMAIL" "$email" "$W_ROL" "$rol" "$W_EST" "$estado" "$W_VER" "$verificado" "$W_SOL" "$solicitud" \
+      "$W_HAB" "$habilitado" "$W_DISP" "$disponible" \
+      "$W_PED" "$pedidos" "$W_PLA" "$platos" "$W_PRO" "$promociones" \
+      "$W_FAV" "$favoritos" "$W_CAL" "$calificaciones" "$W_REC" "$reclamos"
   done <"$RESULT_FILE"
   printf '  \033[90m%s\033[0m\n' "$sep"
-  printf '\n  \033[90mTodas las contraseñas de las cuentas seed son %s\033[0m\n\n' "$PASSWORD"
+  printf '\n  \033[90mTodas las contraseñas de las cuentas seed son %s\033[0m\n' "$PASSWORD"
+  if [[ -n "${SEED_START_TS:-}" ]]; then
+    printf '  \033[90mTiempo de demora: %s minutos\033[0m\n\n' "$(( (SECONDS - SEED_START_TS) / 60 ))"
+  else
+    printf '\n'
+  fi
 }
 
 ADMIN_TOKEN=""
@@ -2165,10 +2455,11 @@ main() {
   require_commands
   require_docker_running
 
-  _PASO_TOTAL=7  # admin + clientes + locales + pedidos + favoritos + reclamos + calificaciones
+  _PASO_TOTAL=10
 
   TMPDIR_SEED="$(mktemp -d)"
   RESULT_FILE="$(mktemp "$TMPDIR_SEED/results.XXXXXX")"
+  SEED_START_TS=$SECONDS
 
   load_plato_images
   verificar_direcciones_seed_definicion
@@ -2178,138 +2469,72 @@ main() {
   printf '  API   %s\n' "$BASE_URL"
   [[ -n "$QUICK_MODE" ]] && printf '  Modo  rápido\n'
 
-  # ── Admin ──────────────────────────────────────────────────────────
   ui_seccion "Admin"
   spinner_start "$ADMIN_EMAIL"
   ensure_admin_session
   paso_ok "$ADMIN_EMAIL"
 
-  if [[ -n "$QUICK_MODE" ]]; then
+  ui_seccion "Locales"
+  local _slug _total_locales=0
+  spinner_start "Registrando locales..."
+  while IFS= read -r _slug; do
+    [[ -z "$_slug" ]] && continue
+    registrar_local_seed "$_slug"
+    _total_locales=$(( _total_locales + 1 ))
+  done < <(seed_locales_catalog)
+  paso_ok "${_total_locales} locales registrados"
 
-    # ── Clientes (quick) ─────────────────────────────────────────────
-    ui_seccion "Clientes"
-    spinner_start "Creando clientes..."
-    seed_cliente "c-habilitado" true false
-    paso_ok "1 cliente creado"
+  ui_seccion "Solicitudes"
+  spinner_start "Resolviendo solicitudes..."
+  resolver_solicitudes_admin
+  paso_ok "Solicitudes resueltas"
 
-    # ── Locales (quick) ──────────────────────────────────────────────
-    ui_seccion "Locales"
-    local _quick_locales=(
-      "l-aprobado-hab-disp"
-      "l-aprobado-hab-disp-2"
-      "l-aprobado-hab-disp-3"
-    )
-    local _slug_q
-    spinner_start "Creando locales..."
-    for _slug_q in "${_quick_locales[@]}"; do
-      seed_local "$_slug_q" aprobado false true
-    done
-    paso_ok "${#_quick_locales[@]} locales creados"
+  ui_seccion "Platos"
+  spinner_start "Creando platos..."
+  seed_platos_locales_aprobados
+  paso_ok "Platos de locales aprobados"
 
-    verificar_coordenadas_unicas_seed
+  ui_seccion "Promociones"
+  spinner_start "Creando promociones..."
+  seed_promociones_locales_habilitados
+  paso_ok "Promociones creadas"
 
-    # ── Pedidos (quick) ──────────────────────────────────────────────
-    ui_seccion "Pedidos"
-    spinner_start "Creando pedidos..."
-    seed_pedidos_mapa_calor
-    paso_ok "${SEED_PEDIDOS_COUNT} pedidos"
-
-    ui_seccion "Favoritos"
-    spinner_start "Creando favoritos..."
-    seed_favoritos_clientes_con_pedidos
-    paso_ok "${SEED_FAVORITOS_COUNT} favoritos"
-
-    ui_seccion "Reclamos"
-    spinner_start "Creando reclamos..."
-    seed_reclamos_clientes_con_pedidos
-    paso_ok "${SEED_RECLAMOS_COUNT} reclamos"
-
-    # ── Calificaciones (quick) ───────────────────────────────────────
-    ui_seccion "Calificaciones"
-    spinner_start "Creando calificaciones..."
-    seed_calificaciones_pares
-    paso_ok "${SEED_CALIFICACIONES_COUNT} calificaciones"
-
-    restaurar_locales_tras_pedidos_mapa
-
-  else
-
-    # ── Clientes (completo) ──────────────────────────────────────────
-    ui_seccion "Clientes"
-    local _clientes=(
-      "c-habilitado:true:false"
-      "c-noverificado:false:false"
-      "c-bloqueado:true:true"
-      "c-bloqueado-noverificado:false:true"
-    )
-    local _entry _slug _verif _bloq _total_clientes=0 _i
-    spinner_start "Creando clientes..."
-    for _entry in "${_clientes[@]}"; do
-      IFS=: read -r _slug _verif _bloq <<< "$_entry"
-      seed_cliente "$_slug" "$_verif" "$_bloq"
-      _total_clientes=$(( _total_clientes + 1 ))
-    done
+  ui_seccion "Clientes"
+  local _total_clientes=0 _i
+  spinner_start "Registrando clientes..."
+  while IFS= read -r _slug; do
+    [[ -z "$_slug" ]] && continue
+    if [[ "$_slug" =~ ^c-habilitado-[0-9]+$ ]]; then
+      continue
+    fi
+    seed_cliente "$_slug"
+    _total_clientes=$(( _total_clientes + 1 ))
+  done < <(seed_clientes_catalog)
+  if [[ -z "$QUICK_MODE" ]]; then
     seed_clientes_habilitados_extra_init
     for _i in $(seq 2 $((SEED_CLIENTES_HABILITADOS_EXTRA + 1))); do
       seed_clientes_habilitados_extra_one "$_i"
       _total_clientes=$(( _total_clientes + 1 ))
     done
-    paso_ok "${_total_clientes} clientes creados"
-
-    # ── Locales (completo) ───────────────────────────────────────────
-    ui_seccion "Locales"
-    local _locales=(
-      "l-pendiente-hab-nodisp:pendiente:false:false"
-      "l-pendiente-hab-disp:pendiente:false:true"
-      "l-pendiente-bloq-nodisp:pendiente:true:false"
-      "l-pendiente-bloq-disp:pendiente:true:true"
-      "l-rechazado-hab-nodisp:rechazado:false:false"
-      "l-rechazado-hab-disp:rechazado:false:true"
-      "l-rechazado-bloq-nodisp:rechazado:true:false"
-      "l-rechazado-bloq-disp:rechazado:true:true"
-      "l-aprobado-hab-disp:aprobado:false:true"
-      "l-aprobado-hab-disp-2:aprobado:false:true"
-      "l-aprobado-hab-disp-3:aprobado:false:true"
-      "l-aprobado-hab-nodisp:aprobado:false:false"
-      "l-aprobado-bloq-disp:aprobado:true:true"
-      "l-aprobado-bloq-nodisp:aprobado:true:false"
-    )
-    local _sol _disp
-    spinner_start "Creando locales..."
-    for _entry in "${_locales[@]}"; do
-      IFS=: read -r _slug _sol _bloq _disp <<< "$_entry"
-      seed_local "$_slug" "$_sol" "$_bloq" "$_disp"
-    done
-    paso_ok "${#_locales[@]} locales creados"
-
-    verificar_coordenadas_unicas_seed
-
-    # ── Pedidos (completo) ───────────────────────────────────────────
-    ui_seccion "Pedidos"
-    spinner_start "Creando pedidos..."
-    seed_pedidos_mapa_calor
-    paso_ok "${SEED_PEDIDOS_COUNT} pedidos"
-
-    ui_seccion "Favoritos"
-    spinner_start "Creando favoritos..."
-    seed_favoritos_clientes_con_pedidos
-    paso_ok "${SEED_FAVORITOS_COUNT} favoritos"
-
-    ui_seccion "Reclamos"
-    spinner_start "Creando reclamos..."
-    seed_reclamos_clientes_con_pedidos
-    paso_ok "${SEED_RECLAMOS_COUNT} reclamos"
-
-    # ── Calificaciones (completo) ────────────────────────────────────
-    ui_seccion "Calificaciones"
-    spinner_start "Creando calificaciones..."
-    seed_calificaciones_pares
-    paso_ok "${SEED_CALIFICACIONES_COUNT} calificaciones"
-
-    restaurar_locales_tras_pedidos_mapa
-    finalizar_cuentas_cliente
-
   fi
+  paso_ok "${_total_clientes} clientes registrados"
+
+  ui_seccion "Verificación"
+  spinner_start "Verificando clientes..."
+  verificar_clientes_seed
+  paso_ok "Clientes verificados"
+
+  verificar_coordenadas_unicas_seed
+
+  ui_seccion "Pedidos y postventa"
+  spinner_start "Pedidos, favoritos, reclamos y calificaciones..."
+  seed_pedidos_postventa
+  paso_ok "${SEED_PEDIDOS_COUNT} pedidos · ${SEED_FAVORITOS_COUNT} favoritos · ${SEED_RECLAMOS_COUNT} reclamos · ${SEED_CALIFICACIONES_COUNT} calificaciones"
+
+  ui_seccion "Cierre"
+  spinner_start "Estados finales..."
+  finalizar_estados_seed
+  paso_ok "Platos, disponibilidad y bloqueos finales"
 
   print_resumen
 }
