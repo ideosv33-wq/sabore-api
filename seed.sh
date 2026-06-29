@@ -1252,9 +1252,10 @@ try_registrar_local() {
   local rut="$3"
   local calle="$4"
   local numero="$5"
-  local nombre razon tmp url response http_code body
+  local nombre razon tmp url response http_code body rango_km
   nombre="$(nombre_local_por_slug "$slug")"
   razon="${nombre} SRL"
+  rango_km=$(( 5 + RANDOM % 6 ))
   tmp="$(mktemp "$TMPDIR_SEED/local.XXXXXX.json")"
   cat >"$tmp" <<EOF
 {
@@ -1273,7 +1274,7 @@ try_registrar_local() {
   "nombreBanco": "BROU",
   "cuentaBancaria": "1234567890",
   "metodosDePago": ["DEBITO", "CREDITO", "EFECTIVO", "MERCADO_PAGO"],
-  "rangoKM": 5,
+  "rangoKM": ${rango_km},
   "precioKM": 25.5,
   "descripcion": "Descripcion gastronomica de prueba para ${slug}"
 }
