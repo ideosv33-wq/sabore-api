@@ -37,10 +37,11 @@ public class SolicitudAdministradorController {
 	@AutorizadoPara(Rol.ADMINISTRADOR)
 	@Operation(
 			summary = "Listar solicitudes",
-			description = "Devuelve solicitudes de habilitación filtradas por estado (por defecto PENDIENTE). "
+			description = "Devuelve las solicitudes de habilitación. Sin el parámetro estado devuelve todas; "
+					+ "opcionalmente filtra por estado (PENDIENTE, APROBADO, RECHAZADO). "
 					+ "Requiere JWT de administrador.")
 	public List<SolicitudResumenResponse> listSolicitudes(
-			@RequestParam(name = "estado", required = false, defaultValue = "PENDIENTE") EstadoSolicitud estado,
+			@RequestParam(name = "estado", required = false) EstadoSolicitud estado,
 			Authentication authentication) {
 		return solicitudLocalService.listSolicitudesForAdministrador(authentication.getName(), estado);
 	}
