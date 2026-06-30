@@ -27,6 +27,8 @@ $HttpClient = [System.Net.Http.HttpClient]::new()
 $AdminToken = $null
 $LoginLastBody = $null
 $LoginLastToken = $null
+$HttpLastStatus = $null
+$HttpLastBody = $null
 $SeedPlatosImages = @()
 $SeedFavoritosCount = 0
 $SeedPedidosCount = 0
@@ -202,6 +204,8 @@ function Invoke-SeedRequest {
     $response = $HttpClient.SendAsync($request).GetAwaiter().GetResult()
     $responseBody = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
     $status = [int]$response.StatusCode
+    $script:HttpLastStatus = $status
+    $script:HttpLastBody = $responseBody
     if ($Expected -notcontains $status) {
       Fail "$Method $Path -> HTTP ${status}: $(Get-ProblemDetail $responseBody)"
     }
@@ -369,6 +373,46 @@ function Get-UsuarioIdSql([string]$Email) {
   return Invoke-Psql "SELECT id FROM usuarios WHERE email = '$esc';"
 }
 
+function Get-ScalarSql([string]$Sql) {
+  $value = Invoke-Psql $Sql
+  return (($value -split "`r?`n") | Where-Object { $_ -match "\S" } | Select-Object -First 1)
+}
+
+function Test-HttpLastErrorEsCorreo {
+  if ($script:HttpLastStatus -ne 500 -or -not $script:HttpLastBody) { return $false }
+  try {
+    $json = $script:HttpLastBody | ConvertFrom-Json
+    $title = if ($json.title) { [string]$json.title } else { "" }
+    $detail = if ($json.detail) { [string]$json.detail } else { "" }
+    return ($title -like "*correo*" -or $detail -like "*mail*" -or $detail -like "*correo*")
+  } catch {
+    return ($script:HttpLastBody -like "*mail*" -or $script:HttpLastBody -like "*correo*")
+  }
+}
+
+function Insert-ClienteSeedSql([string]$Email, [string]$Nombre, [string]$Apellido, [int]$Ci, [string]$Calle, [int]$Numero) {
+  $emailEsc = Sql-Escape $Email
+  $nombreEsc = Sql-Escape $Nombre
+  $apellidoEsc = Sql-Escape $Apellido
+  $calleEsc = Sql-Escape $Calle
+
+  $usuarioId = Get-ScalarSql "SELECT id FROM usuarios WHERE email = '$emailEsc';"
+  if ($usuarioId) {
+    $clienteExiste = Get-ScalarSql "SELECT COUNT(*) FROM clientes WHERE id = $usuarioId;"
+    if ([int]$clienteExiste -gt 0) { return }
+  } else {
+    $adminEsc = Sql-Escape $script:AdminEmailValue
+    $passwordHash = Get-ScalarSql "SELECT contrasena_hash FROM usuarios WHERE email = '$adminEsc' LIMIT 1;"
+    if (-not $passwordHash) { Fail "No se pudo obtener hash de password seed desde el admin." }
+    $hashEsc = Sql-Escape $passwordHash
+    $usuarioId = Get-ScalarSql "INSERT INTO usuarios (email, contrasena_hash, estado, rol, creado_en) VALUES ('$emailEsc', '$hashEsc', 'HABILITADO', 'CLIENTE', NOW()) RETURNING id;"
+  }
+
+  if (-not $usuarioId) { Fail "No se pudo insertar usuario seed para $Email." }
+
+  Invoke-Psql "INSERT INTO clientes (id, nombre, apellido, ci, cupon, departamento, localidad, calle, numero, apto, lat, lon, fecha_nacimiento, verificado) VALUES ($usuarioId, '$nombreEsc', '$apellidoEsc', $Ci, 0, 'MONTEVIDEO', 'Centro', '$calleEsc', $Numero, 1, -34.9059, -56.1914, DATE '1990-05-15', false);" | Out-Null
+}
+
 function Seed-CodigoVerificacion([string]$Email) {
   $uid = Get-UsuarioIdSql $Email
   if (-not $uid) { Fail "No se encontro usuario para sembrar codigo: $Email" }
@@ -399,7 +443,12 @@ function Registrar-Cliente([string]$Email, [string]$Nombre, [string]$Apellido, [
     }
     fechaNacimiento = "15/05/1990"
   }
-  Invoke-SeedRequest -Method "POST" -Path "/registrar-cliente" -Expected @(200) -Body $body -ContentType "multipart" -ImagePath (Join-Path $SeedAvataresDir "avatar-cliente.jpg") | Out-Null
+  try {
+    Invoke-SeedRequest -Method "POST" -Path "/registrar-cliente" -Expected @(200) -Body $body -ContentType "multipart" -ImagePath (Join-Path $SeedAvataresDir "avatar-cliente.jpg") | Out-Null
+  } catch {
+    if (-not (Test-HttpLastErrorEsCorreo)) { throw }
+    Insert-ClienteSeedSql $Email $Nombre $Apellido $Ci $Calle $Numero
+  }
 }
 
 function Registrar-Local([string]$Email, [string]$Slug, [string]$Rut, [string]$Calle, [int]$Numero) {
