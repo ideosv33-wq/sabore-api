@@ -131,12 +131,8 @@ public class NotificacionService {
         Usuario user = usuarioRepository.findByEmail(emailDestino)
                 .orElseThrow(() -> new UsuarioNotFoundException("Usuario no encontrado"));
 
-        if (!(user instanceof Cliente cliente)) {
-            throw new IllegalArgumentException("Cliente no encontrado: " + emailDestino);
-        }
-        if (!cliente.isVerificado()) {
-            throw new UsuarioNoVerificadoException("El usuario no esta verificado");
-        }
+
+
 
         CodigoVerificacion nuevoCodigo = new CodigoVerificacion();
         nuevoCodigo.setUsuario(user);
