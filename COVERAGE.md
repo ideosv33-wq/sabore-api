@@ -56,7 +56,10 @@ ves el hueco en `com.sabore.pedido` → escribís el test en `com.sabore.pedido`
 
 ## Baseline
 
-Al momento de incorporar la herramienta: **líneas 61.94%**, **ramas 42.32%** (193 clases).
+- **Al incorporar la herramienta:** líneas **61.94%**, ramas **42.32%** (193 clases).
+- **Actual (29/06/2026):** líneas **63.90%** (2933/4590), ramas **44.19%** (487/1102),
+  métodos **67.00%** (861/1285) — 238 clases, 278 tests.
+
 No hay umbral que rompa el build todavía — la cobertura es **informativa**. Si más
 adelante se quiere exigir un mínimo, se agrega una `execution` de `jacoco:check` con
 `<rules>` en el `pom.xml` y, opcionalmente, se corre en CI.
