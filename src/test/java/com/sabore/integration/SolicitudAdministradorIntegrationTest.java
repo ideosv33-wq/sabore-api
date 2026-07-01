@@ -67,7 +67,7 @@ class SolicitudAdministradorIntegrationTest {
 	private NotificacionService notificacionService;
 
 	@Test
-	void listSolicitudes_withAdminToken_returnsPendingItems() throws Exception {
+	void listSolicitudes_withAdminToken_returnsItem() throws Exception {
 		Solicitud solicitud = persistSolicitudPendiente();
 		String adminToken = adminToken();
 
@@ -78,6 +78,32 @@ class SolicitudAdministradorIntegrationTest {
 				.andExpect(jsonPath("$[0].estado").value("PENDIENTE"))
 				.andExpect(jsonPath("$[0].nombre").value("LocalSolicitud"))
 				.andExpect(jsonPath("$[0].email").value(solicitud.getLocal().getEmail()));
+	}
+
+	@Test
+	void listSolicitudes_sinEstado_returnsTodas() throws Exception {
+		persistSolicitudPendiente();
+		persistSolicitudConEstado(EstadoSolicitud.APROBADO);
+		String adminToken = adminToken();
+
+		mockMvc.perform(get("/locales/solicitudes")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(2));
+	}
+
+	@Test
+	void listSolicitudes_conEstado_filtraPorEstado() throws Exception {
+		Solicitud pendiente = persistSolicitudPendiente();
+		persistSolicitudConEstado(EstadoSolicitud.APROBADO);
+		String adminToken = adminToken();
+
+		mockMvc.perform(get("/locales/solicitudes?estado=PENDIENTE")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].id").value(pendiente.getId()))
+				.andExpect(jsonPath("$[0].estado").value("PENDIENTE"));
 	}
 
 	@Test
@@ -259,6 +285,12 @@ class SolicitudAdministradorIntegrationTest {
 		local.setEstaHabilitado(EstadoLocal.BLOQUEADO);
 		local = localRepository.save(local);
 		Solicitud solicitud = new Solicitud(local, "Descripcion gastronomica de prueba");
+		return solicitudRepository.save(solicitud);
+	}
+
+	private Solicitud persistSolicitudConEstado(EstadoSolicitud estado) {
+		Solicitud solicitud = persistSolicitudPendiente();
+		solicitud.setEstado(estado);
 		return solicitudRepository.save(solicitud);
 	}
 }

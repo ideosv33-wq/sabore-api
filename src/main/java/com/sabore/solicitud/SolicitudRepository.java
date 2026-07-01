@@ -19,7 +19,8 @@ public interface SolicitudRepository extends JpaRepository<Solicitud, Long> {
 	@Query("SELECT s FROM Solicitud s JOIN FETCH s.local l LEFT JOIN FETCH s.imagenes WHERE l.email = :email")
 	Optional<Solicitud> findByLocalEmailWithLocalAndImagenes(@Param("email") String email);
 
-	@Query("SELECT s FROM Solicitud s JOIN FETCH s.local l LEFT JOIN FETCH s.imagenes WHERE s.estado = :estado")
+	@Query("SELECT s FROM Solicitud s JOIN FETCH s.local l LEFT JOIN FETCH s.imagenes "
+			+ "WHERE (:estado IS NULL OR s.estado = :estado)")
 	List<Solicitud> findAllByEstadoWithLocalAndImagenes(@Param("estado") EstadoSolicitud estado);
 
 	@Query("SELECT s FROM Solicitud s JOIN FETCH s.local l LEFT JOIN FETCH s.imagenes WHERE s.id = :id")
