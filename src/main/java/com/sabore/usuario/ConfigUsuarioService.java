@@ -4,8 +4,10 @@
 package com.sabore.usuario;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import com.sabore.auth.VerificarUsuarioDTO;
 import com.sabore.exception.CodigoExpiradoException;
@@ -29,6 +31,8 @@ import com.sabore.enums.ClienteDelLocalOrdenamiento;
 import com.sabore.enums.Departamento;
 import com.sabore.enums.RangoPedidos;
 import com.sabore.enums.Rol;
+import com.sabore.calificacion.CalificacionGlobalResponse;
+import com.sabore.calificacion.CalificacionService;
 import com.sabore.exception.CiYaExisteException;
 import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.pedido.PedidoRepository;
@@ -62,6 +66,7 @@ public class ConfigUsuarioService {
 	private final RoutingAPIsService routingAPIsService;
 	private final NotificacionService notificacionService;
 	private final CodigoActivacionRepository codigoActivacionRepository;
+	private final CalificacionService calificacionService;
 
 	public ConfigUsuarioService(
 			ClienteRepository clienteRepository,
@@ -72,7 +77,8 @@ public class ConfigUsuarioService {
 			PasswordEncoder passwordEncoder,
 			RoutingAPIsService routingAPIsService,
 			NotificacionService notificacionService,
-			CodigoActivacionRepository codigoActivacionRepository) {
+			CodigoActivacionRepository codigoActivacionRepository,
+			CalificacionService calificacionService) {
 		this.clienteRepository = clienteRepository;
 		this.localRepository = localRepository;
 		this.usuarioRepository = usuarioRepository;
@@ -82,6 +88,7 @@ public class ConfigUsuarioService {
 		this.routingAPIsService = routingAPIsService;
 		this.notificacionService = notificacionService;
 		this.codigoActivacionRepository = codigoActivacionRepository;
+		this.calificacionService = calificacionService;
 	}
 
 	@Transactional(readOnly = true)
@@ -199,8 +206,15 @@ public class ConfigUsuarioService {
 		FilterClienteAdministradorDTO criteria = filter != null ? filter : new FilterClienteAdministradorDTO();
 		validateClienteFilter(criteria);
 		Specification<Cliente> spec = buildClienteSpecification(criteria);
-		return clienteRepository.findAll(spec, pageable)
-				.map(cliente -> ClienteAdministradorResponse.from(cliente, incluirFoto, imagenArchivoSupport));
+		Page<Cliente> page = clienteRepository.findAll(spec, pageable);
+		Map<Long, CalificacionGlobalResponse> calificaciones = calificacionService.calificacionGlobalPorClienteIds(
+				page.getContent().stream().map(cliente -> cliente.getId()).collect(Collectors.toList()));
+		CalificacionGlobalResponse vacia = calificacionService.calificacionGlobalVacia();
+		return page.map(cliente -> ClienteAdministradorResponse.from(
+				cliente,
+				incluirFoto,
+				imagenArchivoSupport,
+				calificaciones.getOrDefault(cliente.getId(), vacia)));
 	}
 
 	@Transactional(readOnly = true)
@@ -213,8 +227,15 @@ public class ConfigUsuarioService {
 		FilterLocalAdministradorDTO criteria = filter != null ? filter : new FilterLocalAdministradorDTO();
 		validateLocalFilter(criteria);
 		Specification<Local> spec = buildLocalSpecification(criteria);
-		return localRepository.findAll(spec, pageable)
-				.map(local -> LocalAdministradorResponse.from(local, incluirFoto, imagenArchivoSupport));
+		Page<Local> page = localRepository.findAll(spec, pageable);
+		Map<Long, CalificacionGlobalResponse> calificaciones = calificacionService.calificacionGlobalPorLocalIds(
+				page.getContent().stream().map(local -> local.getId()).collect(Collectors.toList()));
+		CalificacionGlobalResponse vacia = calificacionService.calificacionGlobalVacia();
+		return page.map(local -> LocalAdministradorResponse.from(
+				local,
+				incluirFoto,
+				imagenArchivoSupport,
+				calificaciones.getOrDefault(local.getId(), vacia)));
 	}
 
 	@Transactional(readOnly = true)

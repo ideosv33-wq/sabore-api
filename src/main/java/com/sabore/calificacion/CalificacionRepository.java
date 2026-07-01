@@ -8,6 +8,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
+import java.util.Collection;
 import java.util.List;
 
 
@@ -38,6 +40,14 @@ public interface CalificacionRepository extends JpaRepository<Calificacion, Inte
 	Double promedioCalificacionCliente(@Param("idCliente") Long idCliente, @Param("tipo") TipoCalificacion tipo);
 
 	long countByClienteIdAndTipo(Long clienteId, TipoCalificacion tipo);
+
+	@Query("SELECT c.local.id, AVG(c.valor), COUNT(c.id) FROM Calificacion c "
+			+ "WHERE c.local.id IN :ids AND c.tipo = :tipo GROUP BY c.local.id")
+	List<Object[]> promediosLocalesPorIds(@Param("ids") Collection<Long> ids, @Param("tipo") TipoCalificacion tipo);
+
+	@Query("SELECT c.cliente.id, AVG(c.valor), COUNT(c.id) FROM Calificacion c "
+			+ "WHERE c.cliente.id IN :ids AND c.tipo = :tipo GROUP BY c.cliente.id")
+	List<Object[]> promediosClientesPorIds(@Param("ids") Collection<Long> ids, @Param("tipo") TipoCalificacion tipo);
 
 }
 

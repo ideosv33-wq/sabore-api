@@ -25,11 +25,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sabore.auth.JwtService;
+import com.sabore.calificacion.Calificacion;
+import com.sabore.calificacion.CalificacionRepository;
 import com.sabore.enums.Departamento;
 import com.sabore.enums.DisponibilidadLocal;
 import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.EstadoUsuario;
 import com.sabore.enums.MetodoPago;
+import com.sabore.enums.TipoCalificacion;
 import com.sabore.usuario.Direccion;
 import com.sabore.usuario.administrador.Administrador;
 import com.sabore.usuario.administrador.AdministradorRepository;
@@ -60,6 +63,9 @@ class UsuarioAdministradorIntegrationTest {
 
 	@Autowired
 	private JwtService jwtService;
+
+	@Autowired
+	private CalificacionRepository calificacionRepository;
 
 	@Test
 	void listClientes_incluirFotoTrue_exponeCampoFotoDataUri() throws Exception {
@@ -123,6 +129,36 @@ class UsuarioAdministradorIntegrationTest {
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.content[?(@.id==" + objetivo.getId() + ")]").exists());
+	}
+
+	@Test
+	void listClientes_incluyeCalificacionGlobal() throws Exception {
+		String adminToken = adminToken();
+		Cliente cliente = persistCliente("ConCalificacion", true, 0f);
+		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
+		calificacionRepository.save(new Calificacion(5, "muy bueno", local, cliente, TipoCalificacion.LOCAL_A_CLIENTE));
+
+		mockMvc.perform(get("/administradores/clientes")
+						.param("id", cliente.getId().toString())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.content[0].calificacionGlobal").value(5.0))
+				.andExpect(jsonPath("$.content[0].cantidadCalificaciones").value(1));
+	}
+
+	@Test
+	void listLocales_incluyeCalificacionGlobal() throws Exception {
+		String adminToken = adminToken();
+		Cliente cliente = persistCliente("Calificador", true, 0f);
+		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
+		calificacionRepository.save(new Calificacion(4, "bien", local, cliente, TipoCalificacion.CLIENTE_A_LOCAL));
+
+		mockMvc.perform(get("/administradores/locales")
+						.param("id", local.getId().toString())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.content[0].calificacionGlobal").value(4.0))
+				.andExpect(jsonPath("$.content[0].cantidadCalificaciones").value(1));
 	}
 
 	@Test

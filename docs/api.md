@@ -384,6 +384,7 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 - Solo JWT de rol `ADMINISTRADOR` (validación en [`ConfigUsuarioService`](../src/main/java/com/sabore/usuario/ConfigUsuarioService.java)).
 - Respuesta paginada Spring (`content`, `totalElements`, `totalPages`, …). Orden por defecto: `creadoEn DESC`.
 - Cada ítem incluye todos los campos públicos del perfil más `fotoDataUri` (data URI embebida lista para `<img src>`). **No** se exponen `fotoPath`, `fotoUrl` ni `passwordHash`.
+- **`calificacionGlobal`** (`double`, 1 decimal; `0.0` sin calificaciones) y **`cantidadCalificaciones`** (`long`): promedio calculado on-the-fly desde la tabla `calificaciones` (misma lógica que `GET /calificacion/local/global` y `GET /calificacion/cliente/global`). En locales, el campo legacy **`calificacion`** (`int`, columna `promedioCalificacion`) se mantiene; los filtros `calificacionMin`/`calificacionMax` de locales siguen aplicando sobre esa columna persistida, no sobre `calificacionGlobal`.
 - Query param `incluirFoto` (default `true`): si `false`, `fotoDataUri` es `null` en todos los ítems (listado liviano sin I/O de disco).
 - Filtros opcionales en query string; si se envían varios, se combinan con **AND**. Texto: contiene case-insensitive (`LIKE`).
 
@@ -419,7 +420,7 @@ JWT de una cuenta en tabla `administradores`. Sin registro público: al arrancar
 | `rut` | Igualdad exacta |
 | `nombreBanco` / `cuentaBancaria` | Contiene (case-insensitive) |
 | `metodoPago` | El local debe tener ese método en `metodosDePago` |
-| `calificacionMin` / `calificacionMax` | Rango inclusivo sobre calificación |
+| `calificacionMin` / `calificacionMax` | Rango inclusivo sobre columna legacy `promedioCalificacion` (no sobre `calificacionGlobal`) |
 | `comisionMin` / `comisionMax` | Rango inclusivo |
 | `rangoKMMin` / `rangoKMMax` | Rango inclusivo |
 | `precioKMMin` / `precioKMMax` | Rango inclusivo |

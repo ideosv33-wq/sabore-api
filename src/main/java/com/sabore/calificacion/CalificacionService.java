@@ -16,7 +16,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -192,24 +196,61 @@ public class CalificacionService {
 	public CalificacionGlobalResponse obtenerCalificacionGlobalLocal(String emailLocal) {
 		Local local = localRepository.findByEmail(emailLocal)
 				.orElseThrow(() -> new LocalNotFoundException("Local no encontrado"));
-
-		Double promedio = calificacionRepository.promedioCalificacionLocal(local.getId(), TIPO_CLIENTE_A_LOCAL);
-		long cantidad = calificacionRepository.countByLocalIdAndTipo(local.getId(), TIPO_CLIENTE_A_LOCAL);
-
-		double calificacionGlobal = promedio == null ? 0.0 : Math.round(promedio * 10.0) / 10.0;
-
-		return new CalificacionGlobalResponse(calificacionGlobal, cantidad);
+		return calificacionGlobalParaLocal(local.getId());
 	}
 
 	public CalificacionGlobalResponse obtenerCalificacionGlobalCliente(String emailCliente) {
 		Cliente cliente = clienteRepository.findByEmail(emailCliente)
 				.orElseThrow(() -> new UsuarioNotFoundException("Cliente no encontrado"));
+		return calificacionGlobalParaCliente(cliente.getId());
+	}
 
-		Double promedio = calificacionRepository.promedioCalificacionCliente(cliente.getId(), TIPO_LOCAL_A_CLIENTE);
-		long cantidad = calificacionRepository.countByClienteIdAndTipo(cliente.getId(), TIPO_LOCAL_A_CLIENTE);
+	public CalificacionGlobalResponse calificacionGlobalParaLocal(Long localId) {
+		Double promedio = calificacionRepository.promedioCalificacionLocal(localId, TIPO_CLIENTE_A_LOCAL);
+		long cantidad = calificacionRepository.countByLocalIdAndTipo(localId, TIPO_CLIENTE_A_LOCAL);
+		return toCalificacionGlobal(promedio, cantidad);
+	}
 
+	public CalificacionGlobalResponse calificacionGlobalParaCliente(Long clienteId) {
+		Double promedio = calificacionRepository.promedioCalificacionCliente(clienteId, TIPO_LOCAL_A_CLIENTE);
+		long cantidad = calificacionRepository.countByClienteIdAndTipo(clienteId, TIPO_LOCAL_A_CLIENTE);
+		return toCalificacionGlobal(promedio, cantidad);
+	}
+
+	public Map<Long, CalificacionGlobalResponse> calificacionGlobalPorLocalIds(Collection<Long> ids) {
+		if (ids == null || ids.isEmpty()) {
+			return Collections.emptyMap();
+		}
+		Map<Long, CalificacionGlobalResponse> resultado = new HashMap<>();
+		for (Object[] row : calificacionRepository.promediosLocalesPorIds(ids, TIPO_CLIENTE_A_LOCAL)) {
+			Long id = (Long) row[0];
+			Double promedio = row[1] != null ? ((Number) row[1]).doubleValue() : null;
+			long cantidad = ((Number) row[2]).longValue();
+			resultado.put(id, toCalificacionGlobal(promedio, cantidad));
+		}
+		return resultado;
+	}
+
+	public Map<Long, CalificacionGlobalResponse> calificacionGlobalPorClienteIds(Collection<Long> ids) {
+		if (ids == null || ids.isEmpty()) {
+			return Collections.emptyMap();
+		}
+		Map<Long, CalificacionGlobalResponse> resultado = new HashMap<>();
+		for (Object[] row : calificacionRepository.promediosClientesPorIds(ids, TIPO_LOCAL_A_CLIENTE)) {
+			Long id = (Long) row[0];
+			Double promedio = row[1] != null ? ((Number) row[1]).doubleValue() : null;
+			long cantidad = ((Number) row[2]).longValue();
+			resultado.put(id, toCalificacionGlobal(promedio, cantidad));
+		}
+		return resultado;
+	}
+
+	public CalificacionGlobalResponse calificacionGlobalVacia() {
+		return toCalificacionGlobal(null, 0L);
+	}
+
+	private CalificacionGlobalResponse toCalificacionGlobal(Double promedio, long cantidad) {
 		double calificacionGlobal = promedio == null ? 0.0 : Math.round(promedio * 10.0) / 10.0;
-
 		return new CalificacionGlobalResponse(calificacionGlobal, cantidad);
 	}
 
