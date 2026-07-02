@@ -44,6 +44,9 @@ public class Cliente extends Usuario {
 	@Column(name = "verificado", nullable = false)
 	private boolean verificado = false;
 
+	@Column(name = "fcmToken")
+	private String fcmToken;
+
 	protected Cliente() {
 	}
 
@@ -121,10 +124,15 @@ public class Cliente extends Usuario {
 		return verificado;
 	}
 
-
-
 	public void aumentarCupon(float cantidad) {
 		this.cupon += cantidad;
 	}
 
+	public String getFcmToken() {
+		return fcmToken;
+	}
+
+	public void setFcmToken(String fcmToken) {
+		this.fcmToken = fcmToken;
+	}
 }

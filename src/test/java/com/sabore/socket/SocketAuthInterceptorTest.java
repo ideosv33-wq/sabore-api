@@ -54,7 +54,10 @@ class SocketAuthInterceptorTest {
 
 		Message<?> result = interceptor.preSend(connect, channel);
 
-		assertThat(result).isSameAs(connect);
+		assertThat(result).isNotNull();
+		StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(result);
+		assertThat(resultAccessor.getSessionId()).isEqualTo(SESSION_ID);
+		assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.CONNECT);
 		verify(jwtService).extractUsername(TOKEN);
 	}
 
@@ -68,20 +71,23 @@ class SocketAuthInterceptorTest {
 
 		Message<?> result = interceptor.preSend(subscribe, channel);
 
-		assertThat(result).isSameAs(subscribe);
+		assertThat(result).isNotNull();
+		StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(result);
+		assertThat(resultAccessor.getDestination()).isEqualTo("/topic/pedido/123");
 		verify(pedidoService).usuarioPuedeVerPedido(MAIL, 123L);
 	}
 
 	@Test
-	void subscribe_usuarioNoAutorizado_lanzaAccessDenied() {
+	void subscribe_usuarioNoAutorizado_retornaNull() {
 		when(jwtService.extractUsername(TOKEN)).thenReturn(MAIL);
 		when(pedidoService.usuarioPuedeVerPedido(anyString(), anyLong())).thenReturn(false);
 		interceptor.preSend(frame(StompCommand.CONNECT, SESSION_ID, "Authorization", "Bearer " + TOKEN, null), channel);
 
 		Message<?> subscribe = frame(StompCommand.SUBSCRIBE, SESSION_ID, null, null, "/topic/pedido/999");
 
-		assertThatThrownBy(() -> interceptor.preSend(subscribe, channel))
-				.isInstanceOf(AccessDeniedException.class);
+		Message<?> result = interceptor.preSend(subscribe, channel);
+
+		assertThat(result).isNull();
 	}
 
 	@Test
@@ -90,7 +96,10 @@ class SocketAuthInterceptorTest {
 
 		Message<?> result = interceptor.preSend(disconnect, channel);
 
-		assertThat(result).isSameAs(disconnect);
+		assertThat(result).isNotNull();
+		StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(result);
+		assertThat(resultAccessor.getSessionId()).isEqualTo(SESSION_ID);
+		assertThat(resultAccessor.getCommand()).isEqualTo(StompCommand.DISCONNECT);
 	}
 
 	private static Message<?> frame(StompCommand command, String sessionId, String headerName, String headerValue,

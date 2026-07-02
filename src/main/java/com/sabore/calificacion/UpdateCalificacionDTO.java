@@ -12,7 +12,7 @@ import jakarta.validation.constraints.Size;
 public record UpdateCalificacionDTO(
         @NotNull @Min(1) @Max(5) Integer puntaje,
         @Schema(example = "Todo excelente.", nullable = true)
-        @Size(min = 3, max = 150, message = "El comentario debe tener entre 5 y 150 caracteres")
+        @Size(min = 5, max = 150, message = "El comentario debe tener entre 5 y 150 caracteres")
         String comentario
 ) {
 }

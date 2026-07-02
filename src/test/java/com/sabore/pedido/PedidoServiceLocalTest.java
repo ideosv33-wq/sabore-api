@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import com.sabore.socket.FcmService;
+import com.sabore.usuario.UsuarioRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -87,6 +89,10 @@ class PedidoServiceLocalTest {
 	@Mock
 	private NotificacionService notificacionService;
 	@Mock
+	private UsuarioRepository usuarioRepository;
+	@Mock
+	private FcmService fcmService;
+	@Mock
 	private SimpMessagingTemplate messagingTemplate;
 
 	private PedidoService pedidoService;
@@ -103,7 +109,7 @@ class PedidoServiceLocalTest {
 
 		pedidoService = new PedidoService(
 				pedidoRepository, clienteRepository, localRepository,
-				platoRepository, routingAPIsService, pagoService, notificacionService);
+				platoRepository, routingAPIsService, pagoService, notificacionService, usuarioRepository, fcmService);
 		ReflectionTestUtils.setField(pedidoService, "messagingTemplate", messagingTemplate);
 
 		when(localRepository.findByEmail(EMAIL_LOCAL)).thenReturn(Optional.of(local));
@@ -178,7 +184,7 @@ class PedidoServiceLocalTest {
 		assertThat(pedido.getEstadoPedido()).isEqualTo(EstadoPedido.ENVIADO);
 		assertThat(pedido.getFechaEntregaEstimada()).isNotNull();
 		verify(notificacionService).enviarComprobanteCompra(eq(cliente.getEmail()), any(byte[].class), eq(PEDIDO_ID), eq(30L));
-		verify(messagingTemplate).convertAndSend(eq("/topic/pedidos/" + PEDIDO_ID), any(PedidoEstadoUpdate.class));
+		verify(messagingTemplate).convertAndSend(eq("/topic/pedido/" + PEDIDO_ID), any(PedidoEstadoUpdate.class));
 	}
 
 	@Test
@@ -213,7 +219,7 @@ class PedidoServiceLocalTest {
 		pedidoService.acceptPedido(EMAIL_LOCAL, PEDIDO_ID, 30L);
 
 		assertThat(pedido.getEstadoPedido()).isEqualTo(EstadoPedido.ENVIADO);
-		verify(messagingTemplate).convertAndSend(eq("/topic/pedidos/" + PEDIDO_ID), any(PedidoEstadoUpdate.class));
+		verify(messagingTemplate).convertAndSend(eq("/topic/pedido/" + PEDIDO_ID), any(PedidoEstadoUpdate.class));
 	}
 
 	// ── rejectPedido ───────────────────────────────────────────────────────────
@@ -230,7 +236,7 @@ class PedidoServiceLocalTest {
 		assertThat(pedido.getEstadoPedido()).isEqualTo(EstadoPedido.RECHAZADO);
 		assertThat(cliente.getCupon()).isEqualTo(230f);
 		verify(notificacionService).notifyClientePedidosCanceladosPorLocal(eq(cliente.getEmail()), eq(230f));
-		verify(messagingTemplate).convertAndSend(eq("/topic/pedidos/" + PEDIDO_ID), any(EstadoPedido.class));
+		verify(messagingTemplate).convertAndSend(eq("/topic/pedido/600"), any(PedidoEstadoUpdate.class));
 	}
 
 	@Test
@@ -347,13 +353,13 @@ class PedidoServiceLocalTest {
 
 		assertThat(pedidoService.usuarioPuedeVerPedido(EMAIL_CLIENTE, PEDIDO_ID)).isTrue();
 	}
-
 	@Test
-	void usuarioPuedeVerPedido_pedidoInexistente_lanzaPedidoNotFound() {
-		when(pedidoRepository.findById(anyLong())).thenReturn(Optional.empty());
+	void usuarioPuedeVerPedido_pedidoInexistente_retornaFalse() {
+		when(pedidoRepository.findById(999L)).thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> pedidoService.usuarioPuedeVerPedido(EMAIL_CLIENTE, 999L))
-				.isInstanceOf(PedidoNotFoundException.class);
+		boolean resultado = pedidoService.usuarioPuedeVerPedido(EMAIL_CLIENTE, 999L);
+
+		assertThat(resultado).isFalse();
 	}
 
 	// ── generarComprobantePdf ──────────────────────────────────────────────────

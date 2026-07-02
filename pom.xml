@@ -101,6 +101,13 @@
 			<optional>true</optional>
 		</dependency>
 
+		<!-- FIRE BASE -->
+		<dependency>
+			<groupId>com.google.firebase</groupId>
+			<artifactId>firebase-admin</artifactId>
+			<version>9.3.0</version>
+		</dependency>
+
 		<!-- Carga .env / .env.test como PropertySource (Spring Boot 4). -->
 		<dependency>
 			<groupId>me.paulschwarz</groupId>
