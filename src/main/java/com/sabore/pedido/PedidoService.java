@@ -347,10 +347,9 @@ public class PedidoService {
 		try {
 			notificacionService.notifyClientePedidosCanceladosPorLocal(cliente.getEmail(), montoReembolsado);
 		} catch (Exception e) {
-
-			fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido rechazado", "El local rechazó tu pedido. Te dimos un bono de compensación."));
-
 		}
+
+		fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido rechazado", "El local rechazó tu pedido. Te dimos un bono de compensación."));
 
 		PedidoEstadoUpdate update = new PedidoEstadoUpdate(pedido.getEstadoPedido(), pedido.getFechaEntregaEstimada());
 		messagingTemplate.convertAndSend("/topic/pedido/" + pedido.getId(), update);
