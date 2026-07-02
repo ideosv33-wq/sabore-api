@@ -14,7 +14,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -381,5 +383,40 @@ class CalificacionServiceTest {
 
 		assertThatThrownBy(() -> calificacionService.obtenerCalificacionGlobalCliente(CLIENTE_EMAIL))
 				.isInstanceOf(UsuarioNotFoundException.class);
+	}
+
+	@Test
+	void calificacionGlobalParaLocal_conCalificaciones_redondeaAUnDecimal() {
+		when(calificacionRepository.promedioCalificacionLocal(LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL))
+				.thenReturn(4.8333);
+		when(calificacionRepository.countByLocalIdAndTipo(LOCAL_ID, TipoCalificacion.CLIENTE_A_LOCAL))
+				.thenReturn(6L);
+
+		CalificacionGlobalResponse response = calificacionService.calificacionGlobalParaLocal(LOCAL_ID);
+
+		assertThat(response.calificacionGlobal()).isEqualTo(4.8);
+		assertThat(response.cantidadCalificaciones()).isEqualTo(6L);
+	}
+
+	@Test
+	void calificacionGlobalPorLocalIds_agrupaPorId() {
+		Object[] row = new Object[] { LOCAL_ID, 5.0, 2L };
+		List<Object[]> rows = new ArrayList<>();
+		rows.add(row);
+		when(calificacionRepository.promediosLocalesPorIds(Set.of(LOCAL_ID, 99L), TipoCalificacion.CLIENTE_A_LOCAL))
+				.thenReturn(rows);
+
+		Map<Long, CalificacionGlobalResponse> mapa =
+				calificacionService.calificacionGlobalPorLocalIds(Set.of(LOCAL_ID, 99L));
+
+		assertThat(mapa).containsKey(LOCAL_ID);
+		assertThat(mapa.get(LOCAL_ID).calificacionGlobal()).isEqualTo(5.0);
+		assertThat(mapa.get(LOCAL_ID).cantidadCalificaciones()).isEqualTo(2L);
+		assertThat(mapa).doesNotContainKey(99L);
+	}
+
+	@Test
+	void calificacionGlobalPorClienteIds_listaVacia_devuelveMapaVacio() {
+		assertThat(calificacionService.calificacionGlobalPorClienteIds(List.of())).isEmpty();
 	}
 }

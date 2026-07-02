@@ -32,6 +32,9 @@ import com.sabore.enums.EstadoPedido;
 import com.sabore.enums.EstadoUsuario;
 import com.sabore.enums.MetodoPago;
 import com.sabore.enums.RangoPedidos;
+import com.sabore.calificacion.Calificacion;
+import com.sabore.calificacion.CalificacionRepository;
+import com.sabore.enums.TipoCalificacion;
 import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.pedido.Pedido;
 import com.sabore.pedido.PedidoRepository;
@@ -68,6 +71,9 @@ class ConfigUsuarioServiceTest {
 
 	@Autowired
 	private PedidoRepository pedidoRepository;
+
+	@Autowired
+	private CalificacionRepository calificacionRepository;
 
 	@Test
 	void getClienteProfileForOwner_devuelveCupon() {
@@ -191,6 +197,50 @@ class ConfigUsuarioServiceTest {
 				false);
 
 		assertThat(page.getContent()).extracting(ClienteAdministradorResponse::id).contains(cliente.getId());
+	}
+
+	@Test
+	void getAllClientes_incluyeCalificacionGlobalCalculada() {
+		String adminEmail = persistAdministrador();
+		Cliente cliente = persistCliente("Calificado", true, 0f);
+		Local local1 = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
+		Local local2 = persistLocal(EstadoLocal.HABILITADO, MetodoPago.MERCADO_PAGO);
+		calificacionRepository.save(new Calificacion(4, "buen cliente", local1, cliente, TipoCalificacion.LOCAL_A_CLIENTE));
+		calificacionRepository.save(new Calificacion(5, "excelente", local2, cliente, TipoCalificacion.LOCAL_A_CLIENTE));
+
+		FilterClienteAdministradorDTO filter = new FilterClienteAdministradorDTO();
+		filter.setId(cliente.getId());
+
+		Page<ClienteAdministradorResponse> page = configUsuarioService.getAll(
+				adminEmail,
+				filter,
+				PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "creadoEn")),
+				false);
+
+		assertThat(page.getContent()).hasSize(1);
+		assertThat(page.getContent().get(0).calificacionGlobal()).isEqualTo(4.5);
+		assertThat(page.getContent().get(0).cantidadCalificaciones()).isEqualTo(2L);
+	}
+
+	@Test
+	void getAllLocales_incluyeCalificacionGlobalCalculada() {
+		String adminEmail = persistAdministrador();
+		Cliente cliente = persistCliente("ClienteCal", true, 0f);
+		Local local = persistLocal(EstadoLocal.HABILITADO, MetodoPago.EFECTIVO);
+		calificacionRepository.save(new Calificacion(5, "muy bueno", local, cliente, TipoCalificacion.CLIENTE_A_LOCAL));
+
+		FilterLocalAdministradorDTO filter = new FilterLocalAdministradorDTO();
+		filter.setId(local.getId());
+
+		Page<LocalAdministradorResponse> page = configUsuarioService.getAll(
+				adminEmail,
+				filter,
+				PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "creadoEn")),
+				false);
+
+		assertThat(page.getContent()).hasSize(1);
+		assertThat(page.getContent().get(0).calificacionGlobal()).isEqualTo(5.0);
+		assertThat(page.getContent().get(0).cantidadCalificaciones()).isEqualTo(1L);
 	}
 
 	@Test

@@ -10,6 +10,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.sabore.calificacion.CalificacionService;
 import com.sabore.enums.DisponibilidadLocal;
 import com.sabore.enums.EstadoUsuario;
 import com.sabore.enums.Rol;
@@ -40,6 +41,7 @@ public class AdministradorService {
 	private final PlatoService platoService;
 	private final NotificacionService notificacionService;
 	private final ImagenArchivoSupport imagenArchivoSupport;
+	private final CalificacionService calificacionService;
 
 	public AdministradorService(
 			UsuarioRepository usuarioRepository,
@@ -48,7 +50,8 @@ public class AdministradorService {
 			PedidoService pedidoService,
 			PlatoService platoService,
 			NotificacionService notificacionService,
-			ImagenArchivoSupport imagenArchivoSupport) {
+			ImagenArchivoSupport imagenArchivoSupport,
+			CalificacionService calificacionService) {
 		this.usuarioRepository = usuarioRepository;
 		this.clienteRepository = clienteRepository;
 		this.localRepository = localRepository;
@@ -56,6 +59,7 @@ public class AdministradorService {
 		this.platoService = platoService;
 		this.notificacionService = notificacionService;
 		this.imagenArchivoSupport = imagenArchivoSupport;
+		this.calificacionService = calificacionService;
 	}
 
 	@Transactional
@@ -131,10 +135,18 @@ public class AdministradorService {
 
 	private UsuarioAdministradorItemResponse toItemResponse(Usuario usuario, boolean incluirFoto) {
 		if (usuario instanceof Cliente cliente) {
-			return ClienteAdministradorResponse.from(cliente, incluirFoto, imagenArchivoSupport);
+			return ClienteAdministradorResponse.from(
+					cliente,
+					incluirFoto,
+					imagenArchivoSupport,
+					calificacionService.calificacionGlobalParaCliente(cliente.getId()));
 		}
 		if (usuario instanceof Local local) {
-			return LocalAdministradorResponse.from(local, incluirFoto, imagenArchivoSupport);
+			return LocalAdministradorResponse.from(
+					local,
+					incluirFoto,
+					imagenArchivoSupport,
+					calificacionService.calificacionGlobalParaLocal(local.getId()));
 		}
 		throw new AccessDeniedException(MSG_ROL_INVALIDO);
 	}

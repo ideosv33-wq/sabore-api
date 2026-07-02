@@ -12,6 +12,7 @@ import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.EstadoUsuario;
 import com.sabore.enums.MetodoPago;
 import com.sabore.enums.Rol;
+import com.sabore.calificacion.CalificacionGlobalResponse;
 import com.sabore.usuario.DireccionResponse;
 import com.sabore.usuario.local.Local;
 import com.sabore.util.ImagenArchivoSupport;
@@ -35,6 +36,10 @@ public record LocalAdministradorResponse(
 		DisponibilidadLocal estaDisponible,
 		EstadoLocal estaHabilitado,
 		int calificacion,
+		@Schema(description = "Promedio calculado de calificaciones recibidas de clientes (1 a 5, 1 decimal)", example = "4.8")
+				double calificacionGlobal,
+		@Schema(description = "Cantidad de calificaciones recibidas de clientes", example = "37")
+				long cantidadCalificaciones,
 		float comision,
 		int rangoKM,
 		float precioKM,
@@ -45,6 +50,14 @@ public record LocalAdministradorResponse(
 	private static final String FOTO_DEFAULT = "default.jpg";
 
 	public static LocalAdministradorResponse from(Local local, boolean incluirFoto, ImagenArchivoSupport imagenSupport) {
+		return from(local, incluirFoto, imagenSupport, new CalificacionGlobalResponse(0.0, 0L));
+	}
+
+	public static LocalAdministradorResponse from(
+			Local local,
+			boolean incluirFoto,
+			ImagenArchivoSupport imagenSupport,
+			CalificacionGlobalResponse calificacionGlobal) {
 		String fotoDataUri = incluirFoto
 				? imagenSupport.toDataUriOrDefault(local.getFotoPath(), FOTO_DEFAULT)
 				: null;
@@ -64,6 +77,8 @@ public record LocalAdministradorResponse(
 				local.getEstaDisponible(),
 				local.getEstaHabilitado(),
 				local.getCalificacion(),
+				calificacionGlobal.calificacionGlobal(),
+				calificacionGlobal.cantidadCalificaciones(),
 				local.getComision(),
 				local.getRangoKM(),
 				local.getPrecioKM(),
