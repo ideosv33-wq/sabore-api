@@ -8,6 +8,7 @@ package com.sabore.pedido;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -24,7 +25,9 @@ import com.itextpdf.layout.properties.UnitValue;
 import com.itextpdf.layout.properties.VerticalAlignment;
 import com.sabore.enums.*;
 import com.sabore.exception.*;
-import com.sabore.usuario.Direccion;
+import com.sabore.socket.FcmMensajeDTO;
+import com.sabore.socket.FcmService;
+import com.sabore.usuario.*;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,8 +57,6 @@ import com.sabore.exception.UsuarioNoVerificadoException;
 import com.sabore.exception.UsuarioNotFoundException;
 import com.sabore.plato.Plato;
 import com.sabore.plato.PlatoRepository;
-import com.sabore.usuario.NotificacionService;
-import com.sabore.usuario.RoutingAPIsService;
 import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.cliente.ClienteRepository;
 import com.sabore.usuario.local.Local;
@@ -67,8 +68,6 @@ import com.itextpdf.kernel.pdf.PdfWriter;
 import com.itextpdf.layout.Document;
 import com.itextpdf.layout.element.Paragraph;
 import com.itextpdf.layout.element.Table;
-
-import static java.lang.Boolean.FALSE;
 
 
 @Service
@@ -95,6 +94,8 @@ public class PedidoService {
 
 	@Autowired
 	private SimpMessagingTemplate messagingTemplate;
+	private final UsuarioRepository usuarioRepository;
+    private final FcmService fcmService;
 
 	public PedidoService(
 			PedidoRepository pedidoRepository,
@@ -103,7 +104,9 @@ public class PedidoService {
 			PlatoRepository platoRepository,
 			RoutingAPIsService routingAPIsService,
 			PagoService pagoService,
-			NotificacionService notificacionService) {
+			NotificacionService notificacionService,
+			UsuarioRepository usuarioRepository,
+			FcmService fcmService) {
 		this.pedidoRepository = pedidoRepository;
 		this.clienteRepository = clienteRepository;
 		this.localRepository = localRepository;
@@ -111,6 +114,8 @@ public class PedidoService {
 		this.routingAPIsService = routingAPIsService;
 		this.pagoService = pagoService;
 		this.notificacionService = notificacionService;
+		this.usuarioRepository = usuarioRepository;
+        this.fcmService = fcmService;
 	}
 
 	/*
@@ -162,6 +167,11 @@ public class PedidoService {
 		if (pedido.getEstadoPago() == EstadoPago.APROBADO) {
 			notificarLocalNuevoPedido(pedido);
 		}
+
+		messagingTemplate.convertAndSend(
+				"/topic/local/" + local.getId(),
+				new EventoNuevoPedidoDTO(TipoEventoPedido.NUEVO_PEDIDO, PedidoResponse.from(pedido))
+		);
 
 		return PedidoPagoResponse.from(pedido, initPoint);
 	}
@@ -304,8 +314,10 @@ public class PedidoService {
         } catch (Exception e) {
             log.error("No se pudo enviar el comprobante de compra para el pedido {}", pedido.getId(), e);
         }
-		messagingTemplate.convertAndSend("/topic/pedidos/" + idPedido, new PedidoEstadoUpdate(pedido.getEstadoPedido(),
+		messagingTemplate.convertAndSend("/topic/pedido/" + idPedido, new PedidoEstadoUpdate(pedido.getEstadoPedido(),
 																		pedido.getFechaEntregaEstimada()));
+		fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido confirmado", "El local aceptó tu pedido y ya lo está preparando."));
+
 	}
 
 	/**
@@ -331,9 +343,17 @@ public class PedidoService {
 		float montoReembolsado = pedido.getTotal() + pedido.getCuponAplicado();
 
 		cliente.setCupon(cliente.getCupon() + montoReembolsado);
-		notificacionService.notifyClientePedidosCanceladosPorLocal(cliente.getEmail(), montoReembolsado);
 
-		messagingTemplate.convertAndSend("/topic/pedidos/" + idPedido, pedido.getEstadoPedido());
+		try {
+			notificacionService.notifyClientePedidosCanceladosPorLocal(cliente.getEmail(), montoReembolsado);
+		} catch (Exception e) {
+
+			fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido rechazado", "El local rechazó tu pedido. Te dimos un bono de compensación."));
+
+		}
+
+		PedidoEstadoUpdate update = new PedidoEstadoUpdate(pedido.getEstadoPedido(), pedido.getFechaEntregaEstimada());
+		messagingTemplate.convertAndSend("/topic/pedido/" + pedido.getId(), update);
 	}
 
 	@Transactional
@@ -353,6 +373,45 @@ public class PedidoService {
 
 		pedido.setEstadoPedido(EstadoPedido.ENTREGADO);
 
+		messagingTemplate.convertAndSend(
+				"/topic/local/" + pedido.getLocal().getId(),
+				new EventoCambioPedidoDTO(TipoEventoPedido.CAMBIO_PEDIDO, Instant.now(), pedido.getId(), pedido.getEstadoPedido()));
+	}
+
+	/*
+	 * Cancela un pedido del cliente autenticado: solo si está EN_ESPERA (el local aún no lo aceptó).
+	 * Acredita el valor íntegro del pedido (total + cuponAplicado) al cupón del cliente
+	 * y notifica al local con el email del cliente para que pueda contactarlo.
+	 */
+	@Transactional
+	public PedidoResponse cancelarPedido(String emailCliente, Long idPedido) {
+		Cliente cliente = getClienteByEmail(emailCliente);
+		Pedido pedido = pedidoRepository
+				.findByIdAndClienteId(idPedido, cliente.getId())
+				.orElseThrow(() -> new PedidoNotFoundException("Pedido no encontrado: " + idPedido));
+
+		if (pedido.getEstadoPedido() != EstadoPedido.EN_ESPERA) {
+			throw new PedidoNoCancelableException(
+					"El pedido solo puede cancelarse si está en estado EN_ESPERA");
+		}
+
+		pedido.setEstadoPedido(EstadoPedido.CANCELADO);
+		cliente.setCupon(cliente.getCupon() + pedido.getTotal() + pedido.getCuponAplicado());
+
+		pedido = pedidoRepository.save(pedido);
+
+		try {
+			notificacionService.notifyPedidoCanceladoLocal(
+					pedido.getLocal().getEmail(), pedido.getId(), cliente.getEmail());
+		} catch (Exception e) {
+
+		}
+
+		messagingTemplate.convertAndSend(
+				"/topic/local/" + pedido.getLocal().getId(),
+				new EventoCambioPedidoDTO(TipoEventoPedido.CAMBIO_PEDIDO, Instant.now(), pedido.getId(), pedido.getEstadoPedido()));
+
+		return PedidoResponse.from(pedido);
 	}
 
 	/* comprueba estados de pedido */
@@ -500,25 +559,62 @@ public class PedidoService {
 		}
 	}
 
-    public boolean usuarioPuedeVerPedido(String email, Long idPedido){
-        Pedido pedido = pedidoRepository.findById(idPedido).orElseThrow(() -> new PedidoNotFoundException("Pedido invalido"));
-        Cliente cliente = pedido.getCliente();
 
-        Boolean autorizado = true;
+	// logica de socket que verifica que el usuario sea apto para establecer conexion con local
+	public boolean usuarioPuedeVerLocal(String email, Long idLocal){
+		Local localConsultado = localRepository.findById(idLocal).orElseThrow(() -> new LocalNotFoundException("Local invalido"));
+		Boolean autorizado = true;
 
-       /* try{
-        validarLocal(pedido.getLocal());
-        validarPedido(pedido);
-        if(cliente.getEstado() != EstadoUsuario.HABILITADO)
-            throw new UsuarioBloqueadoException("El usuario está bloqueado");
+		Usuario usuario = usuarioRepository.findByEmail(email).orElseThrow(() -> new UsuarioNotFoundException("usuario not found"));
 
-        } catch (Exception e) {
-            autorizado = false;
-        }*/
+		try{
+			validarLocal(localConsultado);
+		} catch (Exception e) {
+			autorizado = false;}
 
-        return autorizado;
-    }
+		if(usuario instanceof Cliente){
+			return false;
 
+		}else if(usuario instanceof Local local){
+
+			try{
+				validarLocal(local);
+			} catch (Exception e) {
+				autorizado = false;}
+
+			// local no puede conectarse a otro local
+			if(!local.getId().equals(idLocal))
+				autorizado = false;
+		}
+
+		return autorizado;
+	}
+
+
+	@Transactional(readOnly = true)
+	public boolean usuarioPuedeVerPedido(String email, Long idPedido){
+		Pedido pedido = pedidoRepository.findById(idPedido).orElse(null);
+		if (pedido == null) return false;
+
+		Cliente cliente = clienteRepository.findByEmail(email).orElse(null);
+		if (cliente == null) return false;
+
+		if (cliente.getEstado() != EstadoUsuario.HABILITADO) return false;
+
+		Long idClienteDelPedido = pedido.getCliente().getId();
+		Long idClienteLogueado = cliente.getId();
+
+		if (!idClienteDelPedido.equals(idClienteLogueado)) return false;
+
+		try {
+			validarLocal(pedido.getLocal());
+			validarPedido(pedido);
+		} catch (Exception e) {
+			return false;
+		}
+
+		return true;
+	}
 
 	/* Avisa al local del pedido (pago confirmado) reutilizando NotificacionService. */
 	private void notificarLocalNuevoPedido(Pedido pedido) {
@@ -722,30 +818,5 @@ public class PedidoService {
 				.setPaddingBottom(6);
 	}
 
-	/*
-	 * Cancela un pedido del cliente autenticado: solo si está EN_ESPERA (el local aún no lo aceptó).
-	 * Acredita el valor íntegro del pedido (total + cuponAplicado) al cupón del cliente
-	 * y notifica al local con el email del cliente para que pueda contactarlo.
-	 */
-	@Transactional
-	public PedidoResponse cancelarPedido(String emailCliente, Long idPedido) {
-		Cliente cliente = getClienteByEmail(emailCliente);
-		Pedido pedido = pedidoRepository
-				.findByIdAndClienteId(idPedido, cliente.getId())
-				.orElseThrow(() -> new PedidoNotFoundException("Pedido no encontrado: " + idPedido));
 
-		if (pedido.getEstadoPedido() != EstadoPedido.EN_ESPERA) {
-			throw new PedidoNoCancelableException(
-					"El pedido solo puede cancelarse si está en estado EN_ESPERA");
-		}
-
-		pedido.setEstadoPedido(EstadoPedido.CANCELADO);
-		cliente.setCupon(cliente.getCupon() + pedido.getTotal() + pedido.getCuponAplicado());
-
-		pedido = pedidoRepository.save(pedido);
-		notificacionService.notifyPedidoCanceladoLocal(
-				pedido.getLocal().getEmail(), pedido.getId(), cliente.getEmail());
-
-		return PedidoResponse.from(pedido);
-	}
 }

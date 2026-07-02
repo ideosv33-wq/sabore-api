@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import com.sabore.socket.FcmService;
+import com.sabore.usuario.UsuarioRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -87,6 +89,10 @@ class PedidoServiceLocalTest {
 	@Mock
 	private NotificacionService notificacionService;
 	@Mock
+	private UsuarioRepository usuarioRepository;
+	@Mock
+	private FcmService fcmService;
+	@Mock
 	private SimpMessagingTemplate messagingTemplate;
 
 	private PedidoService pedidoService;
@@ -103,7 +109,7 @@ class PedidoServiceLocalTest {
 
 		pedidoService = new PedidoService(
 				pedidoRepository, clienteRepository, localRepository,
-				platoRepository, routingAPIsService, pagoService, notificacionService);
+				platoRepository, routingAPIsService, pagoService, notificacionService, usuarioRepository, fcmService);
 		ReflectionTestUtils.setField(pedidoService, "messagingTemplate", messagingTemplate);
 
 		when(localRepository.findByEmail(EMAIL_LOCAL)).thenReturn(Optional.of(local));
