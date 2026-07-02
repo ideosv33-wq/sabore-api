@@ -34,6 +34,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.sabore.enums.Departamento;
@@ -93,6 +94,8 @@ class PedidoServiceTest {
 	private PagoService pagoService;
 	@Mock
 	private NotificacionService notificacionService;
+	@Mock
+	private SimpMessagingTemplate messagingTemplate;
 
 	@InjectMocks
 	private PedidoService pedidoService;
@@ -112,6 +115,7 @@ class PedidoServiceTest {
 		when(localRepository.findById(LOCAL_ID)).thenReturn(Optional.of(local));
 		when(platoRepository.findByIdAndLocalId(eq(PLATO_ID), eq(LOCAL_ID))).thenReturn(Optional.of(plato));
 		when(routingAPIsService.distanciaLinealKm(any(), any())).thenReturn(3.0);
+
 		when(pedidoRepository.save(any(Pedido.class))).thenAnswer(invocation -> {
 			Pedido p = invocation.getArgument(0);
 			if (p.getId() == null) {
@@ -119,6 +123,8 @@ class PedidoServiceTest {
 			}
 			return p;
 		});
+
+		ReflectionTestUtils.setField(pedidoService, "messagingTemplate", messagingTemplate);
 	}
 
 	// ── createPedido: cálculo y estados ───────────────────────────────────────

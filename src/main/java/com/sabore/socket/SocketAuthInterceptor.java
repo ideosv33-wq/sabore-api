@@ -9,7 +9,6 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.stereotype.Component;
 import org.springframework.messaging.support.MessageBuilder;
-import org.springframework.messaging.support.MessageHeaderAccessor;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -30,10 +29,10 @@ public class SocketAuthInterceptor implements ChannelInterceptor {
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         try {
-            StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
-            if (accessor == null) {
-                accessor = StompHeaderAccessor.wrap(message);
-            }
+            // Siempre partimos de un accessor mutable propio, en vez de reusar
+            // el que puede venir ya inmutable pegado al mensaje original.
+            StompHeaderAccessor accessor = StompHeaderAccessor.wrap(message);
+            accessor.setLeaveMutable(true);
 
             String sessionId = accessor.getSessionId();
 
@@ -67,7 +66,6 @@ public class SocketAuthInterceptor implements ChannelInterceptor {
                     return denegarSuscripcion(accessor, "Destino inválido");
                 }
 
-                // Validación de canales de Pedidos
                 if (destino.startsWith("/topic/pedido/")) {
                     try {
                         String idStr = destino.substring(destino.lastIndexOf('/') + 1);
@@ -81,7 +79,6 @@ public class SocketAuthInterceptor implements ChannelInterceptor {
                     }
                 }
 
-                // Validación de canales de Locales
                 if (destino.startsWith("/topic/local/")) {
                     try {
                         String idStr = destino.substring(destino.lastIndexOf('/') + 1);
@@ -108,31 +105,18 @@ public class SocketAuthInterceptor implements ChannelInterceptor {
                 }
             }
 
-            // IMPORTANTE: Reconstruimos el mensaje con el accesor actualizado para no perder cabeceras mutadas
             return MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
 
         } catch (Exception e) {
             System.err.println("[SOCKET CRITICAL ERROR] Error inesperado en el interceptor:");
             e.printStackTrace();
-            // Retornamos null para abortar el mensaje sin congelar el ExecutorSubscribableChannel
             return null;
         }
     }
 
-    /**
-     * Método auxiliar para rechazar la petición de manera limpia.
-     * Al retornar null, detenemos el flujo del mensaje en el canal impidiendo la suscripción ilegal,
-     * y opcionalmente podemos setear cabeceras de error en el accesor.
-     */
-        private Message<?> denegarSuscripcion(StompHeaderAccessor accessor, String motivo) {
-            System.out.println("[SOCKET SECURITY DENIED] Sesión: " + accessor.getSessionId() + " -> " + motivo);
-
-            // Setear el mensaje de error en los headers nativos para que el cliente pueda leerlo en su listener de errores
-            accessor.setLeaveMutable(true);
-            accessor.setHeader("error-message", motivo);
-
-            // Retornar null le dice a Spring: "Frená este mensaje acá, no lo distribuyas al broker"
-            // sin reventar los hilos de ejecución internos.
-            return null;
-        }
+    private Message<?> denegarSuscripcion(StompHeaderAccessor accessor, String motivo) {
+        System.out.println("[SOCKET SECURITY DENIED] Sesión: " + accessor.getSessionId() + " -> " + motivo);
+        accessor.setHeader("error-message", motivo);
+        return null;
     }
+}
