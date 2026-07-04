@@ -114,7 +114,7 @@ public class LocalController {
 	public void updatePassword(
 			@Valid @RequestBody RecuperarContrasenaDTO request) {
 
-		configUsuarioService.updatePass(request);
+		configUsuarioService.updatePassLocal(request);
 	}
 
 	@PatchMapping("/password/recovery")

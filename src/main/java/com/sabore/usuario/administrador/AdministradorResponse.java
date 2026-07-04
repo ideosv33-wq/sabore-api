@@ -21,7 +21,7 @@ public record AdministradorResponse(
 		Rol rol,
 		@Schema(description = "Si es true, el front debe solicitar cambio de contraseña tras el login")
 				boolean debeCambiarContrasena,
-		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "UTC") Instant creadoEn) {
+		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo") Instant creadoEn) {
 
 	public static AdministradorResponse from(Administrador administrador) {
 		String path = administrador.getFotoPath();

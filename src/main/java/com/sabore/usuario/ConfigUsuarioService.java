@@ -322,6 +322,19 @@ public class ConfigUsuarioService {
 		notificacionService.enviarMailRecuperacion(principalEmail);
 	}
 
+	@Transactional
+	public void updatePassCliente(RecuperarContrasenaDTO request){
+		clienteRepository.findByEmail(request.email()).orElseThrow(() -> new UsuarioNotFoundException("Cliente no existe."));
+		updatePass(request);
+	}
+
+	@Transactional
+	public void updatePassLocal(RecuperarContrasenaDTO request){
+		localRepository.findByEmail(request.email()).orElseThrow(() -> new UsuarioNotFoundException("Local no existe."));
+		updatePass(request);
+	}
+
+	@Transactional
 	public void updatePass(RecuperarContrasenaDTO request){
 
 		// me aseguro de que el codigo de verficacion existe
