@@ -25,7 +25,7 @@ public record LocalAdministradorResponse(
 		String email,
 		EstadoUsuario estado,
 		Rol rol,
-		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "UTC") Instant creadoEn,
+		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo") Instant creadoEn,
 		String nombre,
 		DireccionResponse direccion,
 		String razonSocial,

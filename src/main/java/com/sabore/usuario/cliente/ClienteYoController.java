@@ -75,7 +75,7 @@ public class ClienteYoController {
 	public void updatePassword(
 			@Valid @RequestBody RecuperarContrasenaDTO request) {
 
-		configUsuarioService.updatePass(request);
+		configUsuarioService.updatePassCliente(request);
 	}
 
 	@PatchMapping("/password/recovery")

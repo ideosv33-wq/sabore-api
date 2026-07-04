@@ -20,7 +20,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record SolicitudDetalleResponse(
 		@Schema(description = "Identificador de la solicitud") Long id,
 		@Schema(description = "Estado de la solicitud") EstadoSolicitud estado,
-		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "UTC")
+		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo")
 				@Schema(description = "Fecha de creación")
 				Instant creadoEn,
 		@Schema(description = "Descripción gastronómica enviada por el local") String descripcion,
