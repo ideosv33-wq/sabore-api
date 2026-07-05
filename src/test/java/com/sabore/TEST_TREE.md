@@ -59,6 +59,7 @@ src/test/java/com/sabore/
 ├── util/        ContrasenaTemporalGeneratorTest · ImagenArchivoSupportTest · ProblemDetailHttpWriterTest
 │
 ├── config/                        Tests de infraestructura (OpenAPI / @AutorizadoPara)
+│   ├── SUITE.md
 │   ├── OpenApiDocumentationTest.java
 │   └── openapi/AutorizadoParaCoverageTest.java
 │
@@ -81,9 +82,9 @@ src/test/resources/
 └── application.properties         H2 en memoria + mail dummy (resto del catálogo en .env.test)
 ```
 
-`◆` = agregado para estandarizar la suite. Cada paquete de tests con clases ejecutables
-incluye un **`SUITE.md`** que documenta funciones, casos clave y notas técnicas
-(p. ej. [`util/SUITE.md`](util/SUITE.md)).
+`◆` = agregado para estandarizar la suite. Cada área principal de tests con clases
+ejecutables incluye un **`SUITE.md`** que documenta funciones, casos clave y notas
+técnicas (p. ej. [`util/SUITE.md`](util/SUITE.md), [`config/SUITE.md`](config/SUITE.md)).
 
 ## Cómo se verá al crecer (espejando main)
 
@@ -97,8 +98,8 @@ src/test/java/com/sabore/
 ├── plato/
 │   ├── PlatoServiceTest.java
 │   └── PlatoClienteIntegrationTest.java
-├── promocion/
-│   └── PromocionServiceTest.java    (nuevo, según hueco de cobertura)
+├── categoria/
+│   └── CategoriaServiceTest.java
 ├── support/   templates/   …
 ```
 
