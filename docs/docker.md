@@ -99,6 +99,36 @@ El esquema se versiona con **Flyway** en [`src/main/resources/db/migration`](../
 
 **Si una migración falla al arrancar**, la app no levanta (falla rápido). El registro de migraciones vive en la tabla `flyway_schema_history`; una fila con `success = false` marca la migración fallida. Para recuperarse: corregir el SQL de la migración (o restaurar backup del volumen `sabore-db-data`), limpiar la fila fallida (`flyway repair` o borrando la fila) y reintentar el arranque. Los tests corren sobre H2 con `spring.flyway.enabled=false` (el esquema de test lo crea Hibernate con `create-drop`); las migraciones se validan contra PostgreSQL real.
 
+## Health, monitoreo y memoria (Actuator)
+
+La app expone **Spring Boot Actuator** con una superficie mínima (`management.endpoints.web.exposure.include=health,info`; overridable con `MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE`). No se exponen públicamente endpoints sensibles (`env`, `beans`, `metrics`, `mappings`, ...).
+
+| Endpoint            | Acceso                     | Uso                                                              |
+|---------------------|----------------------------|-----------------------------------------------------------------|
+| `/actuator/health`  | **Público**                | Liveness. Responde `{"status":"UP"}` (sin detalles internos; `show-details=never`). Lo consume el healthcheck de Docker. |
+| `/actuator/info`    | Sólo rol **ADMINISTRADOR** | Datos básicos (`info.app.name`). Requiere `Authorization: Bearer` de un admin. |
+
+La restricción por rol la aplica `RolAdministradorAuthorizationManager` en [`SecurityConfig`](../src/main/java/com/sabore/config/security/SecurityConfig.java) (los endpoints de Actuator no pasan por `@AutorizadoPara`). El indicador de salud de **mail se excluye** (`management.health.mail.enabled=false`): un blip del SMTP no debe marcar el contenedor como unhealthy y reiniciarlo.
+
+```bash
+curl http://localhost:8080/actuator/health          # {"status":"UP"} (público)
+curl http://localhost:8080/actuator/info            # 401 sin token
+curl -H "Authorization: Bearer <token-admin>" http://localhost:8080/actuator/info
+```
+
+### Healthcheck y límites de memoria del contenedor
+
+El servicio `sabore-app` en [`docker-compose.yml`](../docker-compose.yml) tiene:
+
+- **Healthcheck** contra `/actuator/health` (`wget` de busybox, incluido en la imagen Alpine), con `start_period: 60s` para el warm-up de Spring Boot + Flyway.
+- **`mem_limit: 2g` / `mem_reservation: 1g`**: acota la RAM del contenedor (VPS de 8 GB; deja margen para `sabore-db` y `mailpit`). Ajustar según el VPS de destino.
+- El [`docker-entrypoint.sh`](../docker-entrypoint.sh) lanza la JVM con `-XX:MaxRAMPercentage=75.0` (heap ≈ 75% del `mem_limit`, ~1.5 GB), overridable con la variable `JAVA_MEM_OPTS`. Evita que la JVM sobreestime la RAM disponible y sea OOM-killed.
+
+```bash
+docker inspect --format '{{json .State.Health}}' sabore-app   # estado del healthcheck
+docker stats sabore-app                                        # uso de memoria vs. mem_limit
+```
+
 ## PostgreSQL 18 y montaje del volumen
 
 Desde `postgres:18`, los datos viven bajo `/var/lib/postgresql/<major>/docker`, no en `/var/lib/postgresql/data`. Por eso el compose monta `sabore-db-data` en `/var/lib/postgresql` ([docker-library/postgres#1259](https://github.com/docker-library/postgres/pull/1259)).

@@ -46,6 +46,18 @@ services:
     depends_on:
       sabore-db:
         condition: service_healthy
+    # Límite de RAM del contenedor (VPS 8GB: deja margen para sabore-db y mailpit).
+    # La JVM lo respeta vía -XX:MaxRAMPercentage en docker-entrypoint.sh (heap ~75% => ~1.5GB).
+    mem_limit: 2g
+    mem_reservation: 1g
+    healthcheck:
+      # busybox wget (incluido en la imagen Alpine); /actuator/health responde {"status":"UP"}.
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      # Arranque de Spring Boot + Flyway: no marcar unhealthy durante el warm-up.
+      start_period: 60s
 
   mailpit:
     image: axllent/mailpit

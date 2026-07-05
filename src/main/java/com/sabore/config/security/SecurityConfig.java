@@ -40,6 +40,7 @@ public class SecurityConfig {
 			LocalBloqueadoFilter localBloqueadoFilter,
 			RestAuthenticationEntryPoint authenticationEntryPoint,
 			RestAccessDeniedHandler deniedHandler,
+			RolAdministradorAuthorizationManager actuatorAdminAuthorizationManager,
 			CorsConfigurationSource corsConfigurationSource)
 			throws Exception {
 
@@ -51,6 +52,9 @@ public class SecurityConfig {
 		http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
 		http.authorizeHttpRequests(auth -> auth
 				.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+				// Actuator: health público (para el healthcheck de Docker); el resto sólo ADMINISTRADOR.
+				.requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+				.requestMatchers("/actuator/**").access(actuatorAdminAuthorizationManager)
 				.requestMatchers(HttpMethod.POST, "/login", "/login-local", "/login-admin").permitAll()
 				.requestMatchers(HttpMethod.POST, "/clientes").permitAll()
 				.requestMatchers(HttpMethod.GET, "/locales/*/foto").permitAll()

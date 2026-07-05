@@ -107,21 +107,21 @@ Plan de trabajo derivado de una revisión de código completa realizada el 2026-
 
 **Problema:** No hay `/actuator/health` ni métricas (Micrometer/Prometheus) para monitoreo en producción.
 
-- [ ] Agregar dependencia `org.springframework.boot:spring-boot-starter-actuator` al `pom.xml`.
-- [ ] Configurar en `application.properties` / `.env.example` qué endpoints exponer (mínimo `health`, `info`; evaluar `metrics` y `prometheus` si hay stack de monitoreo). Usar `management.endpoints.web.exposure.include=health,info` como default conservador.
-- [ ] Restringir el acceso a endpoints sensibles de Actuator (todo excepto `health`) para que no sean públicos — agregar el matcher correspondiente en `SecurityConfig.java` (ej. `/actuator/health` público, resto solo rol `ADMIN` o solo accesible desde red interna).
-- [ ] Conectar el healthcheck de `docker-compose.yml` (ver ALTO-5) a `/actuator/health` una vez disponible.
-- [ ] Documentar en `docs/docker.md` cómo consultar el health/métricas en el VPS.
+- [x] Agregar dependencia `org.springframework.boot:spring-boot-starter-actuator` al `pom.xml`. Agregada (versión gestionada por el BOM de Boot 4).
+- [x] Configurar en `application.properties` / `.env.example` qué endpoints exponer. `management.endpoints.web.exposure.include=${MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE:health,info}` (default conservador `health,info`, overridable por env). Además: `show-details=never`/`show-components=never` (health sólo UP/DOWN, sin filtrar internals), `management.health.mail.enabled=false` (un blip de SMTP no debe marcar el contenedor unhealthy) e `info.app.name` + `management.info.env.enabled=true` para que `/actuator/info` tenga contenido. **Nota**: el bloque se duplicó en `src/test/resources/application.properties` porque ese archivo shadowea al de `main` en el classpath de test.
+- [x] Restringir el acceso a endpoints sensibles de Actuator. `SecurityConfig`: `/actuator/health` (+`/health/**`) `permitAll`; `/actuator/**` restante vía `.access(RolAdministradorAuthorizationManager)`. Como el filtro JWT sólo asigna `ROLE_USER` (el rol real se resuelve en BD), se creó `RolAdministradorAuthorizationManager` (implementa `AuthorizationManager.authorize`, Spring Security 7) que resuelve el rol por email igual que `AutorizacionAspect` y sólo autoriza `ADMINISTRADOR`. Verificado en runtime: `/actuator/info` y `/actuator/metrics` → 401 sin token; CLIENTE → 403; ADMINISTRADOR → 200.
+- [x] Conectar el healthcheck de `docker-compose.yml` (ver ALTO-5) a `/actuator/health`. Hecho junto con ALTO-5.
+- [x] Documentar en `docs/docker.md` cómo consultar el health/métricas en el VPS. Nueva sección "Health, monitoreo y memoria (Actuator)".
+- [x] Test de integración `ActuatorSecurityIntegrationTest` (health público 200 + status UP sin componentes; info sin token 401; info con CLIENTE 403; info con ADMINISTRADOR 200). Suite completa: 476 tests en verde.
 
 ### ALTO-5 — Contenedor de la app sin healthcheck ni límites de memoria
 
 **Problema:** `docker-compose.yml` define healthcheck para `sabore-db` pero no para `sabore-app`. No hay `mem_limit`/`deploy.resources` ni flags JVM de memoria (`-XX:MaxRAMPercentage`) en `Dockerfile`/`docker-entrypoint.sh` — riesgo de que la JVM sobreestime la RAM disponible y el proceso sea OOM-killed en un VPS con memoria limitada.
 
-- [ ] Agregar bloque `healthcheck` al servicio `sabore-app` en `docker-compose.yml` apuntando a `/actuator/health` (depende de ALTO-4) o, si se prioriza este ítem antes, a un endpoint simple existente.
-- [ ] Agregar `deploy.resources.limits.memory` (Compose v2) o `mem_limit`/`mem_reservation` al servicio `sabore-app` acorde a la memoria disponible en el VPS de destino.
-  > Pregunta para el humano: ¿cuánta RAM tiene el VPS de producción? Necesario para fijar un límite razonable.
-- [ ] Agregar `JAVA_TOOL_OPTIONS` o modificar `docker-entrypoint.sh` para incluir `-XX:MaxRAMPercentage=75.0` (u otro valor acorde al límite fijado arriba) al lanzar `java -jar app.jar`.
-- [ ] Probar `docker compose up --build` con el límite de memoria configurado y confirmar que la app arranca y responde correctamente bajo ese límite.
+- [x] Agregar bloque `healthcheck` al servicio `sabore-app` en `docker-compose.yml` apuntando a `/actuator/health`. Usa `wget` de busybox (incluido en la imagen Alpine) verificando `"status":"UP"`; `interval:15s`, `timeout:5s`, `retries:5`, `start_period:60s` para el warm-up de Spring Boot + Flyway.
+- [x] Agregar `mem_limit`/`mem_reservation` al servicio `sabore-app`. **Respuesta del humano: VPS con 8 GB de RAM** → `mem_limit: 2g`, `mem_reservation: 1g` (deja margen para `sabore-db` y `mailpit`). Se usó `mem_limit` (no `deploy.resources`) porque `docker compose up` lo respeta directamente sin swarm.
+- [x] Modificar `docker-entrypoint.sh` para incluir `-XX:MaxRAMPercentage=75.0` al lanzar `java -jar app.jar`. Vía variable `JAVA_MEM_OPTS` (default `-XX:MaxRAMPercentage=75.0`, overridable por env). Verificado en runtime: PID 1 = `java -XX:MaxRAMPercentage=75.0 -jar /app/app.jar`, `MaxHeapSize` efectivo = 1.5 GiB (75% de 2 GB).
+- [x] Probar `docker compose up --build` con el límite de memoria configurado. **VERIFICADO**: `docker compose up -d --build` construyó la imagen, la app arrancó y el healthcheck pasó a `healthy`; `/actuator/health` → 200 `{"status":"UP"}`; uso de memoria 438 MiB / 2 GiB (21%); heap capado a 1.5 GiB por el `mem_limit`.
 
 ### ALTO-6 — Pipeline de CI incompleto para producción
 
