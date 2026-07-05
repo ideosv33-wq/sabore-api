@@ -3,14 +3,11 @@ package com.sabore.socket;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.Notification;
-import com.sabore.exception.TokenFcmInvalidoException;
 import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.cliente.ClienteRepository;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Map;
 
 @Service
 public class FcmService {
@@ -22,21 +19,20 @@ public class FcmService {
     }
 
     @Transactional
-    public void registrarToken(Long id, String email, Map<String, String> payload){
-        String tokenFcm = payload.get("token");
-
-        if (tokenFcm == null || tokenFcm.trim().isEmpty()) {
-            throw new TokenFcmInvalidoException("El token no puede estar vacío.");
-        }
-
+    public void registrarToken(String email, String token){
         Cliente cliente = clienteRepository.findByEmail(email)
                 .orElseThrow(() -> new AccessDeniedException("Cliente no autenticado."));
 
-        if (!cliente.getId().equals(id)) {
-            throw new AccessDeniedException("No puede registrar el token de otro cliente.");
-        }
+        cliente.setFcmToken(token);
+        clienteRepository.save(cliente);
+    }
 
-        cliente.setFcmToken(tokenFcm);
+    @Transactional
+    public void eliminarToken(String email){
+        Cliente cliente = clienteRepository.findByEmail(email)
+                .orElseThrow(() -> new AccessDeniedException("Cliente no autenticado."));
+
+        cliente.setFcmToken(null);
         clienteRepository.save(cliente);
     }
 
@@ -54,14 +50,17 @@ public class FcmService {
                     .build();
 
             // 2. Armamos el mensaje uniendo el token del destino con la notificación
-            Message message = Message.builder()
+            Message.Builder messageBuilder = Message.builder()
                     .setToken(mensaje.tokenCliente())
-                    .setNotification(notification)
-                    // .putData("pedidoId", "1234")
-                    .build();
+                    .setNotification(notification);
 
-            // 3. Enviamos el mensaje a través del SDK que inicializamos antes
-            String response = FirebaseMessaging.getInstance().send(message);
+            // 3. Adjuntamos el data payload (pedidoId, estadoPedido) para deep-link en la app
+            if (mensaje.data() != null && !mensaje.data().isEmpty()) {
+                messageBuilder.putAllData(mensaje.data());
+            }
+
+            // 4. Enviamos el mensaje a través del SDK que inicializamos antes
+            String response = FirebaseMessaging.getInstance().send(messageBuilder.build());
             System.out.println("🟢 [FCM] Notificación enviada con éxito. ID de respuesta: " + response);
 
         } catch (Exception e) {

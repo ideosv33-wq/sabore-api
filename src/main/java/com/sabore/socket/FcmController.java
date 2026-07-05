@@ -2,19 +2,21 @@ package com.sabore.socket;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import com.sabore.config.openapi.AutorizadoPara;
 import com.sabore.enums.Rol;
 
+import jakarta.validation.Valid;
+
 import java.util.Map;
 
-@Controller
-@RequestMapping("/cliente")
+@RestController
+@RequestMapping("/clientes/yo")
 public class FcmController {
 
     private final FcmService fcmService;
@@ -23,14 +25,21 @@ public class FcmController {
         this.fcmService = fcmService;
     }
 
-    @PostMapping("/{id}/registrar-token")
+    @PostMapping("/registrar-token")
     @AutorizadoPara(Rol.CLIENTE)
     public ResponseEntity<?> registrarToken(
-            @PathVariable Long id,
             @AuthenticationPrincipal String email,
-            @RequestBody Map<String, String> payload) {
-            fcmService.registrarToken(id, email, payload);
+            @Valid @RequestBody RegistrarTokenFcmRequest request) {
+            fcmService.registrarToken(email, request.token());
             return ResponseEntity.ok().body(Map.of("mensaje", "Token actualizado con éxito"));
+    }
+
+    @DeleteMapping("/registrar-token")
+    @AutorizadoPara(Rol.CLIENTE)
+    public ResponseEntity<?> eliminarToken(
+            @AuthenticationPrincipal String email) {
+            fcmService.eliminarToken(email);
+            return ResponseEntity.ok().body(Map.of("mensaje", "Token eliminado con éxito"));
     }
 
 }

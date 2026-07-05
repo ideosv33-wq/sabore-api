@@ -1,0 +1,227 @@
+# PLAN.md — Correcciones pre-producción (sabore-api)
+
+Plan de trabajo derivado de una revisión de código completa realizada el 2026-07-05, antes del primer despliegue a producción. Cada hallazgo fue verificado leyendo el código real (no es una lista especulativa).
+
+## Cómo usar este documento (instrucciones para el agente que ejecute este plan)
+
+- Cada hallazgo tiene una lista de tareas con checkboxes `[ ]`. Marcá `[x]` únicamente cuando la tarea esté hecha **y verificada** (compilando/testeando, no solo editada).
+- Trabajá los hallazgos en el orden en que aparecen (🔴 Crítico → 🟠 Alto → 🟡 Medio); dentro de cada nivel, en el orden listado.
+- No marques una tarea como completa si rompiste tests existentes. Corré `./mvnw -B -ntp test` después de cada hallazgo cerrado.
+- Los números de línea referenciados corresponden al estado del repo en el momento de esta revisión; si el archivo cambió, ubicá el código por contexto/nombre de método, no asumas que la línea sigue siendo exacta.
+- Seguí las convenciones del repo: [`docs/conventions.md`](docs/conventions.md) (naming en español, cabecera de archivo, Conventional Commits). No hagas cambios de estilo no relacionados con la tarea.
+- Si un hallazgo requiere una decisión de producto/arquitectura (marcado explícitamente abajo como "Requiere decisión"), no la tomes por tu cuenta: dejá la tarea sin marcar y anotá la pregunta en una sub-línea `> Pregunta para el humano: ...` dentro del propio checklist.
+- Al cerrar cada hallazgo, agregá un test de regresión si el hallazgo es un bug (no solo un fix directo).
+
+---
+
+## 🔴 Crítico (bloqueantes para producción)
+
+### CRIT-1 — Endpoints `/cliente` (singular) sin protección real de Spring Security
+
+**Problema:** [`SecurityConfig.java:59`](src/main/java/com/sabore/config/security/SecurityConfig.java#L59) solo exige `authenticated()` para `/clientes/**` (plural), `/locales/**`, `/administradores/**`, `/categorias/**`. Pero [`ClienteController.java:24`](src/main/java/com/sabore/usuario/cliente/ClienteController.java#L24) y `PlatoClienteController` mapean a `/cliente` (singular) — caen en `anyRequest().permitAll()` (línea 61). Además, [`JwtAuthenticationFilter.java:48-52`](src/main/java/com/sabore/config/security/JwtAuthenticationFilter.java#L48-L52) deja pasar la request si no hay header `Authorization` (no la rechaza), así que estos endpoints se ejecutan sin token con `@AuthenticationPrincipal String email = null`, dependiendo únicamente de chequeos manuales en el service.
+
+- [x] Listar con `grep -rn '@RequestMapping("/cliente' src/main/java` todos los controladores que mapean a `/cliente` singular (identificados `ClienteController`, `PlatoClienteController` y además `FcmController` — este último es CRIT-2).
+- [x] Decidir la corrección correcta: unificar la ruta base a `/clientes` (romper compatibilidad con el front) **o** agregar `/cliente/**` al matcher de `authenticated()` en `SecurityConfig.java`. **Decisión tomada**: el front ya consume `/cliente/**`, por lo que se agrega el matcher (no se renombra la ruta) para no romper compatibilidad.
+- [x] Aplicar el fix elegido en `SecurityConfig.java` (se agregó `/cliente/**` a `authenticated()` y un `permitAll` explícito para el único endpoint legacy público `POST /cliente/plato`).
+- [x] Verificar que cada endpoint bajo `/cliente/**` siga teniendo su propio chequeo de pertenencia (email del `@AuthenticationPrincipal` contra el recurso solicitado), no solo el `@AutorizadoPara`. `ClienteController`/`PlatoClienteController` derivan el cliente del principal y filtran por él (sin IDOR). `FcmController` toma un `id` del path → se aborda en CRIT-2.
+- [x] Agregar un test de integración que golpee `/cliente/locales` (y los demás endpoints de `ClienteController`/`PlatoClienteController`) **sin** header `Authorization` y confirme `401` (`ClienteSecurityIntegrationTest`).
+- [x] Correr `./mvnw -B -ntp test` y confirmar verde.
+
+### CRIT-2 — `FcmController` sin autenticación, IDOR explotable
+
+**Problema:** [`FcmController.java:22`](src/main/java/com/sabore/socket/FcmController.java#L22) (`POST /cliente/{id}/registrar-token`) no valida token ni que `id` pertenezca al usuario autenticado. [`FcmService.java:28`](src/main/java/com/sabore/socket/FcmService.java#L28) escribe directo con `clienteRepository.findById(id)`. Cualquiera sin loguearse puede sobrescribir el token push de cualquier cliente (IDs correlativos y enumerables).
+
+- [x] Agregar `@AutorizadoPara(Rol.CLIENTE)` y un parámetro `@AuthenticationPrincipal String email` en `FcmController.registrarToken`.
+- [x] En `FcmService.registrarToken`, cambiar la firma para recibir el `email` autenticado en vez de (o además de) el `id` del path, y validar que el cliente resuelto por `id` coincida con el cliente autenticado por `email` — lanzar una excepción de autorización (ej. `AccessDeniedException` o una excepción de dominio existente) si no coincide. Se resuelve el cliente por `email` y se lanza `AccessDeniedException` (→ 403) si su id no coincide con el del path.
+- [x] Confirmar que, tras el fix de CRIT-1, la ruta `/cliente/{id}/registrar-token` quede efectivamente bajo `authenticated()` (test de 401 sin token en `FcmIntegrationTest`).
+- [x] Eliminar el bloque muerto/comentado en [`FcmService.java:25-27`](src/main/java/com/sabore/socket/FcmService.java#L25-L27) (`if (tokenFcm == null...) { // return ResponseEntity... }`) y reemplazarlo por una validación real que rechace token vacío (se lanza `TokenFcmInvalidoException` → 400 vía nuevo handler en `GlobalExceptionHandler`).
+- [x] Agregar tests: (a) sin token → 401; (b) cliente autenticado intentando registrar token de **otro** cliente → 403; (c) token vacío → 400; (d) caso feliz (`FcmIntegrationTest`).
+
+### CRIT-3 — `@AutorizadoPara` no autoriza nada en tiempo de ejecución
+
+**Problema:** [`AutorizadoPara.java`](src/main/java/com/sabore/config/openapi/AutorizadoPara.java) y [`OpenApiAutorizacionCustomizer.java`](src/main/java/com/sabore/config/openapi/OpenApiAutorizacionCustomizer.java) solo alimentan la descripción de Swagger (`x-roles`). No hay `@PreAuthorize`, `@Secured` ni aspecto AOP que lea esta anotación en runtime. Es la causa raíz de CRIT-1/CRIT-2: cualquier desarrollador que olvide el chequeo manual de rol/dueño en un service deja el endpoint expuesto sin red de seguridad del framework.
+
+- [x] Auditar (`grep -rn "@AutorizadoPara" src/main/java`) todos los métodos anotados y, para cada uno, confirmar que el service subyacente efectivamente valida el rol/dueño del recurso (no solo Swagger). Documentar en este mismo checklist (como sub-ítems) cualquier otro endpoint sin backstop real que se encuentre además de CRIT-1/CRIT-2.
+  - [x] Sub-hallazgos encontrados en la auditoría: los únicos endpoints anotados sin backstop de rol a nivel framework eran los de CRIT-1 (`/cliente/**` fuera del matcher `authenticated()`) y CRIT-2 (`FcmController`, sin chequeo de pertenencia). Con el aspecto implementado abajo, **todos** los endpoints `@AutorizadoPara(Rol.X)` quedan con un gate de rol a nivel framework, por lo que no restan sub-hallazgos de rol pendientes. La verificación de **pertenencia/dueño** (IDOR) sigue siendo responsabilidad de cada service — el aspecto solo valida rol, no propiedad del recurso (los casos conocidos se atendieron en CRIT-1/CRIT-2).
+- [x] Implementar un aspecto AOP (`@Aspect`) o un `HandlerInterceptor` que lea `@AutorizadoPara` en cada request y verifique el rol del `Authentication` del `SecurityContextHolder` contra los roles declarados, devolviendo 403 si no coincide. Esto convierte la anotación en un control real, no solo documentación.
+  **Decisión tomada**: mantener `@AutorizadoPara` (por su integración con Swagger) y hacerla ejecutar la autorización vía AOP. Implementado en `AutorizacionAspect` (`@Before` sobre `@annotation(AutorizadoPara)`): salta los `publico=true` y los que no declaran roles; para el resto resuelve el rol vía `UsuarioRepository.findByEmail` (misma normalización que los filtros existentes) y lanza `AccessDeniedException` si no coincide. El `AccessDeniedException` lo traduce el `GlobalExceptionHandler` a un ProblemDetail 403 (misma forma que `RestAccessDeniedHandler`). Se agregó la dependencia `spring-boot-starter-aspectj` (nombre del starter AOP en Spring Boot 4).
+- [x] Una vez implementado el mecanismo, agregar un test que falle si un método con `@AutorizadoPara(Rol.LOCAL)` es invocado por un usuario con rol `CLIENTE` (403 esperado). Cubierto por `AutorizacionAspectTest` (unitario) y `AutorizacionAspectIntegrationTest` (HTTP end-to-end: CLIENTE → endpoint de LOCAL → 403 del aspecto; LOCAL → pasa el gate).
+- [x] Correr la suite completa de tests de integración para confirmar que no se rompió ningún flujo existente (466 tests en verde; los chequeos manuales de los services siguen funcionando en paralelo al aspecto).
+
+### CRIT-4 — `DDL auto=update` sin migraciones versionadas
+
+**Problema:** [`.env.example:32`](.env.example#L32) define `SPRING_JPA_HIBERNATE_DDL_AUTO=update`, referenciado sin override para producción en [`application.properties:31`](src/main/resources/application.properties#L31). No existe carpeta `db/migration` ni dependencia Flyway/Liquibase en `pom.xml`. Hibernate altera el esquema en cada arranque según el mapeo de entidades vigente, sin historial versionado ni rollback posible.
+
+- [x] Agregar dependencia Flyway (`org.flywaydb:flyway-core` + `flyway-database-postgresql` si aplica a la versión de Postgres 18) al `pom.xml`. En Spring Boot 4 la autoconfig de Flyway vive en un módulo aparte: se usa `spring-boot-starter-flyway` (trae flyway-core + la integración; `flyway-core` solo NO activa Flyway) + `flyway-database-postgresql`. Versiones del BOM (Flyway 11.14.1).
+- [x] Generar el baseline de migraciones: crear `src/main/resources/db/migration/V1__baseline.sql` a partir del esquema actual generado por Hibernate. Sin Docker/Postgres local, se generó con la exportación de esquema de Hibernate (`jakarta.persistence.schema-generation.scripts`) usando el `PostgreSQLDialect` y las MISMAS estrategias de nombres que Spring Boot en runtime (`SpringImplicitNamingStrategy` + `CamelCaseToUnderscoresNamingStrategy`), vía la herramienta `SchemaBaselineGenerator` (test/tools, no corre en la suite normal). Se curó un `not null` duplicado en `administradores` (por `columnDefinition` + `nullable=false`).
+- [x] Cambiar `SPRING_JPA_HIBERNATE_DDL_AUTO` a `validate` en `.env.example` y en cualquier `.env` real de producción/VPS (documentar el cambio en `docs/docker.md` o `docs/development.md`). Cambiado a `validate` en `.env.example` (con comentario) y documentado en `docs/docker.md` (nueva sección "Migraciones de base de datos (Flyway)"). **Operativo pendiente**: actualizar el `.env` real del VPS a `validate`.
+- [x] Mantener `SPRING_JPA_HIBERNATE_DDL_AUTO=update` únicamente en `.env.test` si los tests dependen de la creación automática del esquema en H2. Confirmado: los tests NO usan `update` sino `create-drop` (hardcodeado en `src/test/resources/application.properties`); además se agregó `spring.flyway.enabled=false` para que Flyway (DDL de Postgres) no corra contra H2.
+- [x] Agregar el flyway baseline y cualquier migración pendiente al control de versiones (no a `.gitignore`). `V1__baseline.sql` versionado en `src/main/resources/db/migration`.
+- [x] Actualizar `docker-entrypoint.sh` / documentación de deploy para explicar que las migraciones corren automáticamente al arrancar la app y qué hacer si una migración falla en producción. El entrypoint no requiere cambios (Flyway corre solo al arrancar Spring Boot); documentado el flujo y la recuperación ante fallo (`flyway_schema_history`, `flyway repair`) en `docs/docker.md`.
+- [x] Correr `./mvnw -B -ntp test` y validar que el arranque contra H2 (tests) y contra Postgres (docker-compose) sigan funcionando con `validate`. Tests (H2) en verde: 466. **Arranque contra Postgres real VERIFICADO**: contra un Postgres 18 fresco, Flyway aplicó `V1__baseline.sql` (`Migrating schema "public" to version "1 - baseline"` → success), Hibernate `validate` aceptó el esquema (contexto arrancó) y los initializers insertaron datos correctamente (1 admin en `usuarios`, 6 `categorias`) — confirma que el baseline crea un esquema sobre el que los INSERT/mapeos funcionan. Las 18 tablas de entidades + `flyway_schema_history` quedaron creadas.
+
+### CRIT-5 — Bug de reentrada en confirmación de pago de Mercado Pago
+
+**Problema:** [`PedidoService.java:198-206`](src/main/java/com/sabore/pedido/PedidoService.java#L198-L206) — en `confirmarPagoMercadoPago`, cada vez que `estadoPago` resuelve `APROBADO` se fuerza `pedido.setEstadoPedido(EstadoPedido.EN_ESPERA)` y se reenvía la notificación al local (`notificarLocalNuevoPedido`), **sin comprobar el estado previo del pedido**. Si el cliente recarga la página de éxito o el endpoint se invoca dos veces (doble clic, reintento de red, botón "atrás" del navegador), un pedido ya `ENVIADO`/`ENTREGADO`/`CANCELADO` puede revertirse a `EN_ESPERA` y disparar una notificación duplicada al local.
+
+- [x] En `PedidoService.confirmarPagoMercadoPago`, agregar guarda de idempotencia: si `pedido.getEstadoPago() == EstadoPago.APROBADO` ya antes de esta llamada (o si `pedido.getEstadoPedido()` ya no es el estado inicial esperable), no volver a mutar `estadoPedido` ni reenviar la notificación. Implementado: se captura `estadoPagoPrevio` antes de sobrescribir; solo se notifica si `pagoReciénAprobado` (`estadoPago == APROBADO && estadoPagoPrevio != APROBADO`) **y** el pedido sigue en su estado inicial. Se eliminó el `setEstadoPedido(EN_ESPERA)` incondicional (era el que revertía pedidos ya avanzados).
+- [x] Definir explícitamente cuál es el conjunto de estados de `EstadoPedido` desde los que es válido transicionar a `EN_ESPERA` por confirmación de pago y validar la transición antes de aplicarla. Nota: `aplicarEstadosIniciales` crea el pedido MP con `estadoPedido=EN_ESPERA` + `estadoPago=PENDIENTE` (no existe `PENDIENTE_PAGO`), por lo que el **único** estado inicial válido para confirmar es `EN_ESPERA`; desde `ENVIADO`/`ENTREGADO`/`RECHAZADO`/`CANCELADO` no se confirma (guarda `pedidoEnEstadoInicial`).
+- [x] Agregar test: llamar `confirmarPagoMercadoPago` dos veces seguidas y confirmar que la segunda no reenvía notificación ni cambia el estado si el pedido ya avanzó. Cubierto por `confirmarPago_segundaLlamadaConPedidoAvanzado_noRevierteNiRenotifica` (local envía el pedido entre llamadas → queda `ENVIADO`, una sola notificación) y `confirmarPago_segundaLlamadaPagoYaAprobado_noRenotifica` (doble llamada sin avance → una sola notificación).
+- [x] Agregar test: llamar `confirmarPagoMercadoPago` sobre un pedido ya `CANCELADO` y confirmar que no "revive" a `EN_ESPERA`. Cubierto por `confirmarPago_pedidoCancelado_noReviveAEnEspera` (queda `CANCELADO`, sin notificación).
+- [x] Correr `./mvnw -B -ntp test`. Suite completa en verde: 469 tests.
+
+---
+
+## 🟠 Alto
+
+### ALTO-1 — Sin webhook/IPN de Mercado Pago (confirmación depende del navegador)
+
+**Problema:** La confirmación de pago depende de que el navegador del cliente vuelva a `confirmarPagoMercadoPago`. Si cierra el navegador tras pagar, el pedido queda `PENDIENTE` para siempre, sin reconciliación server-side.
+
+- [ ] Revisar la documentación de Mercado Pago Checkout Pro para webhooks (`IPN`/`webhooks` de notificación de pago) y evaluar agregar un endpoint público `POST /webhooks/mercadopago` que reciba la notificación async del lado de MP.
+  **Requiere decisión**: implica exponer un endpoint público adicional; validar la firma/autenticidad de MP (header `x-signature`) es obligatorio para no repetir el problema de CRIT-2 en un endpoint nuevo.
+  > Pregunta para el humano: ¿tenés ya configurada una URL de notificación en el panel de Mercado Pago, o hay que dar de alta el webhook desde cero?
+- [ ] Si se implementa el webhook: reutilizar la lógica de `PagoService.validarPagoMercadoPago` (re-consultar el pago contra la API de MP, no confiar en el payload del webhook) y aplicar la misma guarda de idempotencia de CRIT-5.
+- [ ] Como alternativa/complemento más simple si el webhook no es viable a corto plazo: agregar un job programado (`@Scheduled`) que reconcilie pedidos `PENDIENTE` de más de N minutos re-consultando su estado contra la API de Mercado Pago.
+- [ ] Agregar test de integración simulando la notificación del webhook (o el job de reconciliación) con pago aprobado y confirmar que el pedido pasa a `EN_ESPERA` sin intervención del navegador del cliente.
+
+### ALTO-2 — Sin locking optimista (`@Version`) — riesgo de "lost update" en saldo/cupón
+
+**Problema:** Ninguna entidad tiene `@Version`. [`PedidoService.cancelarPedido`](src/main/java/com/sabore/pedido/PedidoService.java) y `rejectPedido` hacen `cliente.setCupon(cliente.getCupon() + monto)` como read-modify-write sin lock — dos cancelaciones/rechazos concurrentes sobre pedidos del mismo cliente pueden perder una actualización de saldo.
+
+- [ ] Agregar campo `@Version private Long version;` a la entidad `Cliente` (y evaluar si `Pedido` también lo necesita dado que tiene múltiples transiciones de estado concurrentes posibles).
+- [ ] Confirmar que `OptimisticLockException` se traduzca a una respuesta HTTP razonable (ej. 409 Conflict) en `GlobalExceptionHandler` — agregar el manejo si no existe.
+- [ ] Revisar todos los puntos donde se hace `cliente.setCupon(...)` (buscar con `grep -rn "setCupon" src/main/java`) y confirmar que todos pasan por una transacción `@Transactional` que ahora respetará el chequeo de versión.
+- [ ] Agregar un test que simule dos hilos/transacciones concurrentes modificando el cupón del mismo cliente y confirme que una de las dos falla con conflicto en vez de perder la actualización (puede requerir un test de integración con dos `EntityManager`/transacciones manuales, o documentar el escenario si el framework de test no permite simular concurrencia real).
+
+### ALTO-3 — N+1 queries en listados paginados de pedidos
+
+**Problema:** [`PedidoRepositoryImpl.findByClienteWithFilters` / `findByLocalWithFilters` (líneas 57-175)](src/main/java/com/sabore/pedido/PedidoRepositoryImpl.java) — usados por los endpoints de historial paginado (mayor volumen de tráfico) — construyen `CriteriaQuery<Pedido>` sin `JOIN FETCH`, a diferencia de las queries `@Query` con `JOIN FETCH` para pedido único ([`PedidoRepository.java:20-28`](src/main/java/com/sabore/pedido/PedidoRepository.java#L20-L28)).
+
+- [ ] En `PedidoRepositoryImpl`, agregar `fetch()` (JPA Criteria API) para `items`, `local` y `cliente` en las queries de `findByClienteWithFilters`/`findByLocalWithFilters`, con cuidado de no duplicar filas por el fetch de una colección (`items` es `@OneToMany`) — usar `distinct(true)` en el `CriteriaQuery` o resolver el fetch de `items` en una segunda consulta por lote (`@BatchSize` en la entidad `Pedido` como alternativa más simple).
+- [ ] Evaluar la alternativa más simple: anotar `Pedido.items` con `@BatchSize(size = N)` (Hibernate) para convertir el N+1 en un número acotado de queries por página, si el `JOIN FETCH` con paginación resulta complejo (el combo `JOIN FETCH` + colección + `Pageable` es conocido por generar problemas de paginación en memoria).
+- [ ] Agregar un test que cuente las queries SQL ejecutadas (ej. con un `StatementInspector` de Hibernate o `hibernate.generate_statistics=true` + aserción sobre el contador) para un listado de N pedidos y confirme que el número de queries no crece linealmente con N.
+- [ ] Medir con `spring.jpa.show-sql=true` en local antes/después del fix para confirmar la reducción real de queries.
+
+### ALTO-4 — Falta `spring-boot-starter-actuator`
+
+**Problema:** No hay `/actuator/health` ni métricas (Micrometer/Prometheus) para monitoreo en producción.
+
+- [ ] Agregar dependencia `org.springframework.boot:spring-boot-starter-actuator` al `pom.xml`.
+- [ ] Configurar en `application.properties` / `.env.example` qué endpoints exponer (mínimo `health`, `info`; evaluar `metrics` y `prometheus` si hay stack de monitoreo). Usar `management.endpoints.web.exposure.include=health,info` como default conservador.
+- [ ] Restringir el acceso a endpoints sensibles de Actuator (todo excepto `health`) para que no sean públicos — agregar el matcher correspondiente en `SecurityConfig.java` (ej. `/actuator/health` público, resto solo rol `ADMIN` o solo accesible desde red interna).
+- [ ] Conectar el healthcheck de `docker-compose.yml` (ver ALTO-5) a `/actuator/health` una vez disponible.
+- [ ] Documentar en `docs/docker.md` cómo consultar el health/métricas en el VPS.
+
+### ALTO-5 — Contenedor de la app sin healthcheck ni límites de memoria
+
+**Problema:** `docker-compose.yml` define healthcheck para `sabore-db` pero no para `sabore-app`. No hay `mem_limit`/`deploy.resources` ni flags JVM de memoria (`-XX:MaxRAMPercentage`) en `Dockerfile`/`docker-entrypoint.sh` — riesgo de que la JVM sobreestime la RAM disponible y el proceso sea OOM-killed en un VPS con memoria limitada.
+
+- [ ] Agregar bloque `healthcheck` al servicio `sabore-app` en `docker-compose.yml` apuntando a `/actuator/health` (depende de ALTO-4) o, si se prioriza este ítem antes, a un endpoint simple existente.
+- [ ] Agregar `deploy.resources.limits.memory` (Compose v2) o `mem_limit`/`mem_reservation` al servicio `sabore-app` acorde a la memoria disponible en el VPS de destino.
+  > Pregunta para el humano: ¿cuánta RAM tiene el VPS de producción? Necesario para fijar un límite razonable.
+- [ ] Agregar `JAVA_TOOL_OPTIONS` o modificar `docker-entrypoint.sh` para incluir `-XX:MaxRAMPercentage=75.0` (u otro valor acorde al límite fijado arriba) al lanzar `java -jar app.jar`.
+- [ ] Probar `docker compose up --build` con el límite de memoria configurado y confirmar que la app arranca y responde correctamente bajo ese límite.
+
+### ALTO-6 — Pipeline de CI incompleto para producción
+
+**Problema:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) solo compila y testea (`./mvnw -B -ntp package`). No hay build/push de imagen Docker, escaneo de vulnerabilidades, ni deploy automatizado.
+
+- [ ] Agregar un job (o workflow separado, ej. `docker-publish.yml`) que construya la imagen Docker con el `Dockerfile` existente y la publique a un registry (GitHub Container Registry u otro), taggeada por SHA de commit y/o versión.
+- [ ] Agregar un step de escaneo de vulnerabilidades sobre la imagen construida (ej. `aquasecurity/trivy-action`) que falle el pipeline ante CVEs críticas.
+- [ ] Evaluar agregar `dependency-check` u `OWASP Dependency-Check Maven Plugin` para escanear dependencias de `pom.xml` (Mercado Pago SDK, Firebase Admin, iText, etc.).
+  **Requiere decisión**: definir si el deploy a producción será automatizado desde CI (requiere credenciales del VPS en secrets de GitHub) o manual/documentado. No implementar despliegue automático sin confirmar esto con el humano.
+  > Pregunta para el humano: ¿el deploy al VPS debe automatizarse desde GitHub Actions, o preferís mantenerlo manual (con un script documentado) por ahora?
+- [ ] Documentar el proceso de deploy resultante en `docs/docker.md` o `docs/development.md`, incluyendo rollback (cómo volver a la imagen/tag anterior si algo falla).
+
+### ALTO-7 — Admin inicial con credenciales de ejemplo públicas y `debeCambiarContrasena` no forzado
+
+**Problema:** El admin inicial se crea con `admin@sabore.com` / `sabore` (default en `AdminProperties.java` y documentado en Swagger vía `AuthController`). `debeCambiarContrasena` se setea en `true` al crear el admin pero ningún filtro/servicio bloquea el uso de la cuenta hasta que se cambie la contraseña.
+
+- [ ] Confirmar (antes de cualquier deploy real) que el `.env` de producción sobreescribe `APP_ADMIN_EMAIL` y `APP_ADMIN_INITIAL_PASSWORD` con valores fuertes y únicos — esto es una verificación operativa, no de código, pero debe quedar confirmada antes de marcar este ítem.
+- [ ] Implementar el bloqueo real: si `usuario.isDebeCambiarContrasena() == true`, el filtro de autenticación (o un interceptor) debe rechazar cualquier request que no sea el propio endpoint de cambio de contraseña, devolviendo un error específico (ej. 403 con un código de error identificable para que el front redirija a la pantalla de cambio de contraseña).
+- [ ] Quitar o generalizar el ejemplo hardcodeado `admin@sabore.com`/`sabore` de la documentación Swagger en `AuthController` (usar un placeholder genérico, no una credencial real que pueda coincidir con la de producción si no se sobreescribió el default).
+- [ ] Agregar test: usuario con `debeCambiarContrasena=true` intenta acceder a un endpoint cualquiera (no el de cambio de contraseña) y recibe el error esperado en vez de acceso normal.
+
+### ALTO-8 — Sin rate limiting en login
+
+**Problema:** No hay mecanismo de bloqueo por intentos fallidos ni captcha en `/login`, `/login-local`, `/login-admin`. Solo existe el flag manual `EstadoUsuario.BLOQUEADO`.
+
+- [ ] Evaluar agregar un rate limiter a nivel de aplicación (ej. bucket4j, o un `Filter` simple basado en IP + email con contador en memoria/Redis) para los tres endpoints de login.
+  **Requiere decisión**: si ya hay un reverse proxy (nginx, Cloudflare) delante de la API en el VPS, puede ser más simple y efectivo aplicar el rate limiting ahí en vez de en el código Java.
+  > Pregunta para el humano: ¿el despliegue en el VPS tiene un reverse proxy delante de la API? Si sí, preferir rate limiting ahí; si no, implementarlo en la aplicación.
+- [ ] Si se implementa en la aplicación: bloquear temporalmente (ej. 15 minutos) tras N intentos fallidos consecutivos por combinación IP+email, sin bloquear permanentemente la cuenta (para no crear un vector de DoS contra un usuario legítimo).
+- [ ] Agregar test que confirme el bloqueo temporal tras superar el umbral de intentos fallidos.
+
+### ALTO-9 — Falta cobertura de tests en los módulos más críticos
+
+**Problema:** `PagoService.java` (159 líneas, maneja dinero real) no tiene ningún test unitario propio — solo se mockea en tests de integración. Tampoco hay tests unitarios de `SecurityConfig`, `JwtAuthenticationFilter`, `RestAccessDeniedHandler`, `RestAuthenticationEntryPoint`, ni un test unitario dedicado al `PedidoController` cliente-facing.
+
+- [ ] Crear `PagoServiceTest` unitario (mockeando el SDK de Mercado Pago) cubriendo: pago aprobado, pago rechazado, pago pendiente, `externalReference` que no coincide con el pedido, error/timeout de la API de MP.
+- [ ] Crear `JwtAuthenticationFilterTest` unitario: sin header, header sin "Bearer ", token inválido, token expirado, token válido — confirmar que el `SecurityContextHolder` queda seteado o no según corresponda.
+- [ ] Crear test unitario para el mecanismo de autorización implementado en CRIT-3 (una vez resuelto ese hallazgo).
+- [ ] Crear `PedidoControllerTest` (MockMvc, con mocks de `PedidoService`) para el controller cliente-facing, complementando el `PedidoIntegrationTest` existente.
+- [ ] Una vez agregados estos tests, correr `./coverage.sh` y confirmar la mejora de cobertura en `pedido/` y `config/security/` contra el baseline documentado en `COVERAGE.md`.
+- [ ] Evaluar agregar un umbral mínimo (`jacoco:check`) en `pom.xml` que rompa el build si la cobertura de líneas/ramas cae por debajo de un mínimo acordado, para que este problema no se repita.
+  > Pregunta para el humano: ¿qué umbral mínimo de cobertura querés exigir (ej. 70% líneas) antes de que el build falle?
+
+---
+
+## 🟡 Medio
+
+### MEDIO-1 — Credenciales de datasource hardcodeadas en `application.properties`
+
+**Problema:** [`application.properties:24-26`](src/main/resources/application.properties#L24-L26) tiene `spring.datasource.url/username/password` hardcodeados (`sabore_db`/`sabore_dev`) en vez del patrón `${VAR}` usado en el resto del archivo.
+
+- [ ] Reemplazar por `spring.datasource.url=${SPRING_DATASOURCE_URL}`, `spring.datasource.username=${SPRING_DATASOURCE_USERNAME}`, `spring.datasource.password=${SPRING_DATASOURCE_PASSWORD}` (las variables ya existen en `.env.example`, solo falta enlazarlas en `application.properties`).
+- [ ] Confirmar que `.env` (dev) y `.env.test` sigan funcionando tras el cambio (correr `./mvnw -B -ntp test` y `docker compose up --build`).
+
+### MEDIO-2 — Sockets STOMP no revalidan bloqueo/expiración fuera de `CONNECT`
+
+**Problema:** `SocketAuthInterceptor` autentica solo en `CONNECT` y cachea el resultado en `sesionMail`; `UsuarioBloqueadoFilter`/`LocalBloqueadoFilter` solo corren en el filtro HTTP, no en el canal de mensajería. Un usuario bloqueado con un socket ya abierto sigue recibiendo eventos.
+
+- [ ] En `SocketAuthInterceptor`, agregar una revalidación del estado del usuario (bloqueado/no verificado) en cada `SUBSCRIBE` (o periódicamente), no solo en `CONNECT`.
+- [ ] Si se detecta que el usuario fue bloqueado después de conectar el socket, cerrar la sesión STOMP activa.
+- [ ] Agregar test que simule: usuario conecta socket, es bloqueado por un admin, y confirmar que deja de recibir eventos (o que la sesión se cierra).
+
+### MEDIO-3 — `WebSocketConfig` con `setAllowedOriginPatterns("*")`
+
+- [ ] Restringir `setAllowedOriginPatterns` en `WebSocketConfig.java` a los mismos orígenes configurados en `CorsProperties` (`APP_CORS_ALLOWED_ORIGINS`/`APP_CORS_ALLOWED_ORIGIN_PATTERNS`) en vez de `"*"`.
+- [ ] Verificar manualmente (o con test) que la conexión de sockets desde el front en producción siga funcionando tras la restricción.
+
+### MEDIO-4 — Logging inconsistente (`System.out/err.println`, `printStackTrace`)
+
+**Problema:** Uso directo de `System.out/err.println`/`printStackTrace` en `FirebaseConfig.java`, `SocketAuthInterceptor.java`, `FcmService.java`, `RoutingAPIsService.java` en vez de SLF4J — no correlacionable ni filtrable por nivel en producción.
+
+- [ ] Reemplazar cada `System.out.println`/`System.err.println`/`printStackTrace` en los archivos listados por `Logger` de SLF4J (`private static final Logger log = LoggerFactory.getLogger(ClassName.class);`) con el nivel apropiado (`info`/`warn`/`error`).
+- [ ] Quitar los emojis embebidos en los mensajes de log actuales (no son apropiados para un logger estructurado/parseable).
+- [ ] Confirmar que no se pierda información de la excepción original (pasar la excepción como último argumento del logger, ej. `log.error("mensaje", e)`, para preservar el stacktrace en el log).
+
+### MEDIO-5 — Excepciones de notificación tragadas en silencio sin logging
+
+**Problema:** `rejectPedido` y `cancelarPedido` en `PedidoService.java` tragan silenciosamente cualquier excepción del envío de notificación (`catch (Exception e) {}` vacío), a diferencia de `acceptPedido` que sí loguea el error.
+
+- [ ] En los `catch` vacíos de `rejectPedido`/`cancelarPedido`, agregar logging del error (mismo patrón que `acceptPedido`) para no perder visibilidad de fallos de notificación.
+- [ ] Confirmar que el catch sigue sin propagar la excepción (el fallo de notificación no debe romper la operación principal de rechazo/cancelación).
+
+### MEDIO-6 — Sin perfiles Spring ni tuning de HikariCP
+
+- [ ] Evaluar introducir `application-prod.properties`/`application-dev.properties` con `spring.profiles.active` para separar defaults por entorno (en vez de depender 100% de `.env`).
+  **Requiere decisión**: esto es un cambio de arquitectura de configuración; confirmar si vale la pena dado que el proyecto ya tiene un mecanismo funcional basado en `.env`.
+  > Pregunta para el humano: ¿preferís mantener todo controlado por `.env` (como está hoy) o introducir perfiles Spring además? Puede ser redundante si `.env` ya cubre bien la separación dev/prod.
+- [ ] Agregar configuración explícita de HikariCP (`spring.datasource.hikari.maximum-pool-size`, `connection-timeout`, `leak-detection-threshold`) acorde a la carga esperada en producción, en vez de depender de los defaults de Spring Boot.
+
+### MEDIO-7 — Cobertura de tests sin umbral que rompa el build
+
+**Problema:** JaCoCo mide (77.85% líneas / 55.65% ramas) pero es solo informativo — nada impide mergear código sin tests.
+
+- [ ] (Duplica el último ítem de ALTO-9: no repetir el trabajo, solo cerrar ambos checklists juntos) Agregar `jacoco:check` con umbral mínimo en `pom.xml`, atado al `verify`/`test` de Maven para que el CI (`ci.yml`) falle si no se cumple.
+
+---
+
+## Verificación final antes de dar por cerrado el plan
+
+- [ ] `./mvnw -B -ntp test` en verde.
+- [ ] `./coverage.sh` ejecutado y `COVERAGE.md` actualizado con el nuevo baseline.
+- [ ] `docker compose up --build` levanta la app y la BD correctamente con los cambios de DDL/migraciones (CRIT-4) y límites de memoria (ALTO-5).
+- [ ] Revisión manual (o con Postman, ver `.postman/`) de los flujos de login, creación de pedido y pago con Mercado Pago en un entorno de staging antes del deploy a producción real.

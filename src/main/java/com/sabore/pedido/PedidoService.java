@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 
 import com.itextpdf.kernel.colors.ColorConstants;
 import com.itextpdf.kernel.pdf.canvas.draw.SolidLine;
@@ -322,7 +323,8 @@ public class PedidoService {
         }
 		messagingTemplate.convertAndSend("/topic/pedido/" + idPedido, new PedidoEstadoUpdate(pedido.getEstadoPedido(),
 																		pedido.getFechaEntregaEstimada()));
-		fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido confirmado", "El local aceptó tu pedido y ya lo está preparando."));
+		fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido confirmado", "El local aceptó tu pedido y ya lo está preparando.",
+				Map.of("pedidoId", pedido.getId().toString(), "estadoPedido", pedido.getEstadoPedido().name())));
 
 	}
 
@@ -355,7 +357,8 @@ public class PedidoService {
 		} catch (Exception e) {
 		}
 
-		fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido rechazado", "El local rechazó tu pedido. Te dimos un bono de compensación."));
+		fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido rechazado", "El local rechazó tu pedido. Te dimos un bono de compensación.",
+				Map.of("pedidoId", pedido.getId().toString(), "estadoPedido", pedido.getEstadoPedido().name())));
 
 		PedidoEstadoUpdate update = new PedidoEstadoUpdate(pedido.getEstadoPedido(), pedido.getFechaEntregaEstimada());
 		messagingTemplate.convertAndSend("/topic/pedido/" + pedido.getId(), update);
