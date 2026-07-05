@@ -1,8 +1,8 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
+  # En push a main corre deploy.yml (que incluye su propio job de verificación).
+  # Aquí solo se validan los PRs antes de mergear.
   pull_request:
     branches: [main]
   workflow_dispatch:

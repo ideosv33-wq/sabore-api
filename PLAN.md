@@ -127,12 +127,12 @@ Plan de trabajo derivado de una revisión de código completa realizada el 2026-
 
 **Problema:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) solo compila y testea (`./mvnw -B -ntp package`). No hay build/push de imagen Docker, escaneo de vulnerabilidades, ni deploy automatizado.
 
-- [ ] Agregar un job (o workflow separado, ej. `docker-publish.yml`) que construya la imagen Docker con el `Dockerfile` existente y la publique a un registry (GitHub Container Registry u otro), taggeada por SHA de commit y/o versión.
-- [ ] Agregar un step de escaneo de vulnerabilidades sobre la imagen construida (ej. `aquasecurity/trivy-action`) que falle el pipeline ante CVEs críticas.
-- [ ] Evaluar agregar `dependency-check` u `OWASP Dependency-Check Maven Plugin` para escanear dependencias de `pom.xml` (Mercado Pago SDK, Firebase Admin, iText, etc.).
-  **Requiere decisión**: definir si el deploy a producción será automatizado desde CI (requiere credenciales del VPS en secrets de GitHub) o manual/documentado. No implementar despliegue automático sin confirmar esto con el humano.
-  > Pregunta para el humano: ¿el deploy al VPS debe automatizarse desde GitHub Actions, o preferís mantenerlo manual (con un script documentado) por ahora?
-- [ ] Documentar el proceso de deploy resultante en `docs/docker.md` o `docs/development.md`, incluyendo rollback (cómo volver a la imagen/tag anterior si algo falla).
+- [x] Agregar un workflow que construya la imagen y la publique a un registry, taggeada por SHA. Nuevo `deploy.yml` (job `build-and-push`): build con el `Dockerfile` existente y push a **GHCR** (`ghcr.io/<owner>/<repo>`) con tags `:<sha>` (inmutable) y `:latest`, auth con `GITHUB_TOKEN` (sin secrets extra). **Decisión del humano: registry = GHCR**.
+- [x] Agregar un step de escaneo de vulnerabilidades que falle ante CVEs críticas. Job `scan` con `aquasecurity/trivy-action` sobre la imagen publicada: `severity: CRITICAL`, `ignore-unfixed: true`, `exit-code: 1` (falla el pipeline ante CVE CRITICAL con fix).
+- [x] Evaluar `OWASP Dependency-Check`. **Evaluado y descartado**: Trivy ya escanea las dependencias Java empaquetadas en `app.jar` (Mercado Pago SDK, Firebase Admin, iText, ...) además del SO; el OWASP plugin requiere descargar la NVD con API key y ralentiza mucho el build. Documentado en `docs/docker.md`.
+  **Decisión del humano tomada**: el deploy al VPS **se automatiza desde GitHub Actions** (push a `main` → CD continuo), con **SSH + `docker compose pull`** (el VPS ya tiene `.env` y compose que referencian la imagen del registry). Secrets requeridos: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT` (opcional), `VPS_PATH`.
+- [x] Implementar el deploy automatizado. Job `deploy` de `deploy.yml`: SSH al VPS, sincroniza `docker-compose.yml` (scp), `docker login ghcr.io` (para paquete privado), `docker compose pull sabore-app` + `up -d` con `SABORE_IMAGE=ghcr.io/<owner>/<repo>:<sha>`, y espera a que el healthcheck marque `healthy` (si no, falla y deja logs). Se parametrizó `image: ${SABORE_IMAGE:-sabore-app:latest}` en `docker-compose.yml` (local sigue haciendo build; VPS usa la del registry). `ci.yml` pasó a correr solo en PRs (deploy.yml ya verifica en push a main). El environment `production` permite exigir reviewers.
+- [x] Documentar el proceso de deploy y rollback en `docs/docker.md`. Nueva sección "CI/CD y deploy automatizado al VPS" (workflows, secrets, requisitos del VPS, rollback por re-deploy del SHA anterior desde Actions o manual en el VPS).
 
 ### ALTO-7 — Admin inicial con credenciales de ejemplo públicas y `debeCambiarContrasena` no forzado
 

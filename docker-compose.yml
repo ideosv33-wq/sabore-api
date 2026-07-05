@@ -35,7 +35,9 @@ services:
   sabore-app:
     container_name: sabore-app
     build: .
-    image: sabore-app:latest
+    # Local: build + tag por defecto sabore-app:latest. En el VPS el deploy (deploy.yml) exporta
+    # SABORE_IMAGE=ghcr.io/<owner>/<repo>:<sha> y hace `docker compose pull` (sin build).
+    image: ${SABORE_IMAGE:-sabore-app:latest}
     networks:
       - sabore
     env_file: .env

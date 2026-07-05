@@ -148,6 +148,60 @@ En **producción** usa `pg_upgrade` o restaura desde backup; nunca `down -v` con
 - **Spring Boot:** línea **4.x**. La política de soporte sigue [spring.io/support-policy](https://spring.io/support-policy); Spring no etiqueta versiones como "LTS".
 - **PostgreSQL:** `postgres:18-alpine`. Cada mayor de PG tiene soporte ~5 años ([versionado PostgreSQL](https://www.postgresql.org/support/versioning/)).
 
+## CI/CD y deploy automatizado al VPS
+
+Dos workflows de GitHub Actions:
+
+| Workflow | Dispara | Hace |
+|----------|---------|------|
+| [`ci.yml`](../.github/workflows/ci.yml)         | Pull request a `main` (+ manual) | Tests y empaquetado (`./mvnw -B -ntp package`). Gate de los PRs. |
+| [`deploy.yml`](../.github/workflows/deploy.yml) | Push a `main` (+ manual)         | **verify** (tests) → **build-and-push** (imagen a GHCR) → **scan** (Trivy) → **deploy** (SSH al VPS). |
+
+**Continuous deployment**: cada merge a `main` que pase los tests se despliega solo al VPS.
+
+### Flujo de `deploy.yml`
+
+1. **verify** — corre la suite de tests. Si falla, no se publica ni despliega nada.
+2. **build-and-push** — construye la imagen con el [`Dockerfile`](../Dockerfile) y la publica en **GitHub Container Registry** (`ghcr.io/<owner>/<repo>`) con dos tags: `:<sha>` (inmutable, para rollback) y `:latest`. Auth con el `GITHUB_TOKEN` del propio workflow (sin secrets extra).
+3. **scan** — escanea la imagen publicada con **Trivy** y **falla el pipeline ante CVEs `CRITICAL` con fix disponible** (`ignore-unfixed: true` evita bloquear por CVEs del SO sin parche). Trivy inspecciona tanto los paquetes del SO como las dependencias Java empaquetadas en `app.jar` (Mercado Pago SDK, Firebase Admin, iText, etc.), por lo que cubre el escaneo de dependencias sin necesitar el OWASP Dependency-Check Maven Plugin (evaluado y descartado: requiere descargar la NVD con API key y ralentiza mucho el build).
+4. **deploy** — entra por SSH al VPS, sincroniza `docker-compose.yml`, hace `docker compose pull` + `up -d` de `sabore-app` con `SABORE_IMAGE=ghcr.io/<owner>/<repo>:<sha>` y espera a que el healthcheck del contenedor marque `healthy` (si no, el job falla y quedan los logs).
+
+### Secrets requeridos en GitHub
+
+Cargar en **Settings → Secrets and variables → Actions** (recomendado dentro del environment `production`, que además permite exigir reviewers antes de desplegar):
+
+| Secret         | Descripción                                                        |
+|----------------|--------------------------------------------------------------------|
+| `VPS_HOST`     | Host/IP del VPS.                                                    |
+| `VPS_USER`     | Usuario SSH con permiso para correr `docker compose`.              |
+| `VPS_SSH_KEY`  | Clave **privada** SSH (la pública va en `~/.ssh/authorized_keys` del VPS). |
+| `VPS_PORT`     | (Opcional) Puerto SSH; default `22`.                               |
+| `VPS_PATH`     | Directorio del VPS donde viven `.env` y `docker-compose.yml`.      |
+
+`GITHUB_TOKEN` es automático (no se crea a mano); da push/pull a GHCR dentro del mismo repo.
+
+### Requisitos del VPS
+
+- Docker + Compose v2 instalados.
+- En `VPS_PATH`: el `.env` de producción (valores reales; **nunca** en git) y el `docker-compose.yml` (lo sincroniza el deploy; en el primer deploy, copiarlo a mano o dejar que el workflow lo suba).
+- Si el paquete de GHCR es **privado**, el workflow hace `docker login ghcr.io` en el VPS con el `GITHUB_TOKEN` en cada deploy; si es **público**, no hace falta login para el `pull`.
+- El `.env` debe tener `SPRING_JPA_HIBERNATE_DDL_AUTO=validate` (ver [Migraciones](#migraciones-de-base-de-datos-flyway)).
+
+### Rollback
+
+Los tags `:<sha>` son inmutables, así que revertir es re-desplegar un SHA anterior:
+
+- **Desde GitHub** (recomendado): Actions → *Deploy* → *Run workflow* seleccionando el commit anterior (el job re-publica/despliega ese SHA). O `git revert` del commit problemático y push a `main` (dispara un deploy limpio).
+- **Manual en el VPS** (más rápido ante incidente): apuntar al SHA previo y recrear el contenedor:
+
+  ```bash
+  cd "$VPS_PATH"
+  SABORE_IMAGE=ghcr.io/<owner>/<repo>:<sha-anterior> docker compose up -d sabore-app
+  docker inspect --format '{{.State.Health.Status}}' sabore-app
+  ```
+
+Las imágenes por SHA quedan en el VPS (el deploy solo hace `docker image prune -f` de capas colgantes); limpiarlas periódicamente con `docker image prune -a` si el disco aprieta, conservando algunos SHAs recientes para rollback.
+
 ## Producción (resumen)
 
-El día a día en local **no cambia** (`docker compose up`, `docker-compose.dev.yml`, `./mvnw spring-boot:run`). En deploy: mismo `.env` con valores de producción (URLs, CORS, secretos); imagen como usuario `spring` (uid 1001); secretos fuera de git; backups del volumen `sabore-db-data` antes de actualizar versión mayor de PG.
+El día a día en local **no cambia** (`docker compose up`, `docker-compose.dev.yml`, `./mvnw spring-boot:run`). En deploy: el pipeline de [CI/CD](#cicd-y-deploy-automatizado-al-vps) publica y despliega; el VPS mantiene su `.env` con valores de producción (URLs, CORS, secretos); imagen como usuario `spring` (uid 1001); secretos fuera de git; backups del volumen `sabore-db-data` antes de actualizar versión mayor de PG.
