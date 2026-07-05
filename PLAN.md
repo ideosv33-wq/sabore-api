@@ -165,6 +165,20 @@ Plan de trabajo derivado de una revisión de código completa realizada el 2026-
 - [ ] Evaluar agregar un umbral mínimo (`jacoco:check`) en `pom.xml` que rompa el build si la cobertura de líneas/ramas cae por debajo de un mínimo acordado, para que este problema no se repita.
   > Pregunta para el humano: ¿qué umbral mínimo de cobertura querés exigir (ej. 70% líneas) antes de que el build falle?
 
+### ALTO-10 — Sin reverse proxy (TLS/HTTPS) delante de la API
+
+**Problema:** El contenedor `sabore-app` publica el puerto `8080` directo al host ([`docker-compose.yml`](docker-compose.yml)), sin terminación TLS ni reverse proxy. La API queda expuesta en HTTP plano: el front productivo (`https://sabore-web-mobile.vercel.app`) y las `back_urls` de Mercado Pago requieren HTTPS; los tokens JWT viajarían sin cifrar; y no hay un punto centralizado para headers de seguridad, compresión ni rate limiting (ver ALTO-8). Se decide agregar **Caddy** como reverse proxy (TLS automático vía Let's Encrypt, config mínima).
+
+- [ ] Agregar un servicio `caddy` a `docker-compose.yml` (imagen `caddy:2-alpine`) en la red `sabore-net`, publicando `80:80` y `443:443`, con volúmenes nombrados para `/data` (certificados ACME) y `/config` (persistencia entre reinicios), y un `Caddyfile` montado.
+- [ ] Crear el `Caddyfile` con: `reverse_proxy sabore-app:8080` para el dominio de producción (Caddy hace el upgrade de WebSocket automáticamente, así que el endpoint STOMP `/ws` de [`WebSocketConfig.java:30`](src/main/java/com/sabore/socket/WebSocketConfig.java#L30) funciona sin config extra), TLS automático y headers de seguridad (HSTS, `X-Content-Type-Options`, etc.; evitar duplicar los que ya setea `SecurityConfig`).
+- [ ] Dejar de publicar `8080:8080` al host en `sabore-app` (que quede accesible **solo** dentro de `sabore-net`, alcanzable únicamente vía Caddy). El healthcheck del contenedor (ALTO-5) sigue funcionando porque corre dentro del contenedor contra `localhost:8080`.
+- [ ] Ajustar la configuración productiva al nuevo esquema HTTPS: `APP_BASE_URL`, `APP_MERCADOPAGO_BACK_URL_BASE` y `APP_CORS_ALLOWED_ORIGINS` a `https://<dominio>`; documentar el cambio en `.env.example`/`docs/docker.md`.
+- [ ] Evaluar restringir `/actuator/**` (salvo `/actuator/health`) también a nivel Caddy (defensa en profundidad sobre el gate de rol de ALTO-4), o dejarlo solo en la app.
+- [ ] (Enlaza con ALTO-8) Si se opta por rate limiting en el proxy, configurarlo en el `Caddyfile` para `/login`, `/login-local`, `/login-admin` en vez de en la aplicación.
+- [ ] Documentar en `docs/docker.md` el rol de Caddy (TLS, renovación automática de certificados, cómo apuntar el DNS del dominio al VPS, puertos 80/443 abiertos en el firewall).
+  **Requiere decisión**: TLS automático de Let's Encrypt necesita un dominio público apuntando al VPS y los puertos 80/443 accesibles.
+  > Pregunta para el humano: ¿cuál es el dominio de producción de la API (para el `Caddyfile` y el ACME de Let's Encrypt) y qué email usar para las notificaciones de Let's Encrypt?
+
 ---
 
 ## 🟡 Medio
