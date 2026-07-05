@@ -3,7 +3,10 @@ package com.sabore.socket;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.Notification;
+import com.sabore.exception.TokenFcmInvalidoException;
+import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.cliente.ClienteRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,17 +22,22 @@ public class FcmService {
     }
 
     @Transactional
-    public void registrarToken(Long id, Map<String, String> payload){
+    public void registrarToken(Long id, String email, Map<String, String> payload){
         String tokenFcm = payload.get("token");
 
         if (tokenFcm == null || tokenFcm.trim().isEmpty()) {
-         //   return ResponseEntity.badRequest().body("El token no puede estar vacío");
+            throw new TokenFcmInvalidoException("El token no puede estar vacío.");
         }
-        clienteRepository.findById(id).ifPresent(cliente -> {
-            cliente.setFcmToken(tokenFcm); // 1. Guardamos el string
-            clienteRepository.save(cliente); // 2. Guardamos en la BD
-        });
 
+        Cliente cliente = clienteRepository.findByEmail(email)
+                .orElseThrow(() -> new AccessDeniedException("Cliente no autenticado."));
+
+        if (!cliente.getId().equals(id)) {
+            throw new AccessDeniedException("No puede registrar el token de otro cliente.");
+        }
+
+        cliente.setFcmToken(tokenFcm);
+        clienteRepository.save(cliente);
     }
 
     public void enviarNotificacionPedido(FcmMensajeDTO mensaje) {
