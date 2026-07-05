@@ -113,7 +113,7 @@ public class PedidoController {
 	}
 
 	@PostMapping("/{id}/confirmar-entrega")
-	@AutorizadoPara(Rol.LOCAL)
+	@AutorizadoPara(Rol.CLIENTE)
 	@Operation(
 			summary = "Confirmar entrega",
 			description = "Cliente acusa la recepción del pedido, cambiando el estado del mismo a ENTREGADO.")
