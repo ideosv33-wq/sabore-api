@@ -191,18 +191,24 @@ public class PedidoService {
 			throw new PagoMercadoPagoException("El pedido no se paga con Mercado Pago");
 		}
 
+		EstadoPago estadoPagoPrevio = pedido.getEstadoPago();
 		EstadoPago estadoPago = pagoService.validarPagoMercadoPago(paymentId, pedido);
 		pedido.setMercadoPagoPaymentId(paymentId);
 		pedido.setEstadoPago(estadoPago);
 
-		boolean reciénAprobado = estadoPago == EstadoPago.APROBADO;
-		if (reciénAprobado) {
-			pedido.setEstadoPedido(EstadoPedido.EN_ESPERA);
-		}
+		// Guarda de idempotencia: la confirmación (notificar al local y dejar el pedido EN_ESPERA)
+		// solo debe ocurrir la PRIMERA vez que el pago pasa a APROBADO y mientras el pedido siga en
+		// su estado inicial (EN_ESPERA, el único estado desde el que es válido confirmar). Ante una
+		// recarga o reintento (el pago ya estaba APROBADO), o si el pedido ya avanzó o terminó
+		// (ENVIADO/ENTREGADO/RECHAZADO/CANCELADO), no se revierte el estado ni se renotifica.
+		boolean pagoReciénAprobado = estadoPago == EstadoPago.APROBADO
+				&& estadoPagoPrevio != EstadoPago.APROBADO;
+		boolean pedidoEnEstadoInicial = pedido.getEstadoPedido() == EstadoPedido.EN_ESPERA;
+		boolean confirmarPedido = pagoReciénAprobado && pedidoEnEstadoInicial;
 
 		pedido = pedidoRepository.save(pedido);
 
-		if (reciénAprobado) {
+		if (confirmarPedido) {
 			notificarLocalNuevoPedido(pedido);
 		}
 
