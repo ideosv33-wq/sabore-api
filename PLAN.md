@@ -187,8 +187,8 @@ Plan de trabajo derivado de una revisión de código completa realizada el 2026-
 
 **Problema:** [`application.properties:24-26`](src/main/resources/application.properties#L24-L26) tiene `spring.datasource.url/username/password` hardcodeados (`sabore_db`/`sabore_dev`) en vez del patrón `${VAR}` usado en el resto del archivo.
 
-- [ ] Reemplazar por `spring.datasource.url=${SPRING_DATASOURCE_URL}`, `spring.datasource.username=${SPRING_DATASOURCE_USERNAME}`, `spring.datasource.password=${SPRING_DATASOURCE_PASSWORD}` (las variables ya existen en `.env.example`, solo falta enlazarlas en `application.properties`).
-- [ ] Confirmar que `.env` (dev) y `.env.test` sigan funcionando tras el cambio (correr `./mvnw -B -ntp test` y `docker compose up --build`).
+- [x] Reemplazado por `${SPRING_DATASOURCE_URL}` / `${SPRING_DATASOURCE_USERNAME}` / `${SPRING_DATASOURCE_PASSWORD}` en `application.properties` (mismo patrón que el resto del archivo; las variables ya existían en `.env.example`). Al quitar el fallback hardcodeado el placeholder pasa a ser obligatorio (la app falla rápido si falta el `.env`, en vez de conectar silenciosamente a `localhost`).
+- [x] Confirmado. Tests: `./mvnw -B -ntp test` en verde (476; los tests usan H2 vía `src/test/resources/application.properties`, que shadowea al de main, así que no dependen de estas variables). Docker: `docker compose up --build` arrancó `sabore-app` **healthy** conectando a `sabore-db` (`/actuator/health` → UP), confirmando que `${SPRING_DATASOURCE_URL}` resuelve desde `.env`.
 
 ### MEDIO-2 — Sockets STOMP no revalidan bloqueo/expiración fuera de `CONNECT`
 
