@@ -64,7 +64,7 @@ Todas vienen de [`.env`](../.env.example). Las que llegan al runtime de la app:
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Inicialización del contenedor `sabore-db`.       |
 | `SPRING_DATASOURCE_URL`           | JDBC de la app. En Compose: `jdbc:postgresql://sabore-db:5432/sabore`. |
 | `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | Credenciales JDBC.                              |
-| `SPRING_JPA_HIBERNATE_DDL_AUTO`   | Comportamiento del esquema Hibernate (`update` en dev).               |
+| `SPRING_JPA_HIBERNATE_DDL_AUTO`   | Comportamiento del esquema Hibernate. **`validate`** (el esquema lo gestiona Flyway; ver [Migraciones](#migraciones-de-base-de-datos-flyway)). |
 | `SPRINGDOC_API_DOCS_ENABLED` / `SPRINGDOC_SWAGGER_UI_ENABLED` | OpenAPI JSON y Swagger UI.                                    |
 | `APP_BASE_URL`                    | URL pública de la API (URLs absolutas en respuestas de local).        |
 | `APP_JWT_SECRET`                  | Secreto HS256 (no vacío). En deploy: `openssl rand -hex 32`.          |
@@ -88,6 +88,16 @@ Catálogo completo (Spring, JPA, mail, multipart, etc.) en [`.env.example`](../.
 | Volumen uploads        | `sabore-app-uploads`    | Fotos de clientes (`APP_STORAGE_IMAGES_DIRECTORY`). |
 | Puerto API host        | `8080:8080`             | <http://localhost:8080>                            |
 | Puerto BD host         | `5432:5432`             | `psql -h localhost -p 5432 -U sabore_db sabore`    |
+
+## Migraciones de base de datos (Flyway)
+
+El esquema se versiona con **Flyway** en [`src/main/resources/db/migration`](../src/main/resources/db/migration) (`V1__baseline.sql`, `V2__...`, etc.). Al arrancar, Spring Boot ejecuta Flyway **automáticamente antes que Hibernate**; luego Hibernate corre en modo `validate` y solo verifica que el esquema coincida con las entidades (no lo altera). Ya no se usa `ddl-auto=update`: el esquema no cambia solo en cada arranque, queda con historial versionado y es auditable.
+
+- **BD vacía** (primer deploy): Flyway crea el esquema ejecutando `V1__baseline.sql` y las migraciones siguientes.
+- **BD preexistente** creada antes con `ddl-auto=update`: `spring.flyway.baseline-on-migrate=true` marca el esquema en la versión 1 sin re-ejecutar `V1`, y aplica solo las migraciones posteriores.
+- **Nuevos cambios de esquema**: agregar un archivo `Vn__descripcion.sql` (nunca editar una migración ya aplicada). El baseline se puede regenerar desde las entidades con `./mvnw -B -ntp test -Dtest=SchemaBaselineGenerator -Djacoco.skip=true` (revisar `target/baseline-generado.sql`).
+
+**Si una migración falla al arrancar**, la app no levanta (falla rápido). El registro de migraciones vive en la tabla `flyway_schema_history`; una fila con `success = false` marca la migración fallida. Para recuperarse: corregir el SQL de la migración (o restaurar backup del volumen `sabore-db-data`), limpiar la fila fallida (`flyway repair` o borrando la fila) y reintentar el arranque. Los tests corren sobre H2 con `spring.flyway.enabled=false` (el esquema de test lo crea Hibernate con `create-drop`); las migraciones se validan contra PostgreSQL real.
 
 ## PostgreSQL 18 y montaje del volumen
 
