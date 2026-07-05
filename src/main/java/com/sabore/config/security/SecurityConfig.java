@@ -56,7 +56,9 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.GET, "/locales/*/foto").permitAll()
 				.requestMatchers(HttpMethod.PATCH, "/locales/password", "/locales/password/recovery").permitAll()
 				.requestMatchers(HttpMethod.PATCH, "/clientes/yo/password", "/clientes/yo/password/recovery").permitAll()
-				.requestMatchers("/clientes/**", "/locales/**", "/administradores/**", "/categorias", "/categorias/**")
+				.requestMatchers(HttpMethod.POST, "/cliente/plato").permitAll()
+				.requestMatchers("/clientes/**", "/cliente/**", "/locales/**", "/administradores/**", "/categorias",
+						"/categorias/**")
 				.authenticated()
 				.anyRequest().permitAll());
 		http.formLogin(AbstractHttpConfigurer::disable);
