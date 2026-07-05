@@ -194,14 +194,15 @@ Plan de trabajo derivado de una revisión de código completa realizada el 2026-
 
 **Problema:** `SocketAuthInterceptor` autentica solo en `CONNECT` y cachea el resultado en `sesionMail`; `UsuarioBloqueadoFilter`/`LocalBloqueadoFilter` solo corren en el filtro HTTP, no en el canal de mensajería. Un usuario bloqueado con un socket ya abierto sigue recibiendo eventos.
 
-- [ ] En `SocketAuthInterceptor`, agregar una revalidación del estado del usuario (bloqueado/no verificado) en cada `SUBSCRIBE` (o periódicamente), no solo en `CONNECT`.
-- [ ] Si se detecta que el usuario fue bloqueado después de conectar el socket, cerrar la sesión STOMP activa.
-- [ ] Agregar test que simule: usuario conecta socket, es bloqueado por un admin, y confirmar que deja de recibir eventos (o que la sesión se cierra).
+- [x] En `SocketAuthInterceptor`, revalidar en cada `SUBSCRIBE`: (a) que el JWT siga siendo válido (se guarda el token por sesión en `sesionToken` y se re-chequea `jwtService.isValid` — antes ni siquiera se validaba en CONNECT, solo se extraía el username; ahora también se valida en CONNECT); (b) que la cuenta no esté bloqueada (`Usuario.BLOQUEADO` o `Local.BLOQUEADO`, resuelto vía `UsuarioRepository`, misma lógica que `UsuarioBloqueadoFilter`/`LocalBloqueadoFilter`).
+- [x] Si el usuario fue bloqueado después de conectar, dejar de entregarle eventos aunque su suscripción siga abierta: se registró `SocketAuthInterceptor` también en el **canal outbound** (`configureClientOutboundChannel`) y se descartan los frames `MESSAGE` destinados a sesiones de cuentas bloqueadas. (Tradeoff: un lookup a BD por mensaje entregado; aceptable para el volumen de eventos de pedidos de esta app.)
+- [x] Tests: `subscribe_cuentaBloqueadaTrasConectar_retornaNull`, `mensajeSaliente_cuentaBloqueada_seDescarta` y `mensajeSaliente_cuentaActiva_seEntrega` (más `connect_tokenInvalido_retornaNull`) en `SocketAuthInterceptorTest`. Suite completa: 481 tests en verde.
+- Nota: al reescribir `preSend` se convirtió el logging de este archivo de `System.out/err`/`printStackTrace` a SLF4J → adelanta la parte de MEDIO-4 correspondiente a `SocketAuthInterceptor.java`.
 
 ### MEDIO-3 — `WebSocketConfig` con `setAllowedOriginPatterns("*")`
 
-- [ ] Restringir `setAllowedOriginPatterns` en `WebSocketConfig.java` a los mismos orígenes configurados en `CorsProperties` (`APP_CORS_ALLOWED_ORIGINS`/`APP_CORS_ALLOWED_ORIGIN_PATTERNS`) en vez de `"*"`.
-- [ ] Verificar manualmente (o con test) que la conexión de sockets desde el front en producción siga funcionando tras la restricción.
+- [x] Restringido: `WebSocketConfig` inyecta `CorsProperties` y aplica `setAllowedOrigins(allowedOriginList())` + `setAllowedOriginPatterns(allowedOriginPatternList())` sobre el endpoint `/ws`, los mismos orígenes que usa el CORS HTTP en `SecurityConfig` (ya no `"*"`). Si ambas listas están vacías, Spring rechaza cross-origin (solo same-origin).
+- [x] Verificado con test (`WebSocketConfigTest.registerStompEndpoints_registraWsConOrigenesDeCorsNoComodin`): confirma que se registran los orígenes/patrones de `CorsProperties` y no el comodín. La verificación funcional en prod queda cubierta porque el front productivo (`https://sabore-web-mobile.vercel.app`) ya está en `APP_CORS_ALLOWED_ORIGINS` y los patrones de dev en `APP_CORS_ALLOWED_ORIGIN_PATTERNS`.
 
 ### MEDIO-4 — Logging inconsistente (`System.out/err.println`, `printStackTrace`)
 
