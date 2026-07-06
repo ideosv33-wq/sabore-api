@@ -5,12 +5,16 @@ import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.Notification;
 import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.cliente.ClienteRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class FcmService {
+
+    private static final Logger log = LoggerFactory.getLogger(FcmService.class);
 
     private final ClienteRepository clienteRepository;
 
@@ -38,7 +42,7 @@ public class FcmService {
 
     public void enviarNotificacionPedido(FcmMensajeDTO mensaje) {
         if (mensaje.tokenCliente() == null || mensaje.tokenCliente().isEmpty()) {
-            System.err.println("⚠️ [FCM] No se puede enviar la push: el token del cliente está vacío.");
+            log.warn("No se envía la notificación push: el token del cliente está vacío.");
             return;
         }
 
@@ -61,10 +65,10 @@ public class FcmService {
 
             // 4. Enviamos el mensaje a través del SDK que inicializamos antes
             String response = FirebaseMessaging.getInstance().send(messageBuilder.build());
-            System.out.println("🟢 [FCM] Notificación enviada con éxito. ID de respuesta: " + response);
+            log.debug("Notificación push enviada. ID de respuesta: {}", response);
 
         } catch (Exception e) {
-            System.err.println("🔴 [FCM] Error al enviar la notificación push: " + e.getMessage());
+            log.error("Error al enviar la notificación push", e);
         }
     }
 }

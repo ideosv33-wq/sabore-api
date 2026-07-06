@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.net.http.HttpRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -21,6 +23,8 @@ import java.nio.charset.StandardCharsets;
 
 @Service
 public class RoutingAPIsService {
+    private static final Logger log = LoggerFactory.getLogger(RoutingAPIsService.class);
+
     @Value("${app.tomtom.api-key}")
     private String tomtomApiKey;
     private static final String TOMTOM_GEOCODE_URL = "https://api.tomtom.com/search/2/geocode/%s.json?key=%s&countrySet=UY&limit=1";
@@ -42,7 +46,7 @@ public class RoutingAPIsService {
 
         try {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            System.out.println(response.body());
+            log.debug("Respuesta TomTom geocode: {}", response.body());
             ObjectMapper mapper = new ObjectMapper();
             JsonNode root = mapper.readTree(response.body());
             int numResults = root.path("summary").path("numResults").asInt();
@@ -167,7 +171,7 @@ public class RoutingAPIsService {
             JsonNode routes = root.path("routes");
 
             if (routes.isEmpty()) {
-                System.out.println("Respuesta TomTom routing: " + response.body());
+                log.warn("TomTom no devolvió rutas: {}", response.body());
                 throw new RuntimeException("No se encontró ruta entre las direcciones indicadas");
             }
 
@@ -177,7 +181,7 @@ public class RoutingAPIsService {
             int      traficoSeg = summary.path("trafficDelayInSeconds").asInt();
             double   distanciaKm = Math.round(metros / 100.0) / 10.0;
 
-            System.out.println("Summary TomTom: " + summary.toPrettyString());
+            log.debug("Summary TomTom: {}", summary.toPrettyString());
 
             return new DistanceResponse(
                     origen.label(),

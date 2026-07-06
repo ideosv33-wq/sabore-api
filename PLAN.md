@@ -208,16 +208,16 @@ Plan de trabajo derivado de una revisión de código completa realizada el 2026-
 
 **Problema:** Uso directo de `System.out/err.println`/`printStackTrace` en `FirebaseConfig.java`, `SocketAuthInterceptor.java`, `FcmService.java`, `RoutingAPIsService.java` en vez de SLF4J — no correlacionable ni filtrable por nivel en producción.
 
-- [ ] Reemplazar cada `System.out.println`/`System.err.println`/`printStackTrace` en los archivos listados por `Logger` de SLF4J (`private static final Logger log = LoggerFactory.getLogger(ClassName.class);`) con el nivel apropiado (`info`/`warn`/`error`).
-- [ ] Quitar los emojis embebidos en los mensajes de log actuales (no son apropiados para un logger estructurado/parseable).
-- [ ] Confirmar que no se pierda información de la excepción original (pasar la excepción como último argumento del logger, ej. `log.error("mensaje", e)`, para preservar el stacktrace en el log).
+- [x] Reemplazados todos los `System.out/err.println`/`printStackTrace` por `Logger` SLF4J en `FirebaseConfig` (info/error), `FcmService` (warn/debug/error), `RoutingAPIsService` (debug/warn) y `SocketAuthInterceptor` (ya hecho en MEDIO-2). Verificado: `grep -rn "System.out\|System.err\|printStackTrace" src/main/java` → sin resultados.
+- [x] Quitados los emojis (🟢🔴⚠️) de los mensajes. Verificado con grep → sin resultados.
+- [x] Excepciones preservadas: `FirebaseConfig` y `FcmService` pasan la excepción como último argumento (`log.error("...", e)`) en vez de solo `e.getMessage()`, conservando el stacktrace completo.
 
 ### MEDIO-5 — Excepciones de notificación tragadas en silencio sin logging
 
 **Problema:** `rejectPedido` y `cancelarPedido` en `PedidoService.java` tragan silenciosamente cualquier excepción del envío de notificación (`catch (Exception e) {}` vacío), a diferencia de `acceptPedido` que sí loguea el error.
 
-- [ ] En los `catch` vacíos de `rejectPedido`/`cancelarPedido`, agregar logging del error (mismo patrón que `acceptPedido`) para no perder visibilidad de fallos de notificación.
-- [ ] Confirmar que el catch sigue sin propagar la excepción (el fallo de notificación no debe romper la operación principal de rechazo/cancelación).
+- [x] Agregado logging en los `catch` de `rejectPedido` (`log.error("No se pudo notificar al cliente el rechazo del pedido {}", pedido.getId(), e)`) y `cancelarPedido` (`log.error("No se pudo notificar al local la cancelación del pedido {}", ...)`), mismo patrón que `acceptPedido`.
+- [x] El `catch` sigue sin re-lanzar: la operación de rechazo/cancelación (cambio de estado + reembolso al cupón + evento por socket) se completa aunque falle la notificación por mail.
 
 ### MEDIO-6 — Sin perfiles Spring ni tuning de HikariCP
 

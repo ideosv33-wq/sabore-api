@@ -355,6 +355,7 @@ public class PedidoService {
 		try {
 			notificacionService.notifyClientePedidosCanceladosPorLocal(cliente.getEmail(), montoReembolsado);
 		} catch (Exception e) {
+			log.error("No se pudo notificar al cliente el rechazo del pedido {}", pedido.getId(), e);
 		}
 
 		fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido rechazado", "El local rechazó tu pedido. Te dimos un bono de compensación.",
@@ -412,7 +413,7 @@ public class PedidoService {
 			notificacionService.notifyPedidoCanceladoLocal(
 					pedido.getLocal().getEmail(), pedido.getId(), cliente.getEmail());
 		} catch (Exception e) {
-
+			log.error("No se pudo notificar al local la cancelación del pedido {}", pedido.getId(), e);
 		}
 
 		messagingTemplate.convertAndSend(
