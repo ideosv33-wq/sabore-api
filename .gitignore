@@ -50,3 +50,5 @@ build/
 *:Zone.Identifier
 
 **/src/main/resources/firebase-service-account.json
+# Credencial de Firebase montada como volumen en prod (docker-compose.yml). Nunca al repo.
+/secrets/

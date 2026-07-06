@@ -189,6 +189,7 @@ Cargar en **Settings → Environments → `sabore-ovh`** (el environment referen
   - Generar ese `.env` desde la plantilla única: `cp .env.example .env` y ajustar los valores marcados `[PROD]` en los comentarios (secretos fuertes, dominio HTTPS, token productivo de MP, `validate`, CORS del front, SMTP real, `SPRINGDOC_*_ENABLED=false`).
 - Si el paquete de GHCR es **privado**, el workflow hace `docker login ghcr.io` en el VPS con el `GITHUB_TOKEN` en cada deploy; si es **público**, no hace falta login para el `pull`.
 - El `.env` debe tener `SPRING_JPA_HIBERNATE_DDL_AUTO=validate` (ver [Migraciones](#migraciones-de-base-de-datos-flyway)).
+- **Credencial de Firebase (push FCM):** el JSON de la cuenta de servicio (clave privada, server-side; **nunca** a git ni al frontend) no se hornea en la imagen. Dejarlo en el VPS en `VPS_PATH/secrets/firebase-service-account.json` (montado por `docker-compose.yml` como `/run/secrets`, solo lectura) y en el `.env` poner `APP_FIREBASE_ENABLED=true` + `APP_FIREBASE_CREDENTIALS_PATH=/run/secrets/firebase-service-account.json`. Con `APP_FIREBASE_ENABLED=true` y credencial faltante/inválida la app **falla al arrancar** (fail-fast). Para rotar: reemplazar el archivo y reiniciar `sabore-app`. En dev, `APP_FIREBASE_ENABLED=false` arranca sin push (ver `.env.example`).
 
 ### Rollback
 

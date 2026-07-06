@@ -5,6 +5,9 @@ target/
 .git
 .gitignore
 .env
+.env.tmp
+# Credencial de Firebase montada en runtime (volumen); no debe entrar al contexto de build.
+secrets/
 
 # IDE
 .idea
