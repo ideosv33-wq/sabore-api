@@ -9,7 +9,8 @@ Infraestructura para empaquetar y ejecutar Sabore API. Esta guía cubre **qué h
 | [`Dockerfile`](../Dockerfile)                            | Build multi-etapa: capa de dependencias Maven + capa JRE de runtime con usuario `spring` (no root).  |
 | [`docker-entrypoint.sh`](../docker-entrypoint.sh)        | Crea `APP_STORAGE_IMAGES_DIRECTORY` (default `/data/uploads/images`), ajusta permisos y exec a `java`. |
 | [`docker-compose.yml`](../docker-compose.yml)            | Pila completa: `sabore-app` + `sabore-db` (PG 18) + `caddy` (profile `prod`). Red `sabore-net`, volúmenes `sabore-db-data`, `sabore-app-uploads`, `sabore-caddy-data`, `sabore-caddy-config`. |
-| [`Caddyfile`](../Caddyfile)                              | Config del reverse proxy Caddy: TLS automático (Let's Encrypt) + headers de seguridad + `reverse_proxy` a `sabore-app:8080`. Solo prod. |
+| [`Caddyfile`](../Caddyfile)                              | Config del reverse proxy Caddy: TLS automático (Let's Encrypt) + headers de seguridad + rate limiting de login + `reverse_proxy` a `sabore-app:8080`. Solo prod. |
+| [`caddy.Dockerfile`](../caddy.Dockerfile)                | Imagen custom de Caddy (`xcaddy` + plugin `caddy-ratelimit`, que no viene en la oficial). Solo prod. |
 | [`docker-compose.dev.yml`](../docker-compose.dev.yml)    | Solo `sabore-db` para correr la app desde el host con DevTools.                                       |
 | [`.env.example`](../.env.example)                        | Plantilla **única** + catálogo de variables (`POSTGRES_*`, `SPRING_*`, `APP_*`). `cp .env.example .env` y ajustar por entorno (comentarios `[PROD]`). |
 | [`.env.test`](../.env.test)                              | Valores fake para **tests/CI** (commiteado; spring-dotenv en Maven Surefire).                        |
@@ -141,22 +142,36 @@ En producción la API **no** se expone en HTTP plano. Delante de `sabore-app` co
 - **WebSocket**: `reverse_proxy` hace el upgrade de WebSocket automáticamente, por lo que el endpoint STOMP `/ws` funciona sin config extra.
 - **Headers**: Caddy agrega `Strict-Transport-Security` (HSTS) — que Spring no emite al correr sobre HTTP detrás del proxy — y `Referrer-Policy`. `X-Content-Type-Options` y `X-Frame-Options` los sigue seteando la app ([`SecurityConfig`](../src/main/java/com/sabore/config/security/SecurityConfig.java)); no se duplican en Caddy.
 - **`/actuator/**`**: la restricción por rol se deja **solo en la app** (`RolAdministradorAuthorizationManager`); no se replica en Caddy para no duplicar la regla en dos lugares. `/actuator/health` sigue público (lo necesita el healthcheck).
-- **Rate limiting** (ALTO-8): Caddy es ahora el punto natural para agregarlo a `/login`, `/login-local`, `/login-admin`. La directiva `rate_limit` nativa no viene en la imagen estándar (requiere build con plugin), por lo que aún no está configurado; queda como mejora sobre este proxy.
+- **Rate limiting de login** (ALTO-8): Caddy limita por IP los intentos a `/login`, `/login-local`, `/login-admin` (ver [Rate limiting](#rate-limiting-de-login-alto-8)).
 
 ### Puesta en marcha en el VPS (una vez)
 
 1. **DNS (Cloudflare)**: crear un registro `A` de `api.saborefood.com` → IP del VPS en modo **"DNS only" (nube gris)**, **no** "Proxied" (nube naranja). Si Cloudflare proxea el subdominio, termina el TLS él mismo y el challenge ACME de Caddy (HTTP-01 / TLS-ALPN) falla. Alternativa: dejarlo proxied y usar la TLS de Cloudflare, pero entonces Caddy no debe gestionar el certificado (config distinta a la de este `Caddyfile`).
 2. **Firewall**: abrir los puertos `80` y `443` (Let's Encrypt valida por HTTP-01/TLS-ALPN y sirve el tráfico HTTPS).
 3. **`.env`**: setear `CADDY_DOMAIN=api.saborefood.com` y `CADDY_ACME_EMAIL=<email>` (ver [`.env.example`](../.env.example)). Ajustar también al esquema HTTPS: `APP_BASE_URL=https://api.saborefood.com`, `APP_MERCADOPAGO_BACK_URL_BASE=https://api.saborefood.com` y `APP_CORS_ALLOWED_ORIGINS` con el/los origen(es) HTTPS del front.
-4. **Levantar Caddy** (el deploy automatizado toca solo `sabore-app`, así que Caddy se arranca a mano una vez):
+4. **Construir y levantar Caddy** (imagen custom con el plugin de rate limiting; el deploy automatizado toca solo `sabore-app`, así que Caddy se construye y arranca a mano una vez):
 
    ```bash
    cd "$VPS_PATH"
-   docker compose --profile prod up -d caddy   # o: COMPOSE_PROFILES=prod docker compose up -d
+   docker compose --profile prod build caddy   # xcaddy + plugin caddy-ratelimit (solo el servicio caddy)
+   docker compose --profile prod up -d caddy    # o: COMPOSE_PROFILES=prod docker compose up -d
    docker compose logs -f caddy                 # ver la emisión del certificado ACME
    ```
 
-El `deploy.yml` sincroniza tanto `docker-compose.yml` como el `Caddyfile` al VPS en cada push. **Ojo**: cambiar el `Caddyfile` en git lo copia al VPS pero **no** recarga Caddy (el deploy solo recrea `sabore-app`); aplicar el cambio con `docker compose --profile prod up -d caddy` (o `docker exec caddy caddy reload --config /etc/caddy/Caddyfile`).
+El `deploy.yml` sincroniza `docker-compose.yml`, el `Caddyfile` y `caddy.Dockerfile` al VPS en cada push. **Ojo**: cambiar el `Caddyfile` o el `caddy.Dockerfile` en git los copia al VPS pero **no** recrea Caddy (el deploy solo recrea `sabore-app`). Aplicar los cambios a mano: `docker compose --profile prod up -d caddy` (o `docker exec caddy caddy reload --config /etc/caddy/Caddyfile` para recargar solo el Caddyfile sin downtime; si cambió el `caddy.Dockerfile`, `build caddy` antes).
+
+### Rate limiting de login (ALTO-8)
+
+Caddy limita **por IP de cliente** los intentos a `/login`, `/login-local` y `/login-admin` para frenar fuerza bruta y *password spraying*. Al superar el umbral, responde **HTTP 429** sin llegar a la app; es una ventana deslizante (bloqueo **temporal**, no permanente ni por cuenta, evitando un vector de DoS contra un usuario legítimo). Se implementa con el plugin [`caddy-ratelimit`](https://github.com/mholt/caddy-ratelimit) (por eso la imagen custom de [`caddy.Dockerfile`](../caddy.Dockerfile)).
+
+| Variable                  | Default | Uso                                                      |
+|---------------------------|---------|----------------------------------------------------------|
+| `CADDY_LOGIN_RATE_EVENTS` | `10`    | Intentos permitidos por IP dentro de la ventana.         |
+| `CADDY_LOGIN_RATE_WINDOW` | `1m`    | Tamaño de la ventana deslizante.                         |
+
+Se ajustan en el `.env` del VPS (tras cambiarlas: `docker compose --profile prod up -d caddy`). La `key` del límite es `{remote_host}` (la IP real del cliente), lo que **exige** que el subdominio esté en Cloudflare *"DNS only"*: si estuviera *proxied*, todas las requests llegarían con IP de Cloudflare y el límite se aplicaría de forma global en vez de por cliente.
+
+> **Nota**: el límite cuenta *todas* las requests a esos paths (no distingue login exitoso de fallido, porque el proxy no ve el resultado). Es más coarse que un lockout por intentos fallidos, pero suficiente para cortar automatización abusiva antes de que toque la app.
 
 ## PostgreSQL 18 y montaje del volumen
 
@@ -193,7 +208,7 @@ Dos workflows de GitHub Actions:
 1. **verify** — corre la suite de tests. Si falla, no se publica ni despliega nada.
 2. **build-and-push** — construye la imagen con el [`Dockerfile`](../Dockerfile) y la publica en **GitHub Container Registry** (`ghcr.io/<owner>/<repo>`) con dos tags: `:<sha>` (inmutable, para rollback) y `:latest`. Auth con el `GITHUB_TOKEN` del propio workflow (sin secrets extra).
 3. **scan** — escanea la imagen publicada con **Trivy** y **falla el pipeline ante CVEs `CRITICAL` con fix disponible** (`ignore-unfixed: true` evita bloquear por CVEs del SO sin parche). Trivy inspecciona tanto los paquetes del SO como las dependencias Java empaquetadas en `app.jar` (Mercado Pago SDK, Firebase Admin, iText, etc.), por lo que cubre el escaneo de dependencias sin necesitar el OWASP Dependency-Check Maven Plugin (evaluado y descartado: requiere descargar la NVD con API key y ralentiza mucho el build).
-4. **deploy** — entra por SSH al VPS, sincroniza `docker-compose.yml` y el `Caddyfile`, hace `docker compose pull` + `up -d` de `sabore-app` con `SABORE_IMAGE=ghcr.io/<owner>/<repo>:<sha>` y espera a que el healthcheck del contenedor marque `healthy` (si no, el job falla y quedan los logs). El deploy **no** recrea `caddy` (servicio de infra que se levanta una vez; ver [Reverse proxy TLS](#reverse-proxy-tls-caddy)).
+4. **deploy** — entra por SSH al VPS, sincroniza `docker-compose.yml`, el `Caddyfile` y `caddy.Dockerfile`, hace `docker compose pull` + `up -d` de `sabore-app` con `SABORE_IMAGE=ghcr.io/<owner>/<repo>:<sha>` y espera a que el healthcheck del contenedor marque `healthy` (si no, el job falla y quedan los logs). El deploy **no** recrea `caddy` (servicio de infra que se levanta una vez; ver [Reverse proxy TLS](#reverse-proxy-tls-caddy)).
 
 ### Secrets requeridos en GitHub
 
@@ -218,7 +233,7 @@ Cargar en **Settings → Environments → `sabore-ovh`** (el environment referen
   - Generar ese `.env` desde la plantilla única: `cp .env.example .env` y ajustar los valores marcados `[PROD]` en los comentarios (secretos fuertes, dominio HTTPS, token productivo de MP, `validate`, CORS del front, SMTP real, `SPRINGDOC_*_ENABLED=false`).
 - Si el paquete de GHCR es **privado**, el workflow hace `docker login ghcr.io` en el VPS con el `GITHUB_TOKEN` en cada deploy; si es **público**, no hace falta login para el `pull`.
 - El `.env` debe tener `SPRING_JPA_HIBERNATE_DDL_AUTO=validate` (ver [Migraciones](#migraciones-de-base-de-datos-flyway)).
-- **Reverse proxy TLS (Caddy):** DNS `A` de `api.saborefood.com` → IP del VPS, puertos `80`/`443` abiertos, `CADDY_DOMAIN`/`CADDY_ACME_EMAIL` en el `.env`, y levantar Caddy una vez con `docker compose --profile prod up -d caddy` (ver [Reverse proxy TLS](#reverse-proxy-tls-caddy)). El `.env` prod debe usar el esquema HTTPS (`APP_BASE_URL`, `APP_MERCADOPAGO_BACK_URL_BASE`, `APP_CORS_ALLOWED_ORIGINS`).
+- **Reverse proxy TLS (Caddy):** DNS `A` de `api.saborefood.com` → IP del VPS, puertos `80`/`443` abiertos, `CADDY_*` en el `.env`, y construir+levantar Caddy una vez con `docker compose --profile prod build caddy && docker compose --profile prod up -d caddy` (imagen custom con rate limiting; ver [Reverse proxy TLS](#reverse-proxy-tls-caddy)). El `.env` prod debe usar el esquema HTTPS (`APP_BASE_URL`, `APP_MERCADOPAGO_BACK_URL_BASE`, `APP_CORS_ALLOWED_ORIGINS`).
 - **Credencial de Firebase (push FCM):** el JSON de la cuenta de servicio (clave privada, server-side; **nunca** a git ni al frontend) no se hornea en la imagen. Dejarlo en el VPS en `VPS_PATH/secrets/firebase-service-account.json` (montado por `docker-compose.yml` como `/run/secrets`, solo lectura) y en el `.env` poner `APP_FIREBASE_ENABLED=true` + `APP_FIREBASE_CREDENTIALS_PATH=/run/secrets/firebase-service-account.json`. Con `APP_FIREBASE_ENABLED=true` y credencial faltante/inválida la app **falla al arrancar** (fail-fast). Para rotar: reemplazar el archivo y reiniciar `sabore-app`. En dev, `APP_FIREBASE_ENABLED=false` arranca sin push (ver `.env.example`).
 
 ### Rollback

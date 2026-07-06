@@ -83,7 +83,12 @@ services:
   # (o COMPOSE_PROFILES=prod). El deploy automatizado toca solo sabore-app; Caddy se levanta 1 vez.
   caddy:
     container_name: caddy
-    image: caddy:2-alpine
+    # Imagen custom: Caddy + plugin caddy-ratelimit (no viene en la oficial). Ver caddy.Dockerfile.
+    # Construir en el VPS una vez: docker compose --profile prod build caddy
+    build:
+      context: .
+      dockerfile: caddy.Dockerfile
+    image: sabore-caddy:latest
     profiles: [prod]
     networks:
       - sabore
@@ -94,6 +99,9 @@ services:
       # Dominio y email de ACME vienen del .env del VPS (ver .env.example, sección Caddy).
       CADDY_DOMAIN: ${CADDY_DOMAIN}
       CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL}
+      # Rate limiting de login (ALTO-8): eventos permitidos por IP y ventana. Defaults en el Caddyfile.
+      CADDY_LOGIN_RATE_EVENTS: ${CADDY_LOGIN_RATE_EVENTS:-10}
+      CADDY_LOGIN_RATE_WINDOW: ${CADDY_LOGIN_RATE_WINDOW:-1m}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data      # certificados ACME (persisten entre reinicios)

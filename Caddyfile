@@ -11,6 +11,8 @@
 {
 	# Email para las notificaciones de expiración de Let's Encrypt.
 	email {$CADDY_ACME_EMAIL}
+	# rate_limit es un directive del plugin caddy-ratelimit: hay que ordenarlo en el pipeline.
+	order rate_limit before basic_auth
 }
 
 {$CADDY_DOMAIN} {
@@ -25,6 +27,20 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 		# No revelar el servidor.
 		-Server
+	}
+
+	# Rate limiting de los endpoints de login (ALTO-8): limita por IP de cliente los intentos
+	# a /login, /login-local y /login-admin para frenar fuerza bruta / password spraying.
+	# Al superar el umbral, Caddy responde 429 sin llegar a la app (bloqueo temporal por ventana
+	# deslizante, no permanente). key = {remote_host} (IP real: el subdominio debe estar en Cloudflare
+	# "DNS only"; si estuviera proxied, todas las requests vendrían de IPs de Cloudflare).
+	@login path /login /login-local /login-admin
+	rate_limit @login {
+		zone login {
+			key {remote_host}
+			events {$CADDY_LOGIN_RATE_EVENTS:10}
+			window {$CADDY_LOGIN_RATE_WINDOW:1m}
+		}
 	}
 
 	# El upgrade de WebSocket (endpoint STOMP /ws) lo maneja reverse_proxy automáticamente.
