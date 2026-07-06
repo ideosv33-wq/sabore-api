@@ -100,7 +100,7 @@ services:
       CADDY_DOMAIN: ${CADDY_DOMAIN}
       CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL}
       # Rate limiting de login (ALTO-8): eventos permitidos por IP y ventana. Defaults en el Caddyfile.
-      CADDY_LOGIN_RATE_EVENTS: ${CADDY_LOGIN_RATE_EVENTS:-10}
+      CADDY_LOGIN_RATE_EVENTS: ${CADDY_LOGIN_RATE_EVENTS:-60}
       CADDY_LOGIN_RATE_WINDOW: ${CADDY_LOGIN_RATE_WINDOW:-1m}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

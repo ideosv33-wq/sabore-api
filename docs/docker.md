@@ -166,8 +166,10 @@ Caddy limita **por IP de cliente** los intentos a `/login`, `/login-local` y `/l
 
 | Variable                  | Default | Uso                                                      |
 |---------------------------|---------|----------------------------------------------------------|
-| `CADDY_LOGIN_RATE_EVENTS` | `10`    | Intentos permitidos por IP dentro de la ventana.         |
+| `CADDY_LOGIN_RATE_EVENTS` | `60`    | Intentos permitidos por IP dentro de la ventana.         |
 | `CADDY_LOGIN_RATE_WINDOW` | `1m`    | Tamaño de la ventana deslizante.                         |
+
+El default de **60/min por IP** es deliberadamente generoso porque es un servicio abierto al público: muchos usuarios legítimos pueden compartir la misma IP (NAT de oficinas, carriers móviles, WiFi público) y un umbral bajo los bloquearía en falso. Aun así, un brute-force / *password spraying* necesita cientos o miles de intentos por minuto para ser útil, así que 60/min lo deja inviable (más con bcrypt y el flag `EstadoUsuario.BLOQUEADO`).
 
 Se ajustan en el `.env` del VPS (tras cambiarlas: `docker compose --profile prod up -d caddy`). La `key` del límite es `{remote_host}` (la IP real del cliente), lo que **exige** que el subdominio esté en Cloudflare *"DNS only"*: si estuviera *proxied*, todas las requests llegarían con IP de Cloudflare y el límite se aplicaría de forma global en vez de por cliente.
 

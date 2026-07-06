@@ -38,7 +38,7 @@
 	rate_limit @login {
 		zone login {
 			key {remote_host}
-			events {$CADDY_LOGIN_RATE_EVENTS:10}
+			events {$CADDY_LOGIN_RATE_EVENTS:60}
 			window {$CADDY_LOGIN_RATE_WINDOW:1m}
 		}
 	}
