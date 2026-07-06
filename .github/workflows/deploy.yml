@@ -111,7 +111,7 @@ jobs:
           chmod 600 ~/.ssh/id_deploy
           ssh-keyscan -p "${VPS_PORT:-22}" "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
 
-      - name: Copiar docker-compose.yml al VPS
+      - name: Copiar docker-compose.yml y Caddyfile al VPS
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
@@ -119,7 +119,7 @@ jobs:
           VPS_PATH: ${{ secrets.VPS_PATH }}
         run: |
           scp -i ~/.ssh/id_deploy -P "${VPS_PORT:-22}" \
-            docker-compose.yml "${VPS_USER}@${VPS_HOST}:${VPS_PATH}/docker-compose.yml"
+            docker-compose.yml Caddyfile "${VPS_USER}@${VPS_HOST}:${VPS_PATH}/"
 
       - name: Desplegar en el VPS (pull + up -d + healthcheck)
         env:

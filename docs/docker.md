@@ -8,7 +8,8 @@ Infraestructura para empaquetar y ejecutar Sabore API. Esta guía cubre **qué h
 |----------------------------------------------------------|------------------------------------------------------------------------------------------------------|
 | [`Dockerfile`](../Dockerfile)                            | Build multi-etapa: capa de dependencias Maven + capa JRE de runtime con usuario `spring` (no root).  |
 | [`docker-entrypoint.sh`](../docker-entrypoint.sh)        | Crea `APP_STORAGE_IMAGES_DIRECTORY` (default `/data/uploads/images`), ajusta permisos y exec a `java`. |
-| [`docker-compose.yml`](../docker-compose.yml)            | Pila completa: `sabore-app` + `sabore-db` (PG 18). Red `sabore-net`, volúmenes `sabore-db-data` y `sabore-app-uploads`. |
+| [`docker-compose.yml`](../docker-compose.yml)            | Pila completa: `sabore-app` + `sabore-db` (PG 18) + `caddy` (profile `prod`). Red `sabore-net`, volúmenes `sabore-db-data`, `sabore-app-uploads`, `sabore-caddy-data`, `sabore-caddy-config`. |
+| [`Caddyfile`](../Caddyfile)                              | Config del reverse proxy Caddy: TLS automático (Let's Encrypt) + headers de seguridad + `reverse_proxy` a `sabore-app:8080`. Solo prod. |
 | [`docker-compose.dev.yml`](../docker-compose.dev.yml)    | Solo `sabore-db` para correr la app desde el host con DevTools.                                       |
 | [`.env.example`](../.env.example)                        | Plantilla **única** + catálogo de variables (`POSTGRES_*`, `SPRING_*`, `APP_*`). `cp .env.example .env` y ajustar por entorno (comentarios `[PROD]`). |
 | [`.env.test`](../.env.test)                              | Valores fake para **tests/CI** (commiteado; spring-dotenv en Maven Surefire).                        |
@@ -86,8 +87,10 @@ Catálogo completo (Spring, JPA, mail, multipart, etc.) en [`.env.example`](../.
 | Red                    | `sabore-net`            | Bridge para `sabore-app` ↔ `sabore-db`.            |
 | Volumen BD             | `sabore-db-data`        | Datos persistentes de PostgreSQL.                  |
 | Volumen uploads        | `sabore-app-uploads`    | Fotos de clientes (`APP_STORAGE_IMAGES_DIRECTORY`). |
-| Puerto API host        | `8080:8080`             | <http://localhost:8080>                            |
+| Puerto API host        | `127.0.0.1:8080:8080`   | <http://localhost:8080> (solo loopback; en prod NO expuesto a internet — ver [Caddy](#reverse-proxy-tls-caddy)). |
 | Puerto BD host         | `5432:5432`             | `psql -h localhost -p 5432 -U sabore_db sabore`    |
+| Puertos Caddy host     | `80:80` / `443:443`     | Solo prod (profile `prod`): TLS público de `https://api.saborefood.com`. |
+| Volumen Caddy datos    | `sabore-caddy-data`     | Certificados ACME (persisten entre reinicios).     |
 
 ## Migraciones de base de datos (Flyway)
 
@@ -129,6 +132,32 @@ docker inspect --format '{{json .State.Health}}' sabore-app   # estado del healt
 docker stats sabore-app                                        # uso de memoria vs. mem_limit
 ```
 
+## Reverse proxy TLS (Caddy)
+
+En producción la API **no** se expone en HTTP plano. Delante de `sabore-app` corre **Caddy** ([`caddy:2-alpine`](../Caddyfile)) como reverse proxy: termina TLS, obtiene y **renueva automáticamente** el certificado de Let's Encrypt, agrega HSTS y proxea a `sabore-app:8080` por la red interna `sabore-net`.
+
+- **Solo prod**: el servicio `caddy` está bajo el profile `prod`, así que `docker compose up` en dev **no** lo levanta (no intenta sacar certificado). La API en dev se sigue accediendo por `http://localhost:8080`.
+- **App no expuesta**: `sabore-app` publica el puerto solo en loopback (`127.0.0.1:8080:8080`). Desde internet la API es alcanzable **únicamente** vía Caddy (`443`); el healthcheck de Docker sigue funcionando porque corre dentro del contenedor. Caddy llega a la app por DNS interno (`sabore-app:8080`), no por el puerto del host.
+- **WebSocket**: `reverse_proxy` hace el upgrade de WebSocket automáticamente, por lo que el endpoint STOMP `/ws` funciona sin config extra.
+- **Headers**: Caddy agrega `Strict-Transport-Security` (HSTS) — que Spring no emite al correr sobre HTTP detrás del proxy — y `Referrer-Policy`. `X-Content-Type-Options` y `X-Frame-Options` los sigue seteando la app ([`SecurityConfig`](../src/main/java/com/sabore/config/security/SecurityConfig.java)); no se duplican en Caddy.
+- **`/actuator/**`**: la restricción por rol se deja **solo en la app** (`RolAdministradorAuthorizationManager`); no se replica en Caddy para no duplicar la regla en dos lugares. `/actuator/health` sigue público (lo necesita el healthcheck).
+- **Rate limiting** (ALTO-8): Caddy es ahora el punto natural para agregarlo a `/login`, `/login-local`, `/login-admin`. La directiva `rate_limit` nativa no viene en la imagen estándar (requiere build con plugin), por lo que aún no está configurado; queda como mejora sobre este proxy.
+
+### Puesta en marcha en el VPS (una vez)
+
+1. **DNS (Cloudflare)**: crear un registro `A` de `api.saborefood.com` → IP del VPS en modo **"DNS only" (nube gris)**, **no** "Proxied" (nube naranja). Si Cloudflare proxea el subdominio, termina el TLS él mismo y el challenge ACME de Caddy (HTTP-01 / TLS-ALPN) falla. Alternativa: dejarlo proxied y usar la TLS de Cloudflare, pero entonces Caddy no debe gestionar el certificado (config distinta a la de este `Caddyfile`).
+2. **Firewall**: abrir los puertos `80` y `443` (Let's Encrypt valida por HTTP-01/TLS-ALPN y sirve el tráfico HTTPS).
+3. **`.env`**: setear `CADDY_DOMAIN=api.saborefood.com` y `CADDY_ACME_EMAIL=<email>` (ver [`.env.example`](../.env.example)). Ajustar también al esquema HTTPS: `APP_BASE_URL=https://api.saborefood.com`, `APP_MERCADOPAGO_BACK_URL_BASE=https://api.saborefood.com` y `APP_CORS_ALLOWED_ORIGINS` con el/los origen(es) HTTPS del front.
+4. **Levantar Caddy** (el deploy automatizado toca solo `sabore-app`, así que Caddy se arranca a mano una vez):
+
+   ```bash
+   cd "$VPS_PATH"
+   docker compose --profile prod up -d caddy   # o: COMPOSE_PROFILES=prod docker compose up -d
+   docker compose logs -f caddy                 # ver la emisión del certificado ACME
+   ```
+
+El `deploy.yml` sincroniza tanto `docker-compose.yml` como el `Caddyfile` al VPS en cada push. **Ojo**: cambiar el `Caddyfile` en git lo copia al VPS pero **no** recarga Caddy (el deploy solo recrea `sabore-app`); aplicar el cambio con `docker compose --profile prod up -d caddy` (o `docker exec caddy caddy reload --config /etc/caddy/Caddyfile`).
+
 ## PostgreSQL 18 y montaje del volumen
 
 Desde `postgres:18`, los datos viven bajo `/var/lib/postgresql/<major>/docker`, no en `/var/lib/postgresql/data`. Por eso el compose monta `sabore-db-data` en `/var/lib/postgresql` ([docker-library/postgres#1259](https://github.com/docker-library/postgres/pull/1259)).
@@ -164,7 +193,7 @@ Dos workflows de GitHub Actions:
 1. **verify** — corre la suite de tests. Si falla, no se publica ni despliega nada.
 2. **build-and-push** — construye la imagen con el [`Dockerfile`](../Dockerfile) y la publica en **GitHub Container Registry** (`ghcr.io/<owner>/<repo>`) con dos tags: `:<sha>` (inmutable, para rollback) y `:latest`. Auth con el `GITHUB_TOKEN` del propio workflow (sin secrets extra).
 3. **scan** — escanea la imagen publicada con **Trivy** y **falla el pipeline ante CVEs `CRITICAL` con fix disponible** (`ignore-unfixed: true` evita bloquear por CVEs del SO sin parche). Trivy inspecciona tanto los paquetes del SO como las dependencias Java empaquetadas en `app.jar` (Mercado Pago SDK, Firebase Admin, iText, etc.), por lo que cubre el escaneo de dependencias sin necesitar el OWASP Dependency-Check Maven Plugin (evaluado y descartado: requiere descargar la NVD con API key y ralentiza mucho el build).
-4. **deploy** — entra por SSH al VPS, sincroniza `docker-compose.yml`, hace `docker compose pull` + `up -d` de `sabore-app` con `SABORE_IMAGE=ghcr.io/<owner>/<repo>:<sha>` y espera a que el healthcheck del contenedor marque `healthy` (si no, el job falla y quedan los logs).
+4. **deploy** — entra por SSH al VPS, sincroniza `docker-compose.yml` y el `Caddyfile`, hace `docker compose pull` + `up -d` de `sabore-app` con `SABORE_IMAGE=ghcr.io/<owner>/<repo>:<sha>` y espera a que el healthcheck del contenedor marque `healthy` (si no, el job falla y quedan los logs). El deploy **no** recrea `caddy` (servicio de infra que se levanta una vez; ver [Reverse proxy TLS](#reverse-proxy-tls-caddy)).
 
 ### Secrets requeridos en GitHub
 
@@ -189,6 +218,7 @@ Cargar en **Settings → Environments → `sabore-ovh`** (el environment referen
   - Generar ese `.env` desde la plantilla única: `cp .env.example .env` y ajustar los valores marcados `[PROD]` en los comentarios (secretos fuertes, dominio HTTPS, token productivo de MP, `validate`, CORS del front, SMTP real, `SPRINGDOC_*_ENABLED=false`).
 - Si el paquete de GHCR es **privado**, el workflow hace `docker login ghcr.io` en el VPS con el `GITHUB_TOKEN` en cada deploy; si es **público**, no hace falta login para el `pull`.
 - El `.env` debe tener `SPRING_JPA_HIBERNATE_DDL_AUTO=validate` (ver [Migraciones](#migraciones-de-base-de-datos-flyway)).
+- **Reverse proxy TLS (Caddy):** DNS `A` de `api.saborefood.com` → IP del VPS, puertos `80`/`443` abiertos, `CADDY_DOMAIN`/`CADDY_ACME_EMAIL` en el `.env`, y levantar Caddy una vez con `docker compose --profile prod up -d caddy` (ver [Reverse proxy TLS](#reverse-proxy-tls-caddy)). El `.env` prod debe usar el esquema HTTPS (`APP_BASE_URL`, `APP_MERCADOPAGO_BACK_URL_BASE`, `APP_CORS_ALLOWED_ORIGINS`).
 - **Credencial de Firebase (push FCM):** el JSON de la cuenta de servicio (clave privada, server-side; **nunca** a git ni al frontend) no se hornea en la imagen. Dejarlo en el VPS en `VPS_PATH/secrets/firebase-service-account.json` (montado por `docker-compose.yml` como `/run/secrets`, solo lectura) y en el `.env` poner `APP_FIREBASE_ENABLED=true` + `APP_FIREBASE_CREDENTIALS_PATH=/run/secrets/firebase-service-account.json`. Con `APP_FIREBASE_ENABLED=true` y credencial faltante/inválida la app **falla al arrancar** (fail-fast). Para rotar: reemplazar el archivo y reiniciar `sabore-app`. En dev, `APP_FIREBASE_ENABLED=false` arranca sin push (ver `.env.example`).
 
 ### Rollback

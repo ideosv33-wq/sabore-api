@@ -41,8 +41,10 @@ services:
     networks:
       - sabore
     env_file: .env
+    # Bind a loopback: la app NO queda expuesta a internet. En prod el acceso público entra por
+    # Caddy (443) vía la red sabore-net (sabore-app:8080). En dev sigue disponible en localhost:8080.
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - app_uploads:/data/uploads/images
       # Credencial de Firebase (Admin SDK) fuera de la imagen y de git. En el VPS, dejar el JSON en
@@ -75,8 +77,37 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  # Reverse proxy con TLS automático (Let's Encrypt) delante de sabore-app. SOLO producción:
+  # el profile `prod` evita que `docker compose up` en dev lo levante (no intentaría sacar cert).
+  # Levantarlo en el VPS con: docker compose --profile prod up -d caddy
+  # (o COMPOSE_PROFILES=prod). El deploy automatizado toca solo sabore-app; Caddy se levanta 1 vez.
+  caddy:
+    container_name: caddy
+    image: caddy:2-alpine
+    profiles: [prod]
+    networks:
+      - sabore
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # Dominio y email de ACME vienen del .env del VPS (ver .env.example, sección Caddy).
+      CADDY_DOMAIN: ${CADDY_DOMAIN}
+      CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data      # certificados ACME (persisten entre reinicios)
+      - caddy_config:/config
+    depends_on:
+      - sabore-app
+    restart: unless-stopped
+
 volumes:
   db_data:
     name: sabore-db-data
   app_uploads:
     name: sabore-app-uploads
+  caddy_data:
+    name: sabore-caddy-data
+  caddy_config:
+    name: sabore-caddy-config
