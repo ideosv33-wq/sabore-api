@@ -61,4 +61,5 @@ docker compose down -v
 ## Documentación
 
 - docs: docs/README.md
+- deploy (producción): docs/deploy.md
 - agents: AGENTS.md
