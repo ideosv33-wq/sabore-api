@@ -179,6 +179,23 @@ Plan de trabajo derivado de una revisión de código completa realizada el 2026-
   **Requiere decisión**: TLS automático de Let's Encrypt necesita un dominio público apuntando al VPS y los puertos 80/443 accesibles.
   > Pregunta para el humano: ¿cuál es el dominio de producción de la API (para el `Caddyfile` y el ACME de Let's Encrypt) y qué email usar para las notificaciones de Let's Encrypt?
 
+### ALTO-11 — Credencial de Firebase (Admin SDK) no llega a la imagen de producción
+
+**Problema:** [`FirebaseConfig.java`](src/main/java/com/sabore/socket/FirebaseConfig.java) inicializa el Firebase Admin SDK leyendo la credencial **del classpath**: `new ClassPathResource("firebase-service-account.json")` (esperada en `src/main/resources/firebase-service-account.json`). Ese archivo está —correctamente— gitignored ([`.gitignore:52`](.gitignore#L52)) por ser una clave privada de cuenta de servicio (`type: service_account` + `private_key`; acceso admin total al proyecto Firebase). La consecuencia: el CI (`deploy.yml` → job `build-and-push`) hace `actions/checkout` de un repo **sin** ese archivo, así que la imagen publicada en GHCR **se construye sin la credencial**. En el VPS, `FirebaseConfig` cae en el `catch (IOException)`, loguea el error y **deja Firebase sin inicializar** → las notificaciones push FCM ([`FcmService`](src/main/java/com/sabore/socket/FcmService.java)) no funcionan en producción. Como `FirebaseConfig` solo lee del classpath (dentro del JAR), dejar el archivo en el `.env`/VPS no alcanza. La app arranca igual (el error se traga), por lo que el fallo pasa desapercibido hasta que un push no llega.
+
+Nota de seguridad: la credencial **nunca** va al frontend (ahí se usa la config web pública: `apiKey`, `authDomain`, `messagingSenderId`, `appId`). Este archivo es exclusivamente server-side, de este repo.
+
+- [ ] Elegir cómo entregar la credencial al contenedor **sin hornearla en la imagen del CI** (ver opciones abajo) y refactorizar `FirebaseConfig` en consecuencia.
+  **Requiere decisión**: elegir una de estas opciones (todas evitan commitear el JSON y evitan que quede en las capas de la imagen publicada):
+  - **Opción A — Volumen + ruta configurable (recomendada):** montar el JSON como archivo en el VPS (fuera de git) vía volumen en `docker-compose.yml` (p. ej. `./secrets/firebase-service-account.json:/run/secrets/firebase.json:ro`) y cambiar `FirebaseConfig` para leer de una ruta configurable por env (`APP_FIREBASE_CREDENTIALS_PATH`, `FileSystemResource`), con fallback al classpath para desarrollo local. Simple y sin exponer el secreto en la imagen ni en logs.
+  - **Opción B — Env var en base64:** guardar el JSON como secret del environment `sabore-ovh` (base64), inyectarlo como variable de entorno y que `docker-entrypoint.sh` (o el propio `FirebaseConfig` vía `GoogleCredentials.fromStream`) lo materialice/lea al arrancar. Encaja con el patrón de secrets de GitHub pero mete un blob grande en la config y hay que cuidar no loguearlo.
+  - **Opción C — `GOOGLE_APPLICATION_CREDENTIALS`:** montar el archivo (como Opción A) y usar `GoogleCredentials.getApplicationDefault()` apuntando con la env estándar de Google. Menos código, pero acopla a la convención de Google.
+  > Pregunta para el humano: ¿preferís Opción A (volumen + ruta, recomendada), B (base64 en secret de GitHub) o C (`GOOGLE_APPLICATION_CREDENTIALS`)?
+- [ ] Que el arranque **falle rápido y explícito** si falta la credencial en un entorno donde las push son obligatorias (hoy el `catch` la traga y Firebase queda silenciosamente deshabilitado). Evaluar un flag (`APP_FIREBASE_ENABLED`) para permitir deshabilitar FCM en dev sin romper el arranque, pero exigir la credencial cuando está habilitado.
+- [ ] Colocar el `firebase-service-account.json` (rotado) en `src/main/resources/` para desarrollo local — verificar que Firebase inicializa (log "Firebase inicializado correctamente.") y que un push de prueba llega.
+- [ ] Documentar en `docs/docker.md` cómo se entrega la credencial en el VPS (dónde vive el archivo/secret, permisos, que **no** va a git ni al frontend) y cómo rotarla.
+- [ ] Agregar un test que cubra el nuevo camino de carga (ruta/env) — al menos que `FirebaseConfig` resuelva la credencial desde la ubicación configurada y que la ausencia se maneje según el flag definido.
+
 ---
 
 ## 🟡 Medio
