@@ -1,9 +1,10 @@
 target/
 
-# Entorno local (secretos); mantener .env.example y .env.test en el repo
+# `.env` activo con secretos reales (dev local y prod en el VPS): nunca al repo.
+# Se versiona una única plantilla .env.example (catálogo) y .env.test (fake, tests/CI).
 .env
-.env.prod
-# .env.test — valores fake para tests/CI; sí se versiona (no listar aquí)
+.env.local
+.env.tmp
 
 # Uploads e artefactos locales de desarrollo (véase docs/development.md)
 .local/

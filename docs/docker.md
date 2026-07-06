@@ -10,8 +10,8 @@ Infraestructura para empaquetar y ejecutar Sabore API. Esta guía cubre **qué h
 | [`docker-entrypoint.sh`](../docker-entrypoint.sh)        | Crea `APP_STORAGE_IMAGES_DIRECTORY` (default `/data/uploads/images`), ajusta permisos y exec a `java`. |
 | [`docker-compose.yml`](../docker-compose.yml)            | Pila completa: `sabore-app` + `sabore-db` (PG 18). Red `sabore-net`, volúmenes `sabore-db-data` y `sabore-app-uploads`. |
 | [`docker-compose.dev.yml`](../docker-compose.dev.yml)    | Solo `sabore-db` para correr la app desde el host con DevTools.                                       |
-| [`.env.example`](../.env.example)                        | Catálogo de variables (`POSTGRES_*`, `SPRING_*`, `APP_*`). Copiar a `.env`.                         |
-| [`.env.test`](../.env.test)                              | Valores fake para tests/CI (commiteado; spring-dotenv en Maven Surefire).                           |
+| [`.env.example`](../.env.example)                        | Plantilla **única** + catálogo de variables (`POSTGRES_*`, `SPRING_*`, `APP_*`). `cp .env.example .env` y ajustar por entorno (comentarios `[PROD]`). |
+| [`.env.test`](../.env.test)                              | Valores fake para **tests/CI** (commiteado; spring-dotenv en Maven Surefire).                        |
 | [`.dockerignore`](../.dockerignore)                      | Excluye `target/`, `.env`, etc. del contexto de build.                                                |
 
 Proyecto Compose: `name: sabore`. Contenedores y servicios comparten nombre (`sabore-app`, `sabore-db`), por lo que dentro de la red Compose el host JDBC es **`sabore-db`** y desde el host es **`localhost`**.
@@ -184,6 +184,7 @@ Cargar en **Settings → Secrets and variables → Actions** (recomendado dentro
 
 - Docker + Compose v2 instalados.
 - En `VPS_PATH`: el `.env` de producción (valores reales; **nunca** en git) y el `docker-compose.yml` (lo sincroniza el deploy; en el primer deploy, copiarlo a mano o dejar que el workflow lo suba).
+  - Generar ese `.env` desde la plantilla única: `cp .env.example .env` y ajustar los valores marcados `[PROD]` en los comentarios (secretos fuertes, dominio HTTPS, token productivo de MP, `validate`, CORS del front, SMTP real, `SPRINGDOC_*_ENABLED=false`).
 - Si el paquete de GHCR es **privado**, el workflow hace `docker login ghcr.io` en el VPS con el `GITHUB_TOKEN` en cada deploy; si es **público**, no hace falta login para el `pull`.
 - El `.env` debe tener `SPRING_JPA_HIBERNATE_DDL_AUTO=validate` (ver [Migraciones](#migraciones-de-base-de-datos-flyway)).
 
