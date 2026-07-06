@@ -168,7 +168,7 @@ Dos workflows de GitHub Actions:
 
 ### Secrets requeridos en GitHub
 
-Cargar en **Settings → Secrets and variables → Actions** (recomendado dentro del environment `production`, que además permite exigir reviewers antes de desplegar):
+Cargar en **Settings → Environments → `sabore-ovh`** (el environment referenciado por `deploy.yml`, que además permite exigir reviewers antes de desplegar):
 
 | Secret         | Descripción                                                        |
 |----------------|--------------------------------------------------------------------|
@@ -179,6 +179,8 @@ Cargar en **Settings → Secrets and variables → Actions** (recomendado dentro
 | `VPS_PATH`     | Directorio del VPS donde viven `.env` y `docker-compose.yml`.      |
 
 `GITHUB_TOKEN` es automático (no se crea a mano); da push/pull a GHCR dentro del mismo repo.
+
+**Solo estos `VPS_*` van a GitHub.** Los secretos de la app (`APP_MAIL_*`, `APP_MERCADOPAGO_*`, `APP_TOMTOM_*`, etc.) **no** se guardan en GitHub: viven en el `.env` del VPS (el deploy no inyecta config de la app, solo hace `pull`/`up`). No cargar app-secrets como *Variables* de Actions (son texto plano, visibles para colaboradores).
 
 ### Requisitos del VPS
 

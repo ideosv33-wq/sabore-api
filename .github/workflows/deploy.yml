@@ -84,7 +84,7 @@ jobs:
       # Falla el pipeline ante CVEs CRITICAL con fix disponible (ignore-unfixed evita
       # bloquear por CVEs del SO sin parche). Bumpear la versión del action según releases.
       - name: Trivy — escaneo de vulnerabilidades de la imagen
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ needs.build-and-push.outputs.image_ref }}
           format: table
@@ -95,8 +95,8 @@ jobs:
   deploy:
     needs: [build-and-push, scan]
     runs-on: ubuntu-latest
-    # Environment 'production': permite exigir reviewers/secrets protegidos en GitHub.
-    environment: production
+    # Environment 'sabore-ovh': aloja los secrets VPS_* y permite exigir reviewers antes de desplegar.
+    environment: sabore-ovh
     steps:
       - uses: actions/checkout@v5
 
