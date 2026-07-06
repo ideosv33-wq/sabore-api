@@ -8,8 +8,8 @@ package com.sabore.pedido;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +24,7 @@ import com.itextpdf.layout.properties.HorizontalAlignment;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
 import com.itextpdf.layout.properties.VerticalAlignment;
+import com.sabore.config.JacksonConfig;
 import com.sabore.enums.*;
 import com.sabore.exception.*;
 import com.sabore.socket.FcmMensajeDTO;
@@ -235,7 +236,7 @@ public class PedidoService {
 			String emailCliente, FilterPedidoDTO filtro, Pageable pageable) {
 		Cliente cliente = getClienteByEmail(emailCliente);
 		FilterPedidoDTO criteria = filtro != null ? filtro : new FilterPedidoDTO();
-		LocalDateTime fechaDesde = resolveFechaDesde(criteria.getPeriodo());
+		Instant fechaDesde = resolveFechaDesde(criteria.getPeriodo());
 		return pedidoRepository
 				.findByClienteWithFilters(
 						cliente.getId(),
@@ -250,11 +251,11 @@ public class PedidoService {
 	 * Convierte un periodo relativo en la fecha mínima inclusive del filtro.
 	 * {@code null} indica que no se acota por fecha.
 	 */
-	private LocalDateTime resolveFechaDesde(PeriodoHistorialPedido periodo) {
+	private Instant resolveFechaDesde(PeriodoHistorialPedido periodo) {
 		if (periodo == null) {
 			return null;
 		}
-		return LocalDateTime.now().minusDays(periodo.getDias());
+		return Instant.now().minus(Duration.ofDays(periodo.getDias()));
 	}
 
 	/**
@@ -269,7 +270,7 @@ public class PedidoService {
 		validarLocal(local);
 
 		FilterPedidoDTO criteria = filtro != null ? filtro : new FilterPedidoDTO();
-		LocalDateTime fechaDesde = resolveFechaDesde(criteria.getPeriodo());
+		Instant fechaDesde = resolveFechaDesde(criteria.getPeriodo());
 
 		return pedidoRepository
 				.findByLocalWithFilters(
@@ -312,7 +313,7 @@ public class PedidoService {
 		validarLocal(local);
 
 		pedido.setEstadoPedido(EstadoPedido.ENVIADO);
-		pedido.setFechaEntregaEstimada(LocalDateTime.now().plusMinutes(tiempoEstimado));
+		pedido.setFechaEntregaEstimada(Instant.now().plus(Duration.ofMinutes(tiempoEstimado)));
 
 		byte[] comprobante = generarComprobantePdf(pedido);
 
@@ -670,10 +671,10 @@ public class PedidoService {
 				.setFontSize(18)
 				.setFontColor(ColorConstants.DARK_GRAY));
 
-		DateTimeFormatter formato = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+		DateTimeFormatter formato = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(JacksonConfig.ZONA_APP);
 		String fechaFormateada = (pedido.getFecha() != null)
-				? pedido.getFecha().format(formato)
-				: LocalDateTime.now().format(formato);
+				? formato.format(pedido.getFecha())
+				: formato.format(Instant.now());
 
 		cellTituloDoc.add(new Paragraph(fechaFormateada).setFontSize(11).setFontColor(ColorConstants.DARK_GRAY).setMarginBottom(10));
 

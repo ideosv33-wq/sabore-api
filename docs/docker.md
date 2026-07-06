@@ -153,12 +153,12 @@ En producción la API **no** se expone en HTTP plano. Delante de `sabore-app` co
 
    ```bash
    cd "$VPS_PATH"
-   docker compose --profile prod build caddy   # xcaddy + plugin caddy-ratelimit (solo el servicio caddy)
-   docker compose --profile prod up -d caddy    # o: COMPOSE_PROFILES=prod docker compose up -d
-   docker compose logs -f caddy                 # ver la emisión del certificado ACME
+   docker compose --profile prod build sabore-caddy   # xcaddy + plugin caddy-ratelimit (solo el servicio sabore-caddy)
+   docker compose --profile prod up -d sabore-caddy    # o: COMPOSE_PROFILES=prod docker compose up -d
+   docker compose logs -f sabore-caddy                 # ver la emisión del certificado ACME
    ```
 
-El `deploy.yml` sincroniza `docker-compose.yml`, el `Caddyfile` y `caddy.Dockerfile` al VPS en cada push. **Ojo**: cambiar el `Caddyfile` o el `caddy.Dockerfile` en git los copia al VPS pero **no** recrea Caddy (el deploy solo recrea `sabore-app`). Aplicar los cambios a mano: `docker compose --profile prod up -d caddy` (o `docker exec caddy caddy reload --config /etc/caddy/Caddyfile` para recargar solo el Caddyfile sin downtime; si cambió el `caddy.Dockerfile`, `build caddy` antes).
+El `deploy.yml` sincroniza `docker-compose.yml`, el `Caddyfile` y `caddy.Dockerfile` al VPS en cada push. **Ojo**: cambiar el `Caddyfile` o el `caddy.Dockerfile` en git los copia al VPS pero **no** recrea Caddy (el deploy solo recrea `sabore-app`). Aplicar los cambios a mano: `docker compose --profile prod up -d sabore-caddy` (o `docker exec sabore-caddy caddy reload --config /etc/caddy/Caddyfile` para recargar solo el Caddyfile sin downtime; si cambió el `caddy.Dockerfile`, `build sabore-caddy` antes).
 
 ### Rate limiting de login (ALTO-8)
 
@@ -171,7 +171,7 @@ Caddy limita **por IP de cliente** los intentos a `/login`, `/login-local` y `/l
 
 El default de **60/min por IP** es deliberadamente generoso porque es un servicio abierto al público: muchos usuarios legítimos pueden compartir la misma IP (NAT de oficinas, carriers móviles, WiFi público) y un umbral bajo los bloquearía en falso. Aun así, un brute-force / *password spraying* necesita cientos o miles de intentos por minuto para ser útil, así que 60/min lo deja inviable (más con bcrypt y el flag `EstadoUsuario.BLOQUEADO`).
 
-Se ajustan en el `.env` del VPS (tras cambiarlas: `docker compose --profile prod up -d caddy`). La `key` del límite es `{remote_host}` (la IP real del cliente), lo que **exige** que el subdominio esté en Cloudflare *"DNS only"*: si estuviera *proxied*, todas las requests llegarían con IP de Cloudflare y el límite se aplicaría de forma global en vez de por cliente.
+Se ajustan en el `.env` del VPS (tras cambiarlas: `docker compose --profile prod up -d sabore-caddy`). La `key` del límite es `{remote_host}` (la IP real del cliente), lo que **exige** que el subdominio esté en Cloudflare *"DNS only"*: si estuviera *proxied*, todas las requests llegarían con IP de Cloudflare y el límite se aplicaría de forma global en vez de por cliente.
 
 > **Nota**: el límite cuenta *todas* las requests a esos paths (no distingue login exitoso de fallido, porque el proxy no ve el resultado). Es más coarse que un lockout por intentos fallidos, pero suficiente para cortar automatización abusiva antes de que toque la app.
 

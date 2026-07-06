@@ -6,7 +6,8 @@ package com.sabore.usuario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,7 @@ class CodigoVerificacionTest {
 	@Test
 	void estaExpirado_true_cuandoExpiracionEnElPasado() {
 		CodigoVerificacion codigo = new CodigoVerificacion();
-		ReflectionTestUtils.setField(codigo, "expiracion", LocalDateTime.now().minusMinutes(1));
+		ReflectionTestUtils.setField(codigo, "expiracion", Instant.now().minus(Duration.ofMinutes(1)));
 
 		assertThat(codigo.estaExpirado()).isTrue();
 	}
@@ -39,7 +40,7 @@ class CodigoVerificacionTest {
 	@Test
 	void estaExpirado_false_cuandoExpiracionEnElFuturo() {
 		CodigoVerificacion codigo = new CodigoVerificacion();
-		ReflectionTestUtils.setField(codigo, "expiracion", LocalDateTime.now().plusMinutes(5));
+		ReflectionTestUtils.setField(codigo, "expiracion", Instant.now().plus(Duration.ofMinutes(5)));
 
 		assertThat(codigo.estaExpirado()).isFalse();
 	}

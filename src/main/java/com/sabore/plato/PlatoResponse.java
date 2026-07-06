@@ -4,11 +4,11 @@
 package com.sabore.plato;
 
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 
 import com.sabore.categoria.CategoriaResponse;
+import com.sabore.config.JacksonConfig;
 import com.sabore.enums.DiaSemana;
 import com.sabore.promocion.PromocionResumenDTO;
 import com.sabore.categoria.Categoria;
@@ -51,7 +51,7 @@ public record PlatoResponse(
 				.map(CategoriaResponse::from)
 				.toList();
 
-		LocalDate today = LocalDate.now(ZoneId.of("America/Montevideo"));
+		LocalDate today = LocalDate.now(JacksonConfig.ZONA_APP);
 		DiaSemana hoy = switch (today.getDayOfWeek()) {
 			case MONDAY    -> DiaSemana.LUNES;
 			case TUESDAY   -> DiaSemana.MARTES;

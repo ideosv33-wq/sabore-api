@@ -16,7 +16,11 @@ RUN ./mvnw -B -ntp package -DskipTests
 FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 
-RUN apk add --no-cache su-exec \
+# Zona horaria del contenedor (SO + JVM). tzdata es imprescindible: sin la base de zonas,
+# la JVM Alpine no resuelve "America/Montevideo" y cae a UTC.
+ENV TZ=America/Montevideo
+
+RUN apk add --no-cache su-exec tzdata \
 	&& addgroup -g 1001 spring \
 	&& adduser -D -u 1001 -G spring -h /nonexistent -s /sbin/nologin spring
 

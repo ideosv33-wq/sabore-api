@@ -12,6 +12,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+
+import com.sabore.config.JacksonConfig;
 import java.util.Set;
 import java.util.UUID;
 
@@ -304,7 +306,7 @@ class PedidoIntegrationTest {
 	private Pedido persistPedido(
 			Cliente cliente, Local local, EstadoPedido estadoPedido, LocalDateTime fecha) {
 		Pedido pedido = new Pedido(cliente, local, MetodoPago.EFECTIVO);
-		pedido.setFecha(fecha);
+		pedido.setFecha(fecha.atZone(JacksonConfig.ZONA_APP).toInstant());
 		pedido.setSubtotal(100f);
 		pedido.setCostoEnvio(10f);
 		pedido.setTotal(110f);

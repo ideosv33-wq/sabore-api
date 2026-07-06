@@ -4,7 +4,7 @@
  */
 package com.sabore.postventa;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -173,7 +173,7 @@ public class MetricasRepository {
 	private String datasourceUrl;
 
 	@SuppressWarnings("unchecked")
-	public List<Object[]> findMapaPedidos(Long localId, LocalDateTime inicio, LocalDateTime fin) {
+	public List<Object[]> findMapaPedidos(Long localId, Instant inicio, Instant fin) {
 		String sql = isH2() ? SQL_MAPA_PEDIDOS_H2 : SQL_MAPA_PEDIDOS_POSTGRES;
 		return em.createNativeQuery(sql)
 				.setParameter("localId", localId)
@@ -183,7 +183,7 @@ public class MetricasRepository {
 	}
 
 	@SuppressWarnings("unchecked")
-	public List<Object[]> findVentasPorPlatoYDia(Long localId, LocalDateTime inicio, LocalDateTime fin) {
+	public List<Object[]> findVentasPorPlatoYDia(Long localId, Instant inicio, Instant fin) {
 		return em.createNativeQuery(SQL_VENTAS_POR_PLATO_DIA)
 				.setParameter("localId", localId)
 				.setParameter("inicio", inicio)
@@ -200,7 +200,7 @@ public class MetricasRepository {
 	}
 
 	@SuppressWarnings("unchecked")
-	public List<Object[]> findFacturacionPorPlato(Long localId, LocalDateTime inicio, LocalDateTime fin) {
+	public List<Object[]> findFacturacionPorPlato(Long localId, Instant inicio, Instant fin) {
 		return em.createNativeQuery(SQL_FACTURACION_POR_PLATO)
 				.setParameter("localId", localId)
 				.setParameter("inicio", inicio)
@@ -208,7 +208,7 @@ public class MetricasRepository {
 				.getResultList();
 	}
 
-	public double findTotalFacturadoPedidos(Long localId, LocalDateTime inicio, LocalDateTime fin) {
+	public double findTotalFacturadoPedidos(Long localId, Instant inicio, Instant fin) {
 		Object result = em.createNativeQuery(SQL_TOTAL_FACTURADO_PEDIDOS)
 				.setParameter("localId", localId)
 				.setParameter("inicio", inicio)
@@ -218,7 +218,7 @@ public class MetricasRepository {
 	}
 
 	@SuppressWarnings("unchecked")
-	public List<Object[]> findDensidadDistancia(Long localId, LocalDateTime inicio, LocalDateTime fin) {
+	public List<Object[]> findDensidadDistancia(Long localId, Instant inicio, Instant fin) {
 		return em.createNativeQuery(SQL_DENSIDAD_DISTANCIA)
 				.setParameter("localId", localId)
 				.setParameter("inicio", inicio)
@@ -226,7 +226,7 @@ public class MetricasRepository {
 				.getResultList();
 	}
 
-	public long contarPedidosNoCancelados(Long localId, LocalDateTime inicio, LocalDateTime fin) {
+	public long contarPedidosNoCancelados(Long localId, Instant inicio, Instant fin) {
 		Object result = em.createNativeQuery(SQL_COUNT_NO_CANCELADOS)
 				.setParameter("localId", localId)
 				.setParameter("inicio", inicio)
@@ -235,7 +235,7 @@ public class MetricasRepository {
 		return ((Number) result).longValue();
 	}
 
-	public long contarPedidosPorEstado(Long localId, String estado, LocalDateTime inicio, LocalDateTime fin) {
+	public long contarPedidosPorEstado(Long localId, String estado, Instant inicio, Instant fin) {
 		Object result = em.createNativeQuery(SQL_COUNT_POR_ESTADO)
 				.setParameter("localId", localId)
 				.setParameter("estado", estado)
@@ -245,7 +245,7 @@ public class MetricasRepository {
 		return ((Number) result).longValue();
 	}
 
-	public long contarReclamos(Long localId, LocalDateTime inicio, LocalDateTime fin) {
+	public long contarReclamos(Long localId, Instant inicio, Instant fin) {
 		Object result = em.createNativeQuery(SQL_COUNT_RECLAMOS)
 				.setParameter("localId", localId)
 				.setParameter("inicio", inicio)

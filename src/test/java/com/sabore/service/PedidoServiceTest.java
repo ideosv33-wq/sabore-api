@@ -17,7 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -447,13 +447,13 @@ class PedidoServiceTest {
 		filtro.setNombreLocal("pizza");
 
 		when(pedidoRepository.findByClienteWithFilters(
-						eq(CLIENTE_ID), isNull(), any(LocalDateTime.class), eq("pizza"), eq(pageable)))
+						eq(CLIENTE_ID), isNull(), any(Instant.class), eq("pizza"), eq(pageable)))
 				.thenReturn(new PageImpl<>(List.of()));
 
 		pedidoService.getPedidosByFilter(EMAIL_CLIENTE, filtro, pageable);
 
 		verify(pedidoRepository)
-				.findByClienteWithFilters(eq(CLIENTE_ID), isNull(), any(LocalDateTime.class), eq("pizza"), eq(pageable));
+				.findByClienteWithFilters(eq(CLIENTE_ID), isNull(), any(Instant.class), eq("pizza"), eq(pageable));
 	}
 
 	// ── Helpers ───────────────────────────────────────────────────────────────

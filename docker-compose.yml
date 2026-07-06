@@ -13,12 +13,19 @@ services:
   sabore-db:
     container_name: sabore-db
     image: postgres:18-alpine
+    # Zona horaria de Postgres: `timezone` = sesiones (now(), CAST a date); `log_timezone` = hora
+    # de los logs del servidor. Vía -c sobrescriben el postgresql.conf del cluster aunque el volumen
+    # ya estuviera inicializado (TZ/PGTZ del environment NO alcanzan a log_timezone). postgres-alpine
+    # ya incluye tzdata. Se conserva la config por defecto y solo se anexan estos dos parámetros.
+    command: ["postgres", "-c", "timezone=America/Montevideo", "-c", "log_timezone=America/Montevideo"]
     networks:
       - sabore
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+      # Hora del SO del contenedor (afecta `date`). Los GUC de Postgres se fijan en `command`.
+      TZ: America/Montevideo
     ports:
       - "5432:5432"
     # PG 18+: montar en /var/lib/postgresql (no en .../data). Ver docs/docker.md.
@@ -68,9 +75,12 @@ services:
       # Arranque de Spring Boot + Flyway: no marcar unhealthy durante el warm-up.
       start_period: 60s
 
-  mailpit:
+  sabore-mailpit:
     image: axllent/mailpit
-    container_name: mailpit
+    container_name: sabore-mailpit
+    # Zona horaria para los timestamps de logs y de los correos capturados (mailpit respeta TZ).
+    environment:
+      TZ: America/Montevideo
     networks:
       - sabore
     ports:
@@ -79,12 +89,12 @@ services:
 
   # Reverse proxy con TLS automático (Let's Encrypt) delante de sabore-app. SOLO producción:
   # el profile `prod` evita que `docker compose up` en dev lo levante (no intentaría sacar cert).
-  # Levantarlo en el VPS con: docker compose --profile prod up -d caddy
+  # Levantarlo en el VPS con: docker compose --profile prod up -d sabore-caddy
   # (o COMPOSE_PROFILES=prod). El deploy automatizado toca solo sabore-app; Caddy se levanta 1 vez.
-  caddy:
-    container_name: caddy
+  sabore-caddy:
+    container_name: sabore-caddy
     # Imagen custom: Caddy + plugin caddy-ratelimit (no viene en la oficial). Ver caddy.Dockerfile.
-    # Construir en el VPS una vez: docker compose --profile prod build caddy
+    # Construir en el VPS una vez: docker compose --profile prod build sabore-caddy
     build:
       context: .
       dockerfile: caddy.Dockerfile
@@ -96,6 +106,9 @@ services:
       - "80:80"
       - "443:443"
     environment:
+      # Hora del SO/logs del contenedor (Caddy respeta TZ). Sus logs de acceso por defecto usan
+      # timestamp Unix; TZ aplica a la hora del sistema y a formatos de tiempo legibles si se configuran.
+      TZ: America/Montevideo
       # Dominio y email de ACME vienen del .env del VPS (ver .env.example, sección Caddy).
       CADDY_DOMAIN: ${CADDY_DOMAIN}
       CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL}

@@ -1,11 +1,10 @@
 /*
- * Serializa Instant al formato dd/MM/yyyy HH:mm:ss (UTC) en respuestas JSON.
+ * Serializa Instant al formato dd/MM/yyyy HH:mm:ss (zona America/Montevideo) en respuestas JSON.
  */
 package com.sabore.config;
 
 import java.io.IOException;
 import java.time.Instant;
-import java.time.ZoneOffset;
 
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.JsonSerializer;
@@ -19,6 +18,6 @@ public class InstantApiSerializer extends JsonSerializer<Instant> {
 			gen.writeNull();
 			return;
 		}
-		gen.writeString(JacksonConfig.FECHA_HORA_API.withZone(ZoneOffset.UTC).format(value));
+		gen.writeString(JacksonConfig.FECHA_HORA_API.withZone(JacksonConfig.ZONA_APP).format(value));
 	}
 }

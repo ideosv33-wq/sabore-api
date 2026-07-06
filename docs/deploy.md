@@ -111,15 +111,15 @@ El deploy automatizado toca **solo `sabore-app`**; Caddy es infra que se levanta
 
 ```bash
 cd "$VPS_PATH"
-docker compose --profile prod build caddy    # xcaddy + plugin de rate limiting
-docker compose --profile prod up -d caddy
-docker compose logs -f caddy                  # ver la emisión del certificado ACME
+docker compose --profile prod build sabore-caddy    # xcaddy + plugin de rate limiting
+docker compose --profile prod up -d sabore-caddy
+docker compose logs -f sabore-caddy                  # ver la emisión del certificado ACME
 ```
 
 Caddy termina TLS, renueva el certificado solo y proxea a `sabore-app:8080`. Limita por IP los
 intentos de login (`/login`, `/login-local`, `/login-admin`) — default **60/min**, configurable con
 `CADDY_LOGIN_RATE_EVENTS` / `CADDY_LOGIN_RATE_WINDOW`. Tras cambiar el `Caddyfile` reaplicar con
-`docker compose --profile prod up -d caddy` (o `docker exec caddy caddy reload --config
+`docker compose --profile prod up -d sabore-caddy` (o `docker exec sabore-caddy caddy reload --config
 /etc/caddy/Caddyfile`).
 
 ## 7. Secrets de GitHub

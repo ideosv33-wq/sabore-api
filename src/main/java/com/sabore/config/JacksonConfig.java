@@ -5,6 +5,7 @@ package com.sabore.config;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 import org.springframework.context.annotation.Bean;
@@ -19,6 +20,9 @@ import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateSerializer;
 
 @Configuration
 public class JacksonConfig {
+
+	/** Zona horaria canónica de la aplicación (persistencia, serialización y lógica de negocio). */
+	public static final ZoneId ZONA_APP = ZoneId.of("America/Montevideo");
 
 	/** Formato de fecha para la API (día/mes/año). */
 	public static final DateTimeFormatter FECHA_API = DateTimeFormatter.ofPattern("dd/MM/yyyy");

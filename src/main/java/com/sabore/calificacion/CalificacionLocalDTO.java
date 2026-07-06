@@ -3,13 +3,13 @@ package com.sabore.calificacion;
 /* Calificacion de cliente a  local */
 
 import com.sabore.enums.TipoCalificacion;
-import java.util.Date;
+import java.time.Instant;
 
 public record CalificacionLocalDTO(
         Integer id,
         Integer puntaje,
         String comentario,
-        Date fecha,
+        Instant fecha,
         Long idCliente,
         String nombreCliente,
         Long idLocal,

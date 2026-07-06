@@ -3,7 +3,7 @@
  */
 package com.sabore.pedido;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -21,14 +21,14 @@ public interface PedidoRepositoryCustom {
 	Page<Pedido> findByClienteWithFilters(
 			Long clienteId,
 			EstadoPedido estadoPedido,
-			LocalDateTime fechaDesde,
+			Instant fechaDesde,
 			String nombreLocal,
 			Pageable pageable);
 
 	Page<Pedido> findByLocalWithFilters(
 			Long localId,
 			EstadoPedido estadoPedido,
-			LocalDateTime fechaDesde,
+			Instant fechaDesde,
 			String nombreCliente,
 			Pageable pageable);
 

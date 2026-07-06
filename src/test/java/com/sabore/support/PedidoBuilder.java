@@ -5,10 +5,12 @@
  */
 package com.sabore.support;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.LocalDate;
 
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.sabore.config.JacksonConfig;
 import com.sabore.enums.EstadoPago;
 import com.sabore.enums.EstadoPedido;
 import com.sabore.enums.MetodoPago;
@@ -24,7 +26,7 @@ public final class PedidoBuilder {
 	private EstadoPedido estadoPedido = EstadoPedido.ENTREGADO;
 	private EstadoPago estadoPago = EstadoPago.APROBADO;
 	private float total = 500f;
-	private LocalDateTime fecha = LocalDateTime.of(2026, 1, 1, 12, 0);
+	private Instant fecha = LocalDate.of(2026, 1, 1).atTime(12, 0).atZone(JacksonConfig.ZONA_APP).toInstant();
 	private Long id;
 
 	private PedidoBuilder(Cliente cliente, Local local) {
@@ -56,7 +58,7 @@ public final class PedidoBuilder {
 		return this;
 	}
 
-	public PedidoBuilder fecha(LocalDateTime fecha) {
+	public PedidoBuilder fecha(Instant fecha) {
 		this.fecha = fecha;
 		return this;
 	}

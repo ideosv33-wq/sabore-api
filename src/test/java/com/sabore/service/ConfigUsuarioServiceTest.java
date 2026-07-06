@@ -8,8 +8,8 @@ package com.sabore.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.Set;
 import java.util.UUID;
 
@@ -384,7 +384,7 @@ class ConfigUsuarioServiceTest {
 
 	private void persistPedido(Cliente cliente, Local local, EstadoPedido estado) {
 		Pedido pedido = new Pedido(cliente, local, MetodoPago.EFECTIVO);
-		pedido.setFecha(LocalDateTime.now());
+		pedido.setFecha(Instant.now());
 		pedido.setSubtotal(100f);
 		pedido.setCostoEnvio(10f);
 		pedido.setTotal(110f);

@@ -32,19 +32,19 @@ Se utiliza Mailpit como servidor SMTP local.
 ### Acceso
 
 - Inbox web: http://localhost:8025
-- SMTP host: mailpit
+- SMTP host: sabore-mailpit
 - SMTP port: 1025
 
 ## Configuración de email (.env)
 
-SPRING_MAIL_HOST=mailpit
+SPRING_MAIL_HOST=sabore-mailpit
 SPRING_MAIL_PORT=1025
 SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=false
 SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=false
 
 ## Flujo de emails
 
-Spring Boot → mailpit:1025 → Mailpit Inbox (localhost:8025)
+Spring Boot → sabore-mailpit:1025 → Mailpit Inbox (localhost:8025)
 
 ## Setup rápido
 

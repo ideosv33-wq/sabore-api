@@ -11,8 +11,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.verify;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -147,7 +148,7 @@ class ConfigUsuarioServiceCuentaTest {
 		Cliente cliente = persistCliente();
 		CodigoVerificacion codigo = new CodigoVerificacion();
 		codigo.setUsuario(cliente);
-		ReflectionTestUtils.setField(codigo, "expiracion", LocalDateTime.now().minusMinutes(1));
+		ReflectionTestUtils.setField(codigo, "expiracion", Instant.now().minus(Duration.ofMinutes(1)));
 		codigoActivacionRepository.save(codigo);
 
 		assertThatThrownBy(() -> configUsuarioService.updatePass(

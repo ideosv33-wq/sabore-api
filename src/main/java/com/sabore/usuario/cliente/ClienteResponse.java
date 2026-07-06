@@ -21,7 +21,7 @@ public record ClienteResponse(
 		String fotoUrl,
 		EstadoUsuario estado,
 		Rol rol,
-		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo") Instant creadoEn,
+		Instant creadoEn,
 		String nombre,
 		String apellido,
 		Long ci,

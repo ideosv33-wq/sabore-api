@@ -3,7 +3,7 @@ package com.sabore.postventa;
 import com.sabore.enums.EstadoReclamo;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public class ReclamoSimpleResponse {
 
@@ -25,8 +25,8 @@ public class ReclamoSimpleResponse {
     @Schema(description = "Respuesta del local", example = "Se mandó otro delivery")
     private String respuestaLocal;
 
-    @Schema(description = "Fecha del pedido", example = "2026-06-20T15:30:00")
-    private LocalDateTime fechaPedido;
+    @Schema(description = "Fecha del pedido", example = "20/06/2026 15:30:00")
+    private Instant fechaPedido;
 
 
 
@@ -36,7 +36,7 @@ public class ReclamoSimpleResponse {
                                  EstadoReclamo estadoReclamo,
                                  String nombreCliente,
                                  String respuestaLocal,
-                                 LocalDateTime fechaPedido){
+                                 Instant fechaPedido){
         this.id = id;
         this.idPedido = idPedido;
         this.motivo = motivo;
@@ -66,7 +66,7 @@ public class ReclamoSimpleResponse {
     public void setRespuestaLocal(String respuestaLocal) {
         this.respuestaLocal = respuestaLocal;
     }
-    public void setFechaPedido(LocalDateTime fechaPedido) {
+    public void setFechaPedido(Instant fechaPedido) {
         this.fechaPedido = fechaPedido;
     }
 
@@ -88,7 +88,7 @@ public class ReclamoSimpleResponse {
     public String getRespuestaLocal() {
         return respuestaLocal;
     }
-    public LocalDateTime getFechaPedido() {
+    public Instant getFechaPedido() {
         return fechaPedido;
     }
 }
