@@ -4,6 +4,8 @@ import com.sabore.enums.EstadoReclamo;
 import com.sabore.pedido.ItemPedidoResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+
 import java.time.Instant;
 import java.util.List;
 
@@ -29,6 +31,7 @@ public class ReclamoResponse {
     private float totalPedido;
 
     @Schema(description = "Fecha del pedido", example = "20/06/2026 15:30:00")
+    @JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo")
     private Instant fechaPedido;
 
     @Schema(description = "Respuesta del local", example = "Se mandó otro delivery")

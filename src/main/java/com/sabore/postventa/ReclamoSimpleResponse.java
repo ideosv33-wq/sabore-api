@@ -3,6 +3,8 @@ package com.sabore.postventa;
 import com.sabore.enums.EstadoReclamo;
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+
 import java.time.Instant;
 
 public class ReclamoSimpleResponse {
@@ -26,6 +28,7 @@ public class ReclamoSimpleResponse {
     private String respuestaLocal;
 
     @Schema(description = "Fecha del pedido", example = "20/06/2026 15:30:00")
+    @JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo")
     private Instant fechaPedido;
 
 

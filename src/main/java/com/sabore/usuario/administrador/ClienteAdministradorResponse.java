@@ -22,7 +22,7 @@ public record ClienteAdministradorResponse(
 		String email,
 		EstadoUsuario estado,
 		Rol rol,
-		Instant creadoEn,
+		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo") Instant creadoEn,
 		String nombre,
 		String apellido,
 		Long ci,

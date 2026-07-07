@@ -6,6 +6,7 @@ package com.sabore.pedido;
 import java.time.Instant;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.sabore.enums.EstadoPago;
 import com.sabore.enums.EstadoPedido;
 import com.sabore.enums.MetodoPago;
@@ -18,7 +19,7 @@ public record PedidoResponse(
 		@Schema(description = "Id del local al que se realizó el pedido") Long localId,
 		@Schema(description = "Nombre comercial del local") String nombreLocal,
 		@Schema(description = "Fecha y hora del pedido")
-				Instant fecha,
+				@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo") Instant fecha,
 		@Schema(description = "Items del pedido") List<ItemPedidoResponse> items,
 		@Schema(description = "Suma de los items del pedido") float subtotal,
 		@Schema(description = "Costo de envío calculado por distancia") float costoEnvio,
@@ -29,7 +30,7 @@ public record PedidoResponse(
 		@Schema(description = "Método de pago elegido") MetodoPago metodoPago,
 		@Schema(description = "Estado del ciclo de vida del pedido") EstadoPedido estadoPedido,
 		@Schema(description = "Estado del pago asociado al pedido") EstadoPago estadoPago,
-		@Schema(description = "Fecha estimada de entrega") Instant fechaEntregaEstimada) {
+		@Schema(description = "Fecha estimada de entrega") @JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo") Instant fechaEntregaEstimada) {
 
 	public static PedidoResponse from(Pedido pedido) {
 		List<ItemPedidoResponse> itemsDto = pedido.getItems().stream()

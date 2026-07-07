@@ -5,6 +5,7 @@ package com.sabore.usuario.administrador;
 
 import java.time.Instant;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.sabore.enums.EstadoUsuario;
 import com.sabore.enums.Rol;
 
@@ -20,7 +21,7 @@ public record AdministradorResponse(
 		Rol rol,
 		@Schema(description = "Si es true, el front debe solicitar cambio de contraseña tras el login")
 				boolean debeCambiarContrasena,
-		Instant creadoEn) {
+		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo") Instant creadoEn) {
 
 	public static AdministradorResponse from(Administrador administrador) {
 		String path = administrador.getFotoPath();

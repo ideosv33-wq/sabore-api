@@ -6,6 +6,7 @@
 package com.sabore.integration;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -192,7 +193,10 @@ class PedidoIntegrationTest {
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.totalElements").value(1))
-				.andExpect(jsonPath("$.content[0].estadoPedido").value("EN_ESPERA"));
+				.andExpect(jsonPath("$.content[0].estadoPedido").value("EN_ESPERA"))
+				// La fecha (Instant) debe serializarse en formato dd/MM/yyyy HH:mm:ss (zona Montevideo),
+				// no en ISO-8601/UTC: garantiza que el InstantApiSerializer aplica en las respuestas MVC.
+				.andExpect(jsonPath("$.content[0].fecha", matchesPattern("\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}")));
 	}
 
 	@Test

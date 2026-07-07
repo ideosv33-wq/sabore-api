@@ -6,6 +6,7 @@ package com.sabore.usuario.administrador;
 import java.time.Instant;
 import java.util.Set;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.sabore.enums.DisponibilidadLocal;
 import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.EstadoUsuario;
@@ -24,7 +25,7 @@ public record LocalAdministradorResponse(
 		String email,
 		EstadoUsuario estado,
 		Rol rol,
-		Instant creadoEn,
+		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo") Instant creadoEn,
 		String nombre,
 		DireccionResponse direccion,
 		String razonSocial,

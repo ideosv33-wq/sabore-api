@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.sabore.usuario.DireccionResponse;
 import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.EstadoSolicitud;
@@ -20,7 +21,7 @@ public record SolicitudDetalleResponse(
 		@Schema(description = "Identificador de la solicitud") Long id,
 		@Schema(description = "Estado de la solicitud") EstadoSolicitud estado,
 						@Schema(description = "Fecha de creación")
-				Instant creadoEn,
+				@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo") Instant creadoEn,
 		@Schema(description = "Descripción gastronómica enviada por el local") String descripcion,
 		@Schema(description = "Identificador del local") Long localId,
 		@Schema(description = "Correo del local") String email,

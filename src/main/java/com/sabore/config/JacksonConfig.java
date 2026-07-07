@@ -31,8 +31,11 @@ public class JacksonConfig {
 	public static final DateTimeFormatter FECHA_HORA_API = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
 	/**
-	 * Bean explícito: Spring Boot 4 no siempre registra {@code ObjectMapper}, pero
-	 * los manejadores JSON de seguridad lo necesitan inyectado.
+	 * Módulo con el formato de {@code LocalDate} (dd/MM/yyyy) para el {@code ObjectMapper} de abajo.
+	 * Nota: la serialización de {@code Instant} en las respuestas HTTP se controla con
+	 * {@code @JsonFormat(pattern = PATRON_FECHA_HORA_API, timezone = ZONA_APP_ID)} en cada DTO — las
+	 * anotaciones las respeta el converter de Spring MVC (Jackson 3), a diferencia de un serializer
+	 * propio ligado a Jackson 2.
 	 */
 	private static SimpleModule saboreDateModule() {
 		SimpleModule dateModule = new SimpleModule("SaboreApiDates");
@@ -42,6 +45,10 @@ public class JacksonConfig {
 		return dateModule;
 	}
 
+	/**
+	 * Bean explícito: Spring Boot 4 no siempre registra {@code ObjectMapper}, pero
+	 * los manejadores JSON de seguridad lo necesitan inyectado.
+	 */
 	@Bean
 	@Primary
 	public JsonMapper objectMapper() {
