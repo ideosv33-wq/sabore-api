@@ -1,184 +1,285 @@
-# Deploy
+# Deploy — Manual de puesta en marcha
 
-Guía paso a paso para desplegar **Sabore API** (Java 25 / Spring Boot 4 / PostgreSQL 18,
-contenerizado) en el VPS. Una vez configurado, **cada push/merge a `main` despliega solo**
-(workflow [`deploy.yml`](../.github/workflows/deploy.yml)): verify → build-and-push a GHCR →
-scan Trivy → deploy por SSH.
-
-Esta guía es un runbook accionable; para el detalle de cada archivo e infra ver
-[`docker.md`](docker.md).
-
-## Requisitos previos
-
-- **VPS** (OVH) con **Docker** + **Docker Compose v2** instalados y acceso SSH.
-- Dominio `saborefood.com` gestionado en **Cloudflare**.
-- Credencial de la cuenta de servicio de **Firebase** (JSON) y tokens productivos de **Mercado
-  Pago** / **TomTom** / SMTP.
-
-Los pasos 1–8 se hacen **una sola vez** para dejar el VPS listo. A partir del paso 9 el deploy es
-automático.
+Manual para poner **Sabore API** (Java 25 / Spring Boot 4 / PostgreSQL 18, en contenedores) a andar
+en el VPS. Está pensado para seguirse **de arriba hacia abajo, una sola vez**. Cuando termines, cada
+vez que publiques cambios en la rama `prod` el sistema **se despliega solo**.
 
 ---
 
-## 1. Estructura de carpetas en el VPS
+## Cómo funciona (en una frase)
 
-Elegir un directorio de despliegue (será el secret `VPS_PATH`, p. ej. `/opt/sabore`). Ahí viven el
-`.env`, los archivos de infra y la credencial de Firebase:
+Preparás unos archivos en tu computadora, los copiás al VPS una sola vez y cargás unas claves en
+GitHub. A partir de ahí, **cada `git push` a la rama `prod`** dispara automáticamente:
 
-```
-$VPS_PATH/
-├── .env                                    # secretos reales (NUNCA en git)
-├── docker-compose.yml                      # lo sincroniza el deploy
-├── Caddyfile                               # lo sincroniza el deploy
-├── caddy.Dockerfile                        # lo sincroniza el deploy
-└── secrets/
-    └── firebase-service-account.json       # credencial Firebase (montada :ro)
-```
+> tests → construir la imagen → publicarla en el registro de imágenes (GHCR) → escaneo de seguridad
+> (Trivy) → copiarla al VPS por SSH y reiniciar la app.
 
-`docker-compose.yml`, `Caddyfile` y `caddy.Dockerfile` los sincroniza el deploy por `scp` en cada
-push. En el **primer deploy** copiarlos a mano desde el repo (o dejar que el workflow los suba antes
-de levantar Caddy).
+Todo esto lo hace un flujo automático de **GitHub Actions**; no tenés que ejecutar nada a mano en
+cada deploy.
 
-## 2. Configurar `.env`
+## Qué necesitás antes de empezar
 
-Copiar la plantilla y ajustar los valores marcados `[PROD]`:
+- Un **VPS** (OVH) con **Docker** y **Docker Compose v2** ya instalados, y acceso por **SSH**.
+- El **dominio** `saborefood.com` administrado en **Cloudflare**.
+- El proyecto **clonado en tu computadora** (vas a correr comandos desde la carpeta del repo).
+- A mano: la **credencial de Firebase** (un archivo `.json`) y los **tokens de producción** de
+  Mercado Pago, TomTom y del correo (SMTP).
+
+## Convención: ¿dónde corro cada comando?
+
+Cada bloque de comandos está marcado con **dónde** ejecutarlo:
+
+- 🖥️ **En tu máquina** — en una terminal, parado en la carpeta del repo.
+- ☁️ **En el VPS** — después de haber entrado por SSH.
+
+> ⚠️ **Regla de oro:** todo lo que sean secretos y configuración (`.env`, credencial de Firebase) se
+> prepara **en tu máquina primero** y recién después se copia al VPS. Nunca se editan directamente en
+> el servidor.
+
+---
+
+# Parte 1 — Preparar los archivos (en tu máquina)
+
+## Paso 1. Armar el archivo `.env`
+
+El `.env` guarda todos los secretos y la configuración de producción. **Se prepara ahora, antes de
+copiar nada al VPS.** El proyecto ya trae una plantilla comentada (`.env.example`).
+
+🖥️ En tu máquina, desde la raíz del repo:
 
 ```bash
-cd "$VPS_PATH"
-cp .env.example .env      # catálogo completo comentado en .env.example
-openssl rand -hex 32      # generar APP_JWT_SECRET
+cp .env.example prod/.env     # partir de la plantilla; el archivo real va en prod/.env
+openssl rand -hex 32          # genera un valor seguro para APP_JWT_SECRET (copialo al .env)
 ```
 
-Variables **críticas** en producción:
+Abrí `prod/.env` con un editor de texto y completá **como mínimo** estos valores:
 
 | Variable | Valor en producción |
 |----------|---------------------|
-| `SPRING_JPA_HIBERNATE_DDL_AUTO` | `validate` (el esquema lo gestiona Flyway) |
-| `POSTGRES_PASSWORD` / `SPRING_DATASOURCE_PASSWORD` | contraseña fuerte y única (deben coincidir) |
-| `APP_JWT_SECRET` | `openssl rand -hex 32` (no vacío, único) |
+| `SPRING_JPA_HIBERNATE_DDL_AUTO` | `validate` (el esquema lo maneja Flyway) |
+| `POSTGRES_PASSWORD` / `SPRING_DATASOURCE_PASSWORD` | una contraseña fuerte y única (deben coincidir) |
+| `APP_JWT_SECRET` | el valor que generó `openssl rand -hex 32` (no vacío, único) |
 | `APP_BASE_URL` | `https://api.saborefood.com` |
-| `APP_ADMIN_EMAIL` / `APP_ADMIN_INITIAL_PASSWORD` | admin real + password fuerte (no `sabore`) |
-| `APP_CORS_ALLOWED_ORIGINS` | origen HTTPS del front (`https://sabore-web-mobile.vercel.app`) |
+| `APP_ADMIN_EMAIL` / `APP_ADMIN_INITIAL_PASSWORD` | admin real + contraseña fuerte (no `sabore`) |
+| `APP_CORS_ALLOWED_ORIGINS` | dirección HTTPS del front (`https://sabore-web-mobile.vercel.app`) |
 | `APP_CORS_ALLOWED_ORIGIN_PATTERNS` | vacío (sin localhost/LAN) |
-| `SPRINGDOC_API_DOCS_ENABLED` / `SPRINGDOC_SWAGGER_UI_ENABLED` | `false` (no exponer OpenAPI) |
+| `SPRINGDOC_API_DOCS_ENABLED` / `SPRINGDOC_SWAGGER_UI_ENABLED` | `false` (no exponer la documentación) |
 | `SPRING_MAIL_HOST` / `SPRING_MAIL_PORT` | `smtp.gmail.com` / `587` |
 | `SPRING_MAIL_..._SMTP_AUTH` / `..._STARTTLS_ENABLE` | `true` / `true` |
 | `APP_MAIL_USERNAME` / `APP_MAIL_PASSWORD` | casilla real + app-password |
-| `APP_MERCADOPAGO_ACCESS_TOKEN` | token productivo (`APP_USR-...`) |
-| `APP_MERCADOPAGO_BACK_URL_BASE` | `https://api.saborefood.com` (MP exige HTTPS) |
+| `APP_MERCADOPAGO_ACCESS_TOKEN` | token de producción (`APP_USR-...`) |
+| `APP_MERCADOPAGO_BACK_URL_BASE` | `https://api.saborefood.com` (Mercado Pago exige HTTPS) |
 | `APP_TOMTOM_API_KEY` | clave real |
-| `CADDY_DOMAIN` / `CADDY_ACME_EMAIL` | `api.saborefood.com` / email de avisos |
+| `CADDY_DOMAIN` / `CADDY_ACME_EMAIL` | `api.saborefood.com` / tu email (para avisos del certificado) |
+| `APP_FIREBASE_ENABLED` | `true` |
+| `APP_FIREBASE_CREDENTIALS_PATH` | `/run/secrets/firebase-service-account.json` |
 
-Firebase y Caddy se detallan en los pasos 3 y 6.
+El archivo trae muchas más variables, ya con valores por defecto razonables y un comentario que
+explica cada una; con completar las de la tabla de arriba alcanza para producción.
 
-## 3. Firebase (push FCM)
+## Paso 2. Preparar la credencial de Firebase
 
-1. Dejar el JSON de la cuenta de servicio en `$VPS_PATH/secrets/firebase-service-account.json`
-   (se monta como `/run/secrets`, solo lectura). **Nunca** va a git ni a la imagen.
-2. En `.env`:
-   ```dotenv
-   APP_FIREBASE_ENABLED=true
-   APP_FIREBASE_CREDENTIALS_PATH=/run/secrets/firebase-service-account.json
-   ```
+Firebase es lo que permite enviar notificaciones push. Necesita un archivo `.json` que descargás
+desde la consola de Firebase.
 
-Con `APP_FIREBASE_ENABLED=true` y credencial faltante/inválida la app **falla al arrancar**
-(fail-fast). Para **rotar**: reemplazar el archivo y reiniciar `sabore-app`.
+🖥️ En tu máquina, guardá ese archivo como:
 
-## 4. Cloudflare, DNS y dominio
-
-Crear un registro **`A`** de `api.saborefood.com` → **IP del VPS**, en modo **"DNS only" (nube
-gris)**, **NO "Proxied" (nube naranja)**.
-
-> Si Cloudflare proxea el subdominio, (a) el challenge ACME de Caddy falla (Cloudflare termina el
-> TLS) y (b) el rate limiting por IP deja de funcionar (todas las requests llegan con IP de
-> Cloudflare). Ver [Reverse proxy TLS (Caddy)](docker.md#reverse-proxy-tls-caddy).
-
-## 5. Firewall y puertos
-
-Abrir en el VPS los puertos **`80`** y **`443`** (Let's Encrypt valida por HTTP-01/TLS-ALPN y sirve
-el tráfico HTTPS).
-
-| Servicio | Puerto | Exposición |
-|----------|--------|------------|
-| API (`sabore-app`) | `127.0.0.1:8080` | Solo loopback — **no** expuesta a internet |
-| Caddy | `80` / `443` | Público (TLS) — única entrada desde internet |
-| PostgreSQL (`sabore-db`) | `5432` | Red interna `sabore-net` |
-
-## 6. Levantar Caddy (una sola vez)
-
-El deploy automatizado toca **solo `sabore-app`**; Caddy es infra que se levanta a mano una vez
-(imagen custom con el plugin `caddy-ratelimit`, que no viene en la oficial):
-
-```bash
-cd "$VPS_PATH"
-docker compose --profile prod build sabore-caddy    # xcaddy + plugin de rate limiting
-docker compose --profile prod up -d sabore-caddy
-docker compose logs -f sabore-caddy                  # ver la emisión del certificado ACME
+```
+prod/firebase-service-account.json
 ```
 
-Caddy termina TLS, renueva el certificado solo y proxea a `sabore-app:8080`. Limita por IP los
-intentos de login (`/login`, `/login-local`, `/login-admin`) — default **60/min**, configurable con
-`CADDY_LOGIN_RATE_EVENTS` / `CADDY_LOGIN_RATE_WINDOW`. Tras cambiar el `Caddyfile` reaplicar con
-`docker compose --profile prod up -d sabore-caddy` (o `docker exec sabore-caddy caddy reload --config
-/etc/caddy/Caddyfile`).
+> Este archivo **nunca** se sube a git ni queda dentro de la imagen. Si en el Paso 1 pusiste
+> `APP_FIREBASE_ENABLED=true` y el archivo falta o es inválido, **la app no arranca** (es a propósito,
+> para no quedar sin notificaciones sin darte cuenta).
 
-## 7. Secrets de GitHub
+## Paso 3. Apuntar el dominio (Cloudflare)
 
-En **Settings → Environments → `sabore-ovh`** cargar:
+En el panel de **Cloudflare**, creá un registro de tipo **`A`**:
 
-| Secret | Descripción |
-|--------|-------------|
-| `VPS_HOST` | Host/IP del VPS |
-| `VPS_USER` | Usuario SSH con permiso para `docker compose` |
-| `VPS_SSH_KEY` | Clave **privada** SSH (la pública va en `~/.ssh/authorized_keys` del VPS) |
-| `VPS_PORT` | (Opcional) puerto SSH; default `22` |
-| `VPS_PATH` | Directorio del VPS del paso 1 |
+- **Nombre:** `api.saborefood.com`
+- **Destino:** la **IP del VPS**
+- **Modo:** **"DNS only" (nube gris)** — **NO** "Proxied" (nube naranja).
 
-`GITHUB_TOKEN` es automático (login/push a GHCR dentro del repo). **Los secretos de la app**
-(`APP_MAIL_*`, `APP_MERCADOPAGO_*`, `APP_TOMTOM_*`, etc.) **NO van a GitHub**: viven solo en el
-`.env` del VPS.
+> Tiene que ser "DNS only". Si Cloudflare proxea el subdominio: (a) el certificado HTTPS no se puede
+> emitir, y (b) el bloqueo de intentos de login por IP deja de funcionar (todo llegaría con IP de
+> Cloudflare).
 
-## 8. Verificar la SSH (opcional)
+## Paso 4. Abrir los puertos del VPS (firewall)
 
-Confirmar que `VPS_USER@VPS_HOST` entra por SSH con la clave y puede correr `docker compose` en
-`VPS_PATH`. Con esto el VPS queda listo.
+En el firewall del VPS, abrí los puertos **`80`** y **`443`** (los usa el certificado HTTPS para
+validarse y para servir el tráfico). El resto no se expone a internet:
+
+| Servicio | Puerto | Quién puede entrar |
+|----------|--------|--------------------|
+| API (`sabore-app`) | `127.0.0.1:8080` | Solo el propio VPS — **no** internet |
+| Caddy (HTTPS) | `80` / `443` | Público — única puerta de entrada |
+| PostgreSQL (`sabore-db`) | `5432` | Solo la red interna de Docker |
 
 ---
 
-## 9. Desplegar (automático con merge a `main`)
+# Parte 2 — Instalar en el VPS (una sola vez)
 
-Cada **push/merge a `main`** dispara [`deploy.yml`](../.github/workflows/deploy.yml):
+## Paso 5. Setear las variables del VPS
 
-1. **verify** — corre los tests (`./mvnw -B -ntp package`). Si fallan, no se despliega nada.
-2. **build-and-push** — construye la imagen y la publica en GHCR (`ghcr.io/<owner>/<repo>`) con tags
-   `:<sha>` (inmutable, para rollback) y `:latest`.
-3. **scan** — Trivy; falla ante CVEs `CRITICAL` con fix.
-4. **deploy** — SSH al VPS, sincroniza los archivos de infra, `docker compose pull` + `up -d
-   sabore-app` con el SHA, y espera a que el healthcheck marque `healthy`.
+Estas variables se usan en todos los comandos que siguen. **Se pierden al cerrar la terminal**: si
+abrís una nueva, volvé a pegarlas.
 
-Las **migraciones Flyway corren solas** al arrancar la app (antes que Hibernate, que va en
-`validate`). Re-deploy manual de un commit: **Actions → Deploy → Run workflow**.
-
-## 10. Verificar el deploy
+🖥️ En tu máquina:
 
 ```bash
-curl https://api.saborefood.com/actuator/health          # {"status":"UP"}
+export VPS_USER=ubuntu          # usuario del VPS
+export VPS_HOST=1.2.3.4         # IP del VPS
+export VPS_PORT=22              # puerto SSH (normalmente 22)
+export VPS_PATH=/opt/sabore     # carpeta donde va a vivir todo en el VPS
 ```
 
-- El run de **Actions** debe quedar en verde.
-- En el VPS: `docker inspect --format '{{.State.Health.Status}}' sabore-app` → `healthy`.
+## Paso 6. Crear las carpetas en el VPS
 
-## 11. Rollback
+☁️ En el VPS (entrás, creás las carpetas y salís):
 
-Los tags `:<sha>` son inmutables, así que revertir es re-desplegar un SHA anterior:
+```bash
+ssh -p "$VPS_PORT" "$VPS_USER@$VPS_HOST"     # entrar al VPS
+sudo mkdir -p /opt/sabore/secrets            # carpeta principal + carpeta de secretos
+sudo chown -R "$USER":"$USER" /opt/sabore    # darle permiso a tu usuario para escribir ahí
+exit                                         # volver a tu máquina
+```
 
-- **Desde GitHub** (recomendado): Actions → *Deploy* → *Run workflow* sobre el commit anterior, o
-  `git revert` + push a `main`.
-- **Manual en el VPS** (más rápido ante incidente):
+Al final, la carpeta del VPS va a quedar así:
+
+```
+/opt/sabore/
+├── .env                                    # secretos (lo copiás en el Paso 7)
+├── docker-compose.yml                      # infraestructura
+├── Caddyfile                               # infraestructura
+├── caddy.Dockerfile                        # infraestructura
+└── secrets/
+    └── firebase-service-account.json       # credencial de Firebase
+```
+
+## Paso 7. Copiar los archivos al VPS
+
+🖥️ En tu máquina, desde la raíz del repo:
+
+```bash
+# 1) Infraestructura (compose + Caddy):
+scp -P "$VPS_PORT" docker-compose.yml Caddyfile caddy.Dockerfile "$VPS_USER@$VPS_HOST:$VPS_PATH/"
+
+# 2) El .env con los secretos (el que preparaste en el Paso 1):
+scp -P "$VPS_PORT" prod/.env "$VPS_USER@$VPS_HOST:$VPS_PATH/.env"
+
+# 3) La credencial de Firebase (la del Paso 2):
+scp -P "$VPS_PORT" prod/firebase-service-account.json "$VPS_USER@$VPS_HOST:$VPS_PATH/secrets/"
+```
+
+> Los tres archivos de infraestructura (compose + Caddy) el deploy los reenvía solo en cada push;
+> esta primera vez van a mano porque hacen falta para levantar Caddy en el Paso 9.
+
+## Paso 8. Dar permiso al archivo de Firebase
+
+Dentro del contenedor, la app corre como un usuario llamado `spring`, que tiene el **id `1001`**. Como
+el archivo de Firebase se monta de solo lectura, tiene que **pertenecer a ese id** o la app no lo
+puede leer y no arranca.
+
+☁️ En el VPS:
+
+```bash
+ssh -p "$VPS_PORT" "$VPS_USER@$VPS_HOST"
+cd /opt/sabore
+sudo chown 1001:1001 secrets/firebase-service-account.json
+sudo chmod 600 secrets/firebase-service-account.json
+```
+
+(Para **rotar** la credencial más adelante: reemplazás el archivo, repetís estos permisos y reiniciás
+`sabore-app`.)
+
+## Paso 9. Levantar Caddy (una sola vez)
+
+**Caddy** es lo que sirve el HTTPS y saca/renueva el certificado solo. El deploy automático **no lo
+toca**, por eso se levanta a mano esta única vez. Se usa una imagen propia porque incluye el plugin de
+bloqueo de logins que la oficial no trae.
+
+☁️ En el VPS (seguís dentro de la sesión del Paso 8):
+
+```bash
+cd /opt/sabore
+docker compose --profile prod build sabore-caddy    # construye la imagen (con rate limiting)
+docker compose --profile prod up -d sabore-caddy    # la levanta
+docker compose logs -f sabore-caddy                 # mirá cómo saca el certificado (Ctrl+C para salir)
+```
+
+Caddy limita por IP los intentos de login (`/login`, `/login-local`, `/login-admin`) — por defecto
+**60 por minuto**, ajustable con `CADDY_LOGIN_RATE_EVENTS` / `CADDY_LOGIN_RATE_WINDOW` en el `.env`.
+Si más adelante cambiás el `Caddyfile`, reaplicás con
+`docker compose --profile prod up -d sabore-caddy`.
+
+## Paso 10. Cargar las claves en GitHub
+
+Para que GitHub pueda entrar al VPS y desplegar, hay que cargarle las credenciales de acceso.
+
+En GitHub: **Settings → Environments → `sabore-ovh`**, y agregá:
+
+| Clave | Qué es |
+|-------|--------|
+| `VPS_HOST` | IP del VPS |
+| `VPS_USER` | usuario SSH (el que puede correr `docker compose`) |
+| `VPS_SSH_KEY` | la clave SSH **privada** (la pública va en `~/.ssh/authorized_keys` del VPS) |
+| `VPS_PORT` | puerto SSH (opcional; por defecto `22`) |
+| `VPS_PATH` | la carpeta del VPS (`/opt/sabore`) |
+
+> `GITHUB_TOKEN` se genera solo, no lo cargás. Y **los secretos de la app** (`APP_MAIL_*`,
+> `APP_MERCADOPAGO_*`, `APP_TOMTOM_*`, etc.) **NO van a GitHub**: viven únicamente en el `.env` del VPS.
+
+Con esto el VPS queda listo. ✅
+
+---
+
+# Parte 3 — Desplegar (cada vez que haya cambios)
+
+## Paso 11. Publicar en la rama `prod`
+
+🖥️ En tu máquina:
+
+```bash
+git push origin prod
+```
+
+Eso dispara el flujo automático de GitHub Actions, que hace todo solo:
+
+1. **verify** — corre los tests. Si fallan, **no despliega nada**.
+2. **build-and-push** — construye la imagen y la publica en GHCR con dos etiquetas: `:<sha>` (fija,
+   sirve para volver atrás) y `:latest`.
+3. **scan** — Trivy revisa vulnerabilidades; frena si hay CVEs `CRITICAL` con solución disponible.
+4. **deploy** — entra al VPS por SSH, actualiza la app y espera a que el healthcheck la dé por sana.
+
+Las **migraciones de base de datos (Flyway) corren solas** al arrancar la app. Para re-desplegar un
+commit a mano: **Actions → Deploy → Run workflow**.
+
+## Paso 12. Verificar que quedó bien
+
+- En GitHub, el run de **Actions** tiene que quedar en **verde**.
+- Desde cualquier lado:
+  ```bash
+  curl https://api.saborefood.com/actuator/health      # tiene que responder {"status":"UP"}
+  ```
+- ☁️ En el VPS (opcional):
+  ```bash
+  docker inspect --format '{{.State.Health.Status}}' sabore-app     # tiene que decir: healthy
+  ```
+
+## Paso 13. Volver atrás (rollback) si algo falla
+
+Como cada versión queda guardada con su etiqueta `:<sha>`, volver atrás es simplemente re-desplegar
+una versión anterior:
+
+- **Desde GitHub (recomendado):** Actions → *Deploy* → *Run workflow* sobre el commit anterior; o
+  hacer `git revert` y `git push origin prod`.
+- **A mano en el VPS (más rápido ante una urgencia):**
   ```bash
   cd "$VPS_PATH"
   SABORE_IMAGE=ghcr.io/<owner>/<repo>:<sha-anterior> docker compose up -d sabore-app
   docker inspect --format '{{.State.Health.Status}}' sabore-app
   ```
 
-Detalle en [Rollback](docker.md#rollback).
+> Cada versión desplegada queda guardada en el VPS, así que siempre podés volver a una anterior. Con
+> el tiempo se van acumulando y ocupan disco: si el VPS empieza a quedarse sin espacio, limpiá las
+> viejas con `docker image prune -a` (dejá algunas recientes por si necesitás volver atrás).
