@@ -68,7 +68,8 @@ class NewPromocionDtoJsonTest {
 Ejemplo real: [`dto/promocion/NewPromocionDtoJsonTest.java`](dto/promocion/NewPromocionDtoJsonTest.java).
 Plantilla: [`templates/JsonTestTemplate.java`](templates/JsonTestTemplate.java).
 
-> También existe `AppTests` (smoke: ¿levanta el contexto?) y tests de `config/` (OpenAPI).
+> También existe `AppTests` (smoke: ¿levanta el contexto?) y tests de
+> [`config/`](config/SUITE.md) (OpenAPI y `@AutorizadoPara`).
 
 ## Fixtures compartidos — `support/`
 
