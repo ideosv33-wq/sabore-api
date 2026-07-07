@@ -4,7 +4,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 
 import java.security.SecureRandom;
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 
 import jakarta.persistence.Entity;
 
@@ -13,14 +14,14 @@ public class CodigoVerificacion {
 
     @Id
     String token;
-    LocalDateTime expiracion;
+    Instant expiracion;
 
     @ManyToOne
     Usuario usuario;
 
     public CodigoVerificacion(){
         this.token = String.format("%06d", new SecureRandom().nextInt(999999));
-        this.expiracion = LocalDateTime.now().plusMinutes(15);
+        this.expiracion = Instant.now().plus(Duration.ofMinutes(15));
     }
 
     public void setUsuario(Usuario usuario) {
@@ -37,7 +38,7 @@ public class CodigoVerificacion {
 
 
     public boolean estaExpirado(){
-        return (LocalDateTime.now().isAfter(expiracion));
+        return (Instant.now().isAfter(expiracion));
     }
 
 }

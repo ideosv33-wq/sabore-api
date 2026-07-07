@@ -8,7 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -180,7 +181,7 @@ class AuthLoginIntegrationTest {
 		Cliente cliente = persistCliente(PASSWORD, false, EstadoUsuario.HABILITADO);
 		CodigoVerificacion codigo = new CodigoVerificacion();
 		codigo.setUsuario(cliente);
-		ReflectionTestUtils.setField(codigo, "expiracion", LocalDateTime.now().minusMinutes(1));
+		ReflectionTestUtils.setField(codigo, "expiracion", Instant.now().minus(Duration.ofMinutes(1)));
 		codigoActivacionRepository.save(codigo);
 
 		mockMvc.perform(post("/verificar-usuario")

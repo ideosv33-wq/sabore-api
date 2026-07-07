@@ -7,8 +7,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.Set;
 import java.util.UUID;
 
@@ -169,7 +169,7 @@ class ClienteLocalIntegrationTest {
 	private void persistPedidos(Cliente cliente, Local local, EstadoPedido estado, int cantidad) {
 		for (int i = 0; i < cantidad; i++) {
 			Pedido pedido = new Pedido(cliente, local, MetodoPago.EFECTIVO);
-			pedido.setFecha(LocalDateTime.now());
+			pedido.setFecha(Instant.now());
 			pedido.setSubtotal(100f);
 			pedido.setCostoEnvio(10f);
 			pedido.setTotal(110f);

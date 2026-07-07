@@ -1,6 +1,8 @@
 package com.sabore.pedido;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -11,6 +13,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
 
+import com.sabore.config.JacksonConfig;
 import com.sabore.enums.ClienteDelLocalOrdenamiento;
 import com.sabore.enums.Departamento;
 import com.sabore.enums.EstadoPedido;
@@ -57,7 +60,7 @@ public class PedidoRepositoryImpl implements PedidoRepositoryCustom {
 	public Page<Pedido> findByClienteWithFilters(
 			Long clienteId,
 			EstadoPedido estadoPedido,
-			LocalDateTime fechaDesde,
+			Instant fechaDesde,
 			String nombreLocal,
 			Pageable pageable) {
 		List<Long> localIds = resolveLocalIdsPorNombre(nombreLocal);
@@ -91,7 +94,7 @@ public class PedidoRepositoryImpl implements PedidoRepositoryCustom {
 			CriteriaBuilder cb,
 			Long clienteId,
 			EstadoPedido estadoPedido,
-			LocalDateTime fechaDesde,
+			Instant fechaDesde,
 			List<Long> localIds) {
 		CriteriaQuery<Long> countQuery = cb.createQuery(Long.class);
 		Root<Pedido> root = countQuery.from(Pedido.class);
@@ -109,7 +112,7 @@ public class PedidoRepositoryImpl implements PedidoRepositoryCustom {
 			Join<Pedido, Local> localJoin,
 			Long clienteId,
 			EstadoPedido estadoPedido,
-			LocalDateTime fechaDesde,
+			Instant fechaDesde,
 			List<Long> localIds) {
 		List<Predicate> predicates = new ArrayList<>();
 
@@ -138,7 +141,7 @@ public class PedidoRepositoryImpl implements PedidoRepositoryCustom {
 	public Page<Pedido> findByLocalWithFilters(
 			Long localId,
 			EstadoPedido estadoPedido,
-			LocalDateTime fechaDesde,
+			Instant fechaDesde,
 			String nombreCliente,
 			Pageable pageable) {
 
@@ -178,7 +181,7 @@ public class PedidoRepositoryImpl implements PedidoRepositoryCustom {
 			CriteriaBuilder cb,
 			Long localId,
 			EstadoPedido estadoPedido,
-			LocalDateTime fechaDesde,
+			Instant fechaDesde,
 			List<Long> clienteIds) {
 
 		CriteriaQuery<Long> countQuery = cb.createQuery(Long.class);
@@ -202,7 +205,7 @@ public class PedidoRepositoryImpl implements PedidoRepositoryCustom {
 			Join<Pedido, ?> clienteJoin,
 			Long localId,
 			EstadoPedido estadoPedido,
-			LocalDateTime fechaDesde,
+			Instant fechaDesde,
 			List<Long> clienteIds) {
 
 		List<Predicate> predicates = new ArrayList<>();
@@ -215,9 +218,11 @@ public class PedidoRepositoryImpl implements PedidoRepositoryCustom {
 		}
 
 		if (fechaDesde != null) {
-			// Rango adaptado para capturar el día completo sin conflictos de hora/milisegundos
-			LocalDateTime inicioDiaLimite = fechaDesde.toLocalDate().atStartOfDay();
-			LocalDateTime finDiaHoy = LocalDateTime.now().toLocalDate().atTime(23, 59, 59, 999999999);
+			// Rango adaptado para capturar el día completo (en zona Montevideo) sin conflictos de hora/ms
+			Instant inicioDiaLimite = fechaDesde.atZone(JacksonConfig.ZONA_APP).toLocalDate()
+					.atStartOfDay(JacksonConfig.ZONA_APP).toInstant();
+			Instant finDiaHoy = LocalDate.now(JacksonConfig.ZONA_APP).atTime(LocalTime.MAX)
+					.atZone(JacksonConfig.ZONA_APP).toInstant();
 			predicates.add(cb.between(root.get("fecha"), inicioDiaLimite, finDiaHoy));
 		}
 

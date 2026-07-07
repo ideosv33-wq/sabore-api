@@ -78,6 +78,15 @@ JWT de una cuenta con rol `CLIENTE`. Cuenta y avatar solo bajo `/clientes/yo`.
 | `DELETE` | `/clientes/yo` | Baja lógica: `estado = BLOQUEADO`. `204 No Content`. |
 | `GET` | `/clientes/{id}` | Lectura por id solo si el JWT es el propietario. |
 
+#### Notificaciones push (token FCM)
+
+JWT de rol `CLIENTE`. Controlador: [`FcmController`](../src/main/java/com/sabore/socket/FcmController.java). El cliente se resuelve **desde el JWT** (no hay `{id}` en la ruta). El token se guarda en `Cliente.fcmToken` y se usa para las push de aceptación/rechazo de pedido, que incluyen `pedidoId` y `estadoPedido` en el `data` payload.
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| `POST` | `/clientes/yo/registrar-token` | Registra/actualiza el token FCM del dispositivo. Body JSON [`RegistrarTokenFcmRequest`](../src/main/java/com/sabore/socket/RegistrarTokenFcmRequest.java): `{ "token": "<fcm_token>" }` (`@NotBlank`). `200 OK`. Errores: `400` (token vacío/faltante), `401` (sin JWT), `403` (rol no `CLIENTE`). |
+| `DELETE` | `/clientes/yo/registrar-token` | Logout: limpia el token FCM del cliente autenticado (`fcmToken = null`). Idempotente. `200 OK`. Errores: `401`, `403`. |
+
 #### Platos del cliente (catálogo)
 
 JWT de rol `CLIENTE` para detalle e imagen. Controlador: [`PlatoClienteController`](../src/main/java/com/sabore/plato/PlatoClienteController.java).

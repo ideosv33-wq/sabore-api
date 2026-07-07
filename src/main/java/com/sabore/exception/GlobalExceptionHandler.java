@@ -193,6 +193,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(pd);
 	}
 
+	@ExceptionHandler(TokenFcmInvalidoException.class)
+	ResponseEntity<ProblemDetail> handleTokenFcmInvalido(TokenFcmInvalidoException e) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+		pd.setTitle("Token de notificaciones inválido");
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
+	}
+
 	@ExceptionHandler(AccessDeniedException.class)
 	ResponseEntity<ProblemDetail> handleAccessDenied(AccessDeniedException ex) {
 		String detail = ex.getMessage() != null && !ex.getMessage().isBlank()

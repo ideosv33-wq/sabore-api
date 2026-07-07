@@ -6,12 +6,15 @@
 package com.sabore.integration;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+
+import com.sabore.config.JacksonConfig;
 import java.util.Set;
 import java.util.UUID;
 
@@ -190,7 +193,10 @@ class PedidoIntegrationTest {
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.totalElements").value(1))
-				.andExpect(jsonPath("$.content[0].estadoPedido").value("EN_ESPERA"));
+				.andExpect(jsonPath("$.content[0].estadoPedido").value("EN_ESPERA"))
+				// La fecha (Instant) debe serializarse en formato dd/MM/yyyy HH:mm:ss (zona Montevideo),
+				// no en ISO-8601/UTC: garantiza que el InstantApiSerializer aplica en las respuestas MVC.
+				.andExpect(jsonPath("$.content[0].fecha", matchesPattern("\\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2}:\\d{2}")));
 	}
 
 	@Test
@@ -304,7 +310,7 @@ class PedidoIntegrationTest {
 	private Pedido persistPedido(
 			Cliente cliente, Local local, EstadoPedido estadoPedido, LocalDateTime fecha) {
 		Pedido pedido = new Pedido(cliente, local, MetodoPago.EFECTIVO);
-		pedido.setFecha(fecha);
+		pedido.setFecha(fecha.atZone(JacksonConfig.ZONA_APP).toInstant());
 		pedido.setSubtotal(100f);
 		pedido.setCostoEnvio(10f);
 		pedido.setTotal(110f);

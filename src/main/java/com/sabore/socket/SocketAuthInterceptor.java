@@ -1,7 +1,13 @@
 package com.sabore.socket;
 
 import com.sabore.auth.JwtService;
+import com.sabore.enums.EstadoLocal;
+import com.sabore.enums.EstadoUsuario;
 import com.sabore.pedido.PedidoService;
+import com.sabore.usuario.UsuarioRepository;
+import com.sabore.usuario.local.Local;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -16,14 +22,20 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class SocketAuthInterceptor implements ChannelInterceptor {
 
+    private static final Logger log = LoggerFactory.getLogger(SocketAuthInterceptor.class);
+
     private final JwtService jwtService;
     private final PedidoService pedidoService;
+    private final UsuarioRepository usuarioRepository;
     // Vincula el sessionId del WebSocket con el email del usuario autenticado
     private final Map<String, String> sesionMail = new ConcurrentHashMap<>();
+    // Vincula el sessionId con su JWT, para revalidar expiración fuera del CONNECT
+    private final Map<String, String> sesionToken = new ConcurrentHashMap<>();
 
-    SocketAuthInterceptor(JwtService jwtService, PedidoService pedidoService){
+    SocketAuthInterceptor(JwtService jwtService, PedidoService pedidoService, UsuarioRepository usuarioRepository){
         this.jwtService = jwtService;
         this.pedidoService = pedidoService;
+        this.usuarioRepository = usuarioRepository;
     }
 
     @Override
@@ -41,16 +53,20 @@ public class SocketAuthInterceptor implements ChannelInterceptor {
                 String authHeader = accessor.getFirstNativeHeader("Authorization");
 
                 if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-                    return denegarSuscripcion(accessor, "Falta el token de autenticación o es inválido");
+                    return denegar(accessor, "Falta el token de autenticación o es inválido");
                 }
 
                 String token = authHeader.replace("Bearer ", "");
-                String mail = jwtService.extractUsername(token);
+                if (!jwtService.isValid(token)) {
+                    return denegar(accessor, "Token inválido o expirado");
+                }
 
+                String mail = jwtService.extractUsername(token);
                 if (mail == null) {
-                    return denegarSuscripcion(accessor, "Token inválido o usuario no encontrado");
+                    return denegar(accessor, "Token inválido o usuario no encontrado");
                 }
                 sesionMail.put(sessionId, mail);
+                sesionToken.put(sessionId, token);
             }
 
             // 2. AUTORIZACIÓN (SUBSCRIBE)
@@ -58,12 +74,24 @@ public class SocketAuthInterceptor implements ChannelInterceptor {
                 String mail = sesionMail.get(sessionId);
 
                 if (mail == null) {
-                    return denegarSuscripcion(accessor, "Sesión no autenticada");
+                    return denegar(accessor, "Sesión no autenticada");
+                }
+
+                // Revalida expiración del token: un socket abierto por mucho tiempo no debe
+                // seguir suscribiéndose a topics con un JWT ya vencido.
+                String token = sesionToken.get(sessionId);
+                if (token == null || !jwtService.isValid(token)) {
+                    return denegar(accessor, "Token expirado; reconectar");
+                }
+
+                // Revalida el estado de la cuenta: un admin pudo bloquearla tras el CONNECT.
+                if (cuentaBloqueada(mail)) {
+                    return denegar(accessor, "La cuenta está bloqueada");
                 }
 
                 String destino = accessor.getDestination();
                 if (destino == null) {
-                    return denegarSuscripcion(accessor, "Destino inválido");
+                    return denegar(accessor, "Destino inválido");
                 }
 
                 if (destino.startsWith("/topic/pedido/")) {
@@ -72,10 +100,10 @@ public class SocketAuthInterceptor implements ChannelInterceptor {
                         Long idPedido = Long.parseLong(idStr);
 
                         if (!pedidoService.usuarioPuedeVerPedido(mail, idPedido)) {
-                            return denegarSuscripcion(accessor, "No autorizado para ver este pedido #" + idPedido);
+                            return denegar(accessor, "No autorizado para ver este pedido #" + idPedido);
                         }
                     } catch (NumberFormatException e) {
-                        return denegarSuscripcion(accessor, "Formato de ID de pedido inválido en el destino");
+                        return denegar(accessor, "Formato de ID de pedido inválido en el destino");
                     }
                 }
 
@@ -85,37 +113,60 @@ public class SocketAuthInterceptor implements ChannelInterceptor {
                         Long idLocal = Long.parseLong(idStr);
 
                         if (!pedidoService.usuarioPuedeVerLocal(mail, idLocal)) {
-                            return denegarSuscripcion(accessor, "No autorizado para ver este local");
+                            return denegar(accessor, "No autorizado para ver este local");
                         }
                     } catch (NumberFormatException e) {
-                        return denegarSuscripcion(accessor, "Formato de ID de local inválido en el destino");
+                        return denegar(accessor, "Formato de ID de local inválido en el destino");
                     }
                 }
             }
 
             // Evita que clientes falseen e inyecten mensajes
             if (StompCommand.SEND.equals(accessor.getCommand())) {
-                return denegarSuscripcion(accessor, "No autorizado a publicar mensajes en este canal");
+                return denegar(accessor, "No autorizado a publicar mensajes en este canal");
             }
 
-            // 3. LIMPIEZA
+            // 3. ENTREGA SALIENTE (MESSAGE): no entregar eventos a cuentas bloqueadas, aunque
+            //    la suscripción se haya creado antes del bloqueo. Corre en el canal outbound.
+            if (StompCommand.MESSAGE.equals(accessor.getCommand())) {
+                String mail = sesionMail.get(sessionId);
+                if (mail != null && cuentaBloqueada(mail)) {
+                    log.warn("Evento descartado hacia sesión {} (cuenta bloqueada)", sessionId);
+                    return null;
+                }
+            }
+
+            // 4. LIMPIEZA
             if (StompCommand.DISCONNECT.equals(accessor.getCommand())) {
                 if (sessionId != null) {
                     sesionMail.remove(sessionId);
+                    sesionToken.remove(sessionId);
                 }
             }
 
             return MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
 
         } catch (Exception e) {
-            System.err.println("[SOCKET CRITICAL ERROR] Error inesperado en el interceptor:");
-            e.printStackTrace();
+            log.error("Error inesperado en el interceptor de sockets", e);
             return null;
         }
     }
 
-    private Message<?> denegarSuscripcion(StompHeaderAccessor accessor, String motivo) {
-        System.out.println("[SOCKET SECURITY DENIED] Sesión: " + accessor.getSessionId() + " -> " + motivo);
+    /**
+     * Resuelve el usuario por email y determina si su cuenta está bloqueada
+     * (usuario {@code BLOQUEADO} o local {@code BLOQUEADO}). Un usuario inexistente
+     * se trata como bloqueado (deniega por defecto).
+     */
+    private boolean cuentaBloqueada(String mail) {
+        return usuarioRepository.findByEmail(mail.trim().toLowerCase())
+                .map(usuario -> usuario.getEstado() == EstadoUsuario.BLOQUEADO
+                        || (usuario instanceof Local local
+                                && local.getEstaHabilitado() == EstadoLocal.BLOQUEADO))
+                .orElse(true);
+    }
+
+    private Message<?> denegar(StompHeaderAccessor accessor, String motivo) {
+        log.warn("Acción de socket denegada. Sesión {}: {}", accessor.getSessionId(), motivo);
         accessor.setHeader("error-message", motivo);
         return null;
     }

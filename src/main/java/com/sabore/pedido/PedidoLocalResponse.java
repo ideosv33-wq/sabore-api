@@ -3,7 +3,7 @@
  */
 package com.sabore.pedido;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -21,9 +21,8 @@ public record PedidoLocalResponse(
         @Schema(description = "Nombre del cliente que realizó el pedido") String nombreCliente,
         @Schema(description = "Email del cliente que realizó el pedido") String emailCliente,
         @Schema(description = "Dirección del cliente que realizó el pedido") Direccion direccionCliente,
-        @JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss")
         @Schema(description = "Fecha y hora del pedido")
-        LocalDateTime fecha,
+        @JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo") Instant fecha,
         @Schema(description = "Items del pedido") List<ItemPedidoResponse> items,
         @Schema(description = "Suma de los items del pedido") float subtotal,
         @Schema(description = "Costo de envío calculado por distancia") float costoEnvio,

@@ -15,6 +15,9 @@
 	<description>Plantilla: API REST Spring Boot con JPA, PostgreSQL, JWT, Docker Compose y OpenAPI.</description>
 	<properties>
 		<java.version>25</java.version>
+		<!-- Override del Tomcat del BOM de Spring Boot 4.0.6 (11.0.21) para tapar
+		     CVE-2026-41293/43512/43515 (auth bypass / authz). Quitar al subir Spring Boot. -->
+		<tomcat.version>11.0.22</tomcat.version>
 		<postgresql.version>42.7.11</postgresql.version>
 		<jjwt.version>0.12.6</jjwt.version>
 		<springdoc.version>3.0.2</springdoc.version>
@@ -43,6 +46,10 @@
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-aspectj</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-validation</artifactId>
 		</dependency>
 		<dependency>
@@ -56,6 +63,11 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-json</artifactId>
+		</dependency>
+		<!-- Health/monitoreo (/actuator/health para el healthcheck de Docker; ver docs/docker.md). -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.security</groupId>
@@ -91,6 +103,15 @@
 			<groupId>com.mercadopago</groupId>
 			<artifactId>sdk-java</artifactId>
 			<version>${mercadopago.version}</version>
+			<!-- El POM del SDK declara maven-javadoc-plugin como dependencia compile (bug suyo),
+			     y ese arrastra maven-core:3.0 (CVE-2021-26291) y commons-text:1.9 (CVE-2022-42889).
+			     Nada de eso se usa en runtime: se excluye todo el subárbol. -->
+			<exclusions>
+				<exclusion>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-javadoc-plugin</artifactId>
+				</exclusion>
+			</exclusions>
 		</dependency>
 
 		<!-- Reinicio rápido en desarrollo (excluido del JAR de producción por spring-boot-maven-plugin). -->
@@ -119,6 +140,14 @@
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>
 			<scope>runtime</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-flyway</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-database-postgresql</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>com.h2database</groupId>

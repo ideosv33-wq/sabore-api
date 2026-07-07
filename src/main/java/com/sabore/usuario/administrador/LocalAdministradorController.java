@@ -5,7 +5,6 @@ package com.sabore.usuario.administrador;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -119,6 +118,6 @@ public class LocalAdministradorController {
 			return null;
 		}
 		LocalDateTime dateTime = LocalDateTime.parse(value, JacksonConfig.FECHA_HORA_API);
-		return dateTime.toInstant(ZoneOffset.UTC);
+		return dateTime.atZone(JacksonConfig.ZONA_APP).toInstant();
 	}
 }

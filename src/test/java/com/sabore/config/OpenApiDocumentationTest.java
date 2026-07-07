@@ -71,6 +71,14 @@ class OpenApiDocumentationTest {
 	}
 
 	@Test
+	void apiDocs_registrarTokenFcm_exposesClienteRole() throws Exception {
+		mockMvc.perform(get("/openapi.json"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.paths['/clientes/yo/registrar-token'].post['x-roles'][0]").value("CLIENTE"))
+				.andExpect(jsonPath("$.paths['/clientes/yo/registrar-token'].delete['x-roles'][0]").value("CLIENTE"));
+	}
+
+	@Test
 	void apiDocs_endpointsBajoClientes_compartenTagCliente() throws Exception {
 		mockMvc.perform(get("/openapi.json"))
 				.andExpect(status().isOk())

@@ -13,8 +13,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.sql.Date;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -57,6 +57,7 @@ import com.sabore.promocion.Promocion;
 import com.sabore.support.PlatoBuilder;
 import com.sabore.support.PromocionBuilder;
 import com.sabore.usuario.Direccion;
+import com.sabore.config.JacksonConfig;
 import com.sabore.usuario.UsuarioRepository;
 import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.local.Local;
@@ -66,8 +67,8 @@ class MetricasServiceTest {
 
 	private static final String EMAIL_LOCAL = "local@test.com";
 	private static final long LOCAL_ID = 10L;
-	private static final LocalDateTime INICIO_ALL_TIME = LocalDateTime.of(1970, 1, 1, 0, 0);
-	private static final LocalDateTime FIN_ALL_TIME = LocalDateTime.of(2999, 1, 1, 0, 0);
+	private static final Instant INICIO_ALL_TIME = LocalDate.of(1970, 1, 1).atStartOfDay(JacksonConfig.ZONA_APP).toInstant();
+	private static final Instant FIN_ALL_TIME = LocalDate.of(2999, 1, 1).atStartOfDay(JacksonConfig.ZONA_APP).toInstant();
 
 	@Mock
 	private MetricasRepository metricasRepository;
@@ -106,8 +107,8 @@ class MetricasServiceTest {
 	@Test
 	void getMapaPedidos_mesValido_invocaRepoConRangoYMapeaRespuesta() {
 		when(usuarioRepository.findByEmail(EMAIL_LOCAL)).thenReturn(Optional.of(local));
-		LocalDateTime inicio = LocalDateTime.of(2026, 6, 1, 0, 0, 0);
-		LocalDateTime fin = LocalDateTime.of(2026, 7, 1, 0, 0, 0);
+		Instant inicio = LocalDate.of(2026, 6, 1).atStartOfDay(JacksonConfig.ZONA_APP).toInstant();
+		Instant fin = LocalDate.of(2026, 7, 1).atStartOfDay(JacksonConfig.ZONA_APP).toInstant();
 		List<Object[]> filas = new ArrayList<>();
 		filas.add(new Object[] {-34.891, -56.162, 45L});
 		when(metricasRepository.findMapaPedidos(LOCAL_ID, inicio, fin)).thenReturn(filas);
@@ -269,7 +270,7 @@ class MetricasServiceTest {
 	void getReclamosFriccion_mapeaReclamoYUsaPeriodoYPaginacion() {
 		when(usuarioRepository.findByEmail(EMAIL_LOCAL)).thenReturn(Optional.of(local));
 
-		LocalDateTime fechaPedido = LocalDateTime.of(2026, 6, 20, 15, 30);
+		Instant fechaPedido = LocalDate.of(2026, 6, 20).atTime(15, 30).atZone(JacksonConfig.ZONA_APP).toInstant();
 		Cliente cliente = mock(Cliente.class);
 		when(cliente.getNombre()).thenReturn("Juan");
 		Pedido pedido = mock(Pedido.class);

@@ -3,7 +3,7 @@
  */
 package com.sabore.pedido;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -18,9 +18,8 @@ public record PedidoResponse(
 		@Schema(description = "Identificador del pedido") Long id,
 		@Schema(description = "Id del local al que se realizó el pedido") Long localId,
 		@Schema(description = "Nombre comercial del local") String nombreLocal,
-		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss")
-				@Schema(description = "Fecha y hora del pedido")
-				LocalDateTime fecha,
+		@Schema(description = "Fecha y hora del pedido")
+				@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo") Instant fecha,
 		@Schema(description = "Items del pedido") List<ItemPedidoResponse> items,
 		@Schema(description = "Suma de los items del pedido") float subtotal,
 		@Schema(description = "Costo de envío calculado por distancia") float costoEnvio,
@@ -31,8 +30,7 @@ public record PedidoResponse(
 		@Schema(description = "Método de pago elegido") MetodoPago metodoPago,
 		@Schema(description = "Estado del ciclo de vida del pedido") EstadoPedido estadoPedido,
 		@Schema(description = "Estado del pago asociado al pedido") EstadoPago estadoPago,
-		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss")
-			@Schema(description = "Fecha estimada de entrega") LocalDateTime fechaEntregaEstimada) {
+		@Schema(description = "Fecha estimada de entrega") @JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo") Instant fechaEntregaEstimada) {
 
 	public static PedidoResponse from(Pedido pedido) {
 		List<ItemPedidoResponse> itemsDto = pedido.getItems().stream()

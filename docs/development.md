@@ -63,11 +63,11 @@ Mismo comando que CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
 
 ## Variables de entorno
 
-Catálogo oficial en [`.env.example`](../.env.example). La app carga `.env` al arrancar vía **spring-dotenv** (`./mvnw spring-boot:run` o Docker Compose `env_file`).
+Catálogo oficial y **plantilla única** en [`.env.example`](../.env.example). La app carga `.env` al arrancar vía **spring-dotenv** (`./mvnw spring-boot:run` o Docker Compose `env_file`). Convención: un solo template del que se genera el `.env` activo (con secretos, siempre gitignored) ajustando los valores según el entorno. Los comentarios marcan con `[PROD]` qué cambiar para producción.
 
-- **Desarrollo:** `cp .env.example .env` y ajustar `APP_JWT_SECRET`, mail, TomTom, etc.
-- **Tests / CI:** [`.env.test`](../.env.test) (commiteado, valores fake); Maven Surefire apunta a ese archivo.
-- **Deploy (VPS):** mismo `.env` con los mismos nombres (`APP_*`, `SPRING_*`); ajustar URLs, CORS, secretos y opcionalmente `SPRINGDOC_*_ENABLED=false`.
+- **Desarrollo:** `cp .env.example .env` — sirve casi tal cual (HTTP local, mailpit, `validate`); ajustar `APP_JWT_SECRET`, mail, TomTom, etc.
+- **Tests / CI:** [`.env.test`](../.env.test) (commiteado, valores fake); Maven Surefire apunta a ese archivo por nombre (no se copia a `.env`).
+- **Producción (VPS):** `cp .env.example .env` y ajustar los valores `[PROD]`: URLs HTTPS, `validate`, secretos fuertes, CORS del front, SMTP real y `SPRINGDOC_*_ENABLED=false`.
 
 `APP_JWT_SECRET` debe estar definido y no vacío. En prod: `openssl rand -hex 32`.
 

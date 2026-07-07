@@ -8,10 +8,11 @@ package com.sabore.pedido;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 
 import com.itextpdf.kernel.colors.ColorConstants;
 import com.itextpdf.kernel.pdf.canvas.draw.SolidLine;
@@ -23,6 +24,7 @@ import com.itextpdf.layout.properties.HorizontalAlignment;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
 import com.itextpdf.layout.properties.VerticalAlignment;
+import com.sabore.config.JacksonConfig;
 import com.sabore.enums.*;
 import com.sabore.exception.*;
 import com.sabore.socket.FcmMensajeDTO;
@@ -191,18 +193,24 @@ public class PedidoService {
 			throw new PagoMercadoPagoException("El pedido no se paga con Mercado Pago");
 		}
 
+		EstadoPago estadoPagoPrevio = pedido.getEstadoPago();
 		EstadoPago estadoPago = pagoService.validarPagoMercadoPago(paymentId, pedido);
 		pedido.setMercadoPagoPaymentId(paymentId);
 		pedido.setEstadoPago(estadoPago);
 
-		boolean reciénAprobado = estadoPago == EstadoPago.APROBADO;
-		if (reciénAprobado) {
-			pedido.setEstadoPedido(EstadoPedido.EN_ESPERA);
-		}
+		// Guarda de idempotencia: la confirmación (notificar al local y dejar el pedido EN_ESPERA)
+		// solo debe ocurrir la PRIMERA vez que el pago pasa a APROBADO y mientras el pedido siga en
+		// su estado inicial (EN_ESPERA, el único estado desde el que es válido confirmar). Ante una
+		// recarga o reintento (el pago ya estaba APROBADO), o si el pedido ya avanzó o terminó
+		// (ENVIADO/ENTREGADO/RECHAZADO/CANCELADO), no se revierte el estado ni se renotifica.
+		boolean pagoReciénAprobado = estadoPago == EstadoPago.APROBADO
+				&& estadoPagoPrevio != EstadoPago.APROBADO;
+		boolean pedidoEnEstadoInicial = pedido.getEstadoPedido() == EstadoPedido.EN_ESPERA;
+		boolean confirmarPedido = pagoReciénAprobado && pedidoEnEstadoInicial;
 
 		pedido = pedidoRepository.save(pedido);
 
-		if (reciénAprobado) {
+		if (confirmarPedido) {
 			notificarLocalNuevoPedido(pedido);
 		}
 
@@ -228,7 +236,7 @@ public class PedidoService {
 			String emailCliente, FilterPedidoDTO filtro, Pageable pageable) {
 		Cliente cliente = getClienteByEmail(emailCliente);
 		FilterPedidoDTO criteria = filtro != null ? filtro : new FilterPedidoDTO();
-		LocalDateTime fechaDesde = resolveFechaDesde(criteria.getPeriodo());
+		Instant fechaDesde = resolveFechaDesde(criteria.getPeriodo());
 		return pedidoRepository
 				.findByClienteWithFilters(
 						cliente.getId(),
@@ -243,11 +251,11 @@ public class PedidoService {
 	 * Convierte un periodo relativo en la fecha mínima inclusive del filtro.
 	 * {@code null} indica que no se acota por fecha.
 	 */
-	private LocalDateTime resolveFechaDesde(PeriodoHistorialPedido periodo) {
+	private Instant resolveFechaDesde(PeriodoHistorialPedido periodo) {
 		if (periodo == null) {
 			return null;
 		}
-		return LocalDateTime.now().minusDays(periodo.getDias());
+		return Instant.now().minus(Duration.ofDays(periodo.getDias()));
 	}
 
 	/**
@@ -262,7 +270,7 @@ public class PedidoService {
 		validarLocal(local);
 
 		FilterPedidoDTO criteria = filtro != null ? filtro : new FilterPedidoDTO();
-		LocalDateTime fechaDesde = resolveFechaDesde(criteria.getPeriodo());
+		Instant fechaDesde = resolveFechaDesde(criteria.getPeriodo());
 
 		return pedidoRepository
 				.findByLocalWithFilters(
@@ -305,7 +313,7 @@ public class PedidoService {
 		validarLocal(local);
 
 		pedido.setEstadoPedido(EstadoPedido.ENVIADO);
-		pedido.setFechaEntregaEstimada(LocalDateTime.now().plusMinutes(tiempoEstimado));
+		pedido.setFechaEntregaEstimada(Instant.now().plus(Duration.ofMinutes(tiempoEstimado)));
 
 		byte[] comprobante = generarComprobantePdf(pedido);
 
@@ -316,7 +324,8 @@ public class PedidoService {
         }
 		messagingTemplate.convertAndSend("/topic/pedido/" + idPedido, new PedidoEstadoUpdate(pedido.getEstadoPedido(),
 																		pedido.getFechaEntregaEstimada()));
-		fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido confirmado", "El local aceptó tu pedido y ya lo está preparando."));
+		fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido confirmado", "El local aceptó tu pedido y ya lo está preparando.",
+				Map.of("pedidoId", pedido.getId().toString(), "estadoPedido", pedido.getEstadoPedido().name())));
 
 	}
 
@@ -347,9 +356,11 @@ public class PedidoService {
 		try {
 			notificacionService.notifyClientePedidosCanceladosPorLocal(cliente.getEmail(), montoReembolsado);
 		} catch (Exception e) {
+			log.error("No se pudo notificar al cliente el rechazo del pedido {}", pedido.getId(), e);
 		}
 
-		fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido rechazado", "El local rechazó tu pedido. Te dimos un bono de compensación."));
+		fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido rechazado", "El local rechazó tu pedido. Te dimos un bono de compensación.",
+				Map.of("pedidoId", pedido.getId().toString(), "estadoPedido", pedido.getEstadoPedido().name())));
 
 		PedidoEstadoUpdate update = new PedidoEstadoUpdate(pedido.getEstadoPedido(), pedido.getFechaEntregaEstimada());
 		messagingTemplate.convertAndSend("/topic/pedido/" + pedido.getId(), update);
@@ -403,7 +414,7 @@ public class PedidoService {
 			notificacionService.notifyPedidoCanceladoLocal(
 					pedido.getLocal().getEmail(), pedido.getId(), cliente.getEmail());
 		} catch (Exception e) {
-
+			log.error("No se pudo notificar al local la cancelación del pedido {}", pedido.getId(), e);
 		}
 
 		messagingTemplate.convertAndSend(
@@ -660,10 +671,10 @@ public class PedidoService {
 				.setFontSize(18)
 				.setFontColor(ColorConstants.DARK_GRAY));
 
-		DateTimeFormatter formato = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+		DateTimeFormatter formato = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(JacksonConfig.ZONA_APP);
 		String fechaFormateada = (pedido.getFecha() != null)
-				? pedido.getFecha().format(formato)
-				: LocalDateTime.now().format(formato);
+				? formato.format(pedido.getFecha())
+				: formato.format(Instant.now());
 
 		cellTituloDoc.add(new Paragraph(fechaFormateada).setFontSize(11).setFontColor(ColorConstants.DARK_GRAY).setMarginBottom(10));
 

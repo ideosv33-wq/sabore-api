@@ -3,7 +3,7 @@
  */
 package com.sabore.pedido;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -44,10 +44,10 @@ public class Pedido {
 	private Local local;
 
 	@Column(name = "fecha", nullable = false)
-	private LocalDateTime fecha;
+	private Instant fecha;
 
 	@Column(name = "fecha_estimada_entrega", nullable = true)
-	private LocalDateTime fechaEntregaEstimada;
+	private Instant fechaEntregaEstimada;
 
 	@Column(name = "subtotal", nullable = false)
 	private float subtotal;
@@ -99,7 +99,7 @@ public class Pedido {
 		this.cliente = cliente;
 		this.local = local;
 		this.metodoPago = metodoPago;
-		this.fecha = LocalDateTime.now();
+		this.fecha = Instant.now();
 	}
 
 	public void agregarItem(ItemPedido item) {
@@ -119,11 +119,11 @@ public class Pedido {
 		return local;
 	}
 
-	public LocalDateTime getFecha() {
+	public Instant getFecha() {
 		return fecha;
 	}
 
-	public void setFecha(LocalDateTime fecha) {
+	public void setFecha(Instant fecha) {
 		this.fecha = fecha;
 	}
 
@@ -223,11 +223,11 @@ public class Pedido {
 		this.items = items != null ? new ArrayList<>(items) : new ArrayList<>();
 	}
 
-	public LocalDateTime getFechaEntregaEstimada() {
+	public Instant getFechaEntregaEstimada() {
 		return fechaEntregaEstimada;
 	}
 
-	public void setFechaEntregaEstimada(LocalDateTime fechaEntregaEstimada) {
+	public void setFechaEntregaEstimada(Instant fechaEntregaEstimada) {
 		this.fechaEntregaEstimada = fechaEntregaEstimada;
 	}
 }

@@ -9,7 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Page;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Optional;
 
 public interface ReclamoRepository extends JpaRepository<Reclamo, Long> {
@@ -34,8 +34,8 @@ public interface ReclamoRepository extends JpaRepository<Reclamo, Long> {
               AND p.fecha < :fin
             """)
     Page<Reclamo> findByLocalIdAndPeriodo(@Param("localId") Long localId,
-                                          @Param("inicio") LocalDateTime inicio,
-                                          @Param("fin") LocalDateTime fin,
+                                          @Param("inicio") Instant inicio,
+                                          @Param("fin") Instant fin,
                                           Pageable pageable);
 
     @Query(

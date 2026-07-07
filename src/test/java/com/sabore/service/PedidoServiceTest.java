@@ -17,7 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -321,6 +321,54 @@ class PedidoServiceTest {
 	}
 
 	@Test
+	void confirmarPago_segundaLlamadaPagoYaAprobado_noRenotifica() {
+		Pedido pedido = pedidoMercadoPagoPendiente();
+		when(pedidoRepository.findByIdAndClienteId(pedido.getId(), CLIENTE_ID)).thenReturn(Optional.of(pedido));
+		when(pagoService.validarPagoMercadoPago(eq("123"), eq(pedido))).thenReturn(EstadoPago.APROBADO);
+
+		// Dos confirmaciones seguidas (p. ej. recarga de la página de éxito) sin que el pedido avance.
+		pedidoService.confirmarPagoMercadoPago(EMAIL_CLIENTE, pedido.getId(), "123");
+		pedidoService.confirmarPagoMercadoPago(EMAIL_CLIENTE, pedido.getId(), "123");
+
+		assertThat(pedido.getEstadoPedido()).isEqualTo(EstadoPedido.EN_ESPERA);
+		// La notificación al local se envía una sola vez, no en la segunda llamada.
+		verify(notificacionService, times(1)).notifyNuevoPedido(eq(local.getEmail()), eq(pedido.getId()));
+	}
+
+	@Test
+	void confirmarPago_segundaLlamadaConPedidoAvanzado_noRevierteNiRenotifica() {
+		Pedido pedido = pedidoMercadoPagoPendiente();
+		when(pedidoRepository.findByIdAndClienteId(pedido.getId(), CLIENTE_ID)).thenReturn(Optional.of(pedido));
+		when(pagoService.validarPagoMercadoPago(eq("123"), eq(pedido))).thenReturn(EstadoPago.APROBADO);
+
+		// 1ª llamada: aprueba, deja EN_ESPERA y notifica al local.
+		pedidoService.confirmarPagoMercadoPago(EMAIL_CLIENTE, pedido.getId(), "123");
+		// El local acepta/envía el pedido entre llamadas.
+		pedido.setEstadoPedido(EstadoPedido.ENVIADO);
+
+		// 2ª llamada: MP sigue devolviendo APROBADO, pero el pedido ya avanzó.
+		PedidoResponse response = pedidoService.confirmarPagoMercadoPago(EMAIL_CLIENTE, pedido.getId(), "123");
+
+		assertThat(response.estadoPedido()).isEqualTo(EstadoPedido.ENVIADO);
+		assertThat(pedido.getEstadoPedido()).isEqualTo(EstadoPedido.ENVIADO);
+		verify(notificacionService, times(1)).notifyNuevoPedido(eq(local.getEmail()), eq(pedido.getId()));
+	}
+
+	@Test
+	void confirmarPago_pedidoCancelado_noReviveAEnEspera() {
+		Pedido pedido = pedidoMercadoPagoPendiente();
+		pedido.setEstadoPedido(EstadoPedido.CANCELADO);
+		when(pedidoRepository.findByIdAndClienteId(pedido.getId(), CLIENTE_ID)).thenReturn(Optional.of(pedido));
+		when(pagoService.validarPagoMercadoPago(eq("123"), eq(pedido))).thenReturn(EstadoPago.APROBADO);
+
+		PedidoResponse response = pedidoService.confirmarPagoMercadoPago(EMAIL_CLIENTE, pedido.getId(), "123");
+
+		assertThat(response.estadoPedido()).isEqualTo(EstadoPedido.CANCELADO);
+		assertThat(pedido.getEstadoPedido()).isEqualTo(EstadoPedido.CANCELADO);
+		verify(notificacionService, never()).notifyNuevoPedido(any(), any());
+	}
+
+	@Test
 	void confirmarPago_pedidoNoEsDeMercadoPago_lanzaPagoMercadoPago() {
 		Pedido pedido = new Pedido(cliente, local, MetodoPago.EFECTIVO);
 		ReflectionTestUtils.setField(pedido, "id", 700L);
@@ -399,13 +447,13 @@ class PedidoServiceTest {
 		filtro.setNombreLocal("pizza");
 
 		when(pedidoRepository.findByClienteWithFilters(
-						eq(CLIENTE_ID), isNull(), any(LocalDateTime.class), eq("pizza"), eq(pageable)))
+						eq(CLIENTE_ID), isNull(), any(Instant.class), eq("pizza"), eq(pageable)))
 				.thenReturn(new PageImpl<>(List.of()));
 
 		pedidoService.getPedidosByFilter(EMAIL_CLIENTE, filtro, pageable);
 
 		verify(pedidoRepository)
-				.findByClienteWithFilters(eq(CLIENTE_ID), isNull(), any(LocalDateTime.class), eq("pizza"), eq(pageable));
+				.findByClienteWithFilters(eq(CLIENTE_ID), isNull(), any(Instant.class), eq("pizza"), eq(pageable));
 	}
 
 	// ── Helpers ───────────────────────────────────────────────────────────────

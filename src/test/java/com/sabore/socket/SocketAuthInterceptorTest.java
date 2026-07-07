@@ -1,15 +1,19 @@
 /*
- * Tests unitarios de SocketAuthInterceptor: validación JWT en CONNECT, autorización de suscripción y limpieza en DISCONNECT.
+ * Tests unitarios de SocketAuthInterceptor: validación JWT en CONNECT, autorización y
+ * revalidación de bloqueo/expiración en SUBSCRIBE, descarte de eventos salientes a cuentas
+ * bloqueadas y limpieza en DISCONNECT.
  */
 package com.sabore.socket;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,10 +25,12 @@ import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
-import org.springframework.security.access.AccessDeniedException;
 
 import com.sabore.auth.JwtService;
+import com.sabore.enums.EstadoUsuario;
 import com.sabore.pedido.PedidoService;
+import com.sabore.usuario.Usuario;
+import com.sabore.usuario.UsuarioRepository;
 
 @ExtendWith(MockitoExtension.class)
 class SocketAuthInterceptorTest {
@@ -37,19 +43,36 @@ class SocketAuthInterceptorTest {
 	private JwtService jwtService;
 	@Mock
 	private PedidoService pedidoService;
+	@Mock
+	private UsuarioRepository usuarioRepository;
 
 	private SocketAuthInterceptor interceptor;
 	private MessageChannel channel;
 
 	@BeforeEach
 	void setUp() {
-		interceptor = new SocketAuthInterceptor(jwtService, pedidoService);
+		interceptor = new SocketAuthInterceptor(jwtService, pedidoService, usuarioRepository);
 		channel = mock(MessageChannel.class);
 	}
 
-	@Test
-	void connect_conBearerToken_extraeUsernameYRetornaElMensaje() {
+	private void stubTokenValido() {
+		when(jwtService.isValid(TOKEN)).thenReturn(true);
 		when(jwtService.extractUsername(TOKEN)).thenReturn(MAIL);
+	}
+
+	private void stubCuenta(EstadoUsuario estado) {
+		Usuario usuario = mock(Usuario.class);
+		lenient().when(usuario.getEstado()).thenReturn(estado);
+		when(usuarioRepository.findByEmail(MAIL)).thenReturn(Optional.of(usuario));
+	}
+
+	private void conectar() {
+		interceptor.preSend(frame(StompCommand.CONNECT, SESSION_ID, "Authorization", "Bearer " + TOKEN, null), channel);
+	}
+
+	@Test
+	void connect_conBearerTokenValido_extraeUsernameYRetornaElMensaje() {
+		stubTokenValido();
 		Message<?> connect = frame(StompCommand.CONNECT, SESSION_ID, "Authorization", "Bearer " + TOKEN, null);
 
 		Message<?> result = interceptor.preSend(connect, channel);
@@ -62,10 +85,21 @@ class SocketAuthInterceptorTest {
 	}
 
 	@Test
+	void connect_tokenInvalido_retornaNull() {
+		when(jwtService.isValid(TOKEN)).thenReturn(false);
+		Message<?> connect = frame(StompCommand.CONNECT, SESSION_ID, "Authorization", "Bearer " + TOKEN, null);
+
+		Message<?> result = interceptor.preSend(connect, channel);
+
+		assertThat(result).isNull();
+	}
+
+	@Test
 	void subscribe_usuarioAutorizado_retornaElMensaje() {
-		when(jwtService.extractUsername(TOKEN)).thenReturn(MAIL);
+		stubTokenValido();
+		stubCuenta(EstadoUsuario.HABILITADO);
 		when(pedidoService.usuarioPuedeVerPedido(MAIL, 123L)).thenReturn(true);
-		interceptor.preSend(frame(StompCommand.CONNECT, SESSION_ID, "Authorization", "Bearer " + TOKEN, null), channel);
+		conectar();
 
 		Message<?> subscribe = frame(StompCommand.SUBSCRIBE, SESSION_ID, null, null, "/topic/pedido/123");
 
@@ -79,15 +113,55 @@ class SocketAuthInterceptorTest {
 
 	@Test
 	void subscribe_usuarioNoAutorizado_retornaNull() {
-		when(jwtService.extractUsername(TOKEN)).thenReturn(MAIL);
+		stubTokenValido();
+		stubCuenta(EstadoUsuario.HABILITADO);
 		when(pedidoService.usuarioPuedeVerPedido(anyString(), anyLong())).thenReturn(false);
-		interceptor.preSend(frame(StompCommand.CONNECT, SESSION_ID, "Authorization", "Bearer " + TOKEN, null), channel);
+		conectar();
 
 		Message<?> subscribe = frame(StompCommand.SUBSCRIBE, SESSION_ID, null, null, "/topic/pedido/999");
 
 		Message<?> result = interceptor.preSend(subscribe, channel);
 
 		assertThat(result).isNull();
+	}
+
+	@Test
+	void subscribe_cuentaBloqueadaTrasConectar_retornaNull() {
+		stubTokenValido();
+		stubCuenta(EstadoUsuario.BLOQUEADO);
+		conectar();
+
+		Message<?> subscribe = frame(StompCommand.SUBSCRIBE, SESSION_ID, null, null, "/topic/pedido/123");
+
+		Message<?> result = interceptor.preSend(subscribe, channel);
+
+		assertThat(result).isNull();
+	}
+
+	@Test
+	void mensajeSaliente_cuentaBloqueada_seDescarta() {
+		stubTokenValido();
+		stubCuenta(EstadoUsuario.BLOQUEADO);
+		conectar();
+
+		Message<?> mensaje = frame(StompCommand.MESSAGE, SESSION_ID, null, null, "/topic/pedido/123");
+
+		Message<?> result = interceptor.preSend(mensaje, channel);
+
+		assertThat(result).isNull();
+	}
+
+	@Test
+	void mensajeSaliente_cuentaActiva_seEntrega() {
+		stubTokenValido();
+		stubCuenta(EstadoUsuario.HABILITADO);
+		conectar();
+
+		Message<?> mensaje = frame(StompCommand.MESSAGE, SESSION_ID, null, null, "/topic/pedido/123");
+
+		Message<?> result = interceptor.preSend(mensaje, channel);
+
+		assertThat(result).isNotNull();
 	}
 
 	@Test

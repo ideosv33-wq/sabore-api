@@ -5,8 +5,8 @@
  */
 package com.sabore.postventa;
 
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import com.sabore.config.JacksonConfig;
 import com.sabore.enums.DiaSemana;
 import com.sabore.enums.EstadoLocal;
 import com.sabore.enums.EstadoPedido;
@@ -44,8 +45,8 @@ public class MetricasService {
 	private static final int LIMIT_DEFAULT = 5;
 
 	/* Cotas amplias para representar "all-time" sin enlazar parámetros nulos en SQL nativo. */
-	private static final LocalDateTime INICIO_ALL_TIME = LocalDateTime.of(1970, 1, 1, 0, 0);
-	private static final LocalDateTime FIN_ALL_TIME = LocalDateTime.of(2999, 1, 1, 0, 0);
+	private static final Instant INICIO_ALL_TIME = LocalDate.of(1970, 1, 1).atStartOfDay(JacksonConfig.ZONA_APP).toInstant();
+	private static final Instant FIN_ALL_TIME = LocalDate.of(2999, 1, 1).atStartOfDay(JacksonConfig.ZONA_APP).toInstant();
 
 	/* Orden canónico de los rangos de distancia. */
 	private static final List<String> ORDEN_RANGOS = List.of("0-2", "2-5", "5-10", "10+");
@@ -241,7 +242,8 @@ public class MetricasService {
 		}
 		YearMonth yearMonth = parseMes(mes);
 		return new RangoFechas(
-				yearMonth.atDay(1).atStartOfDay(), yearMonth.plusMonths(1).atDay(1).atStartOfDay());
+				yearMonth.atDay(1).atStartOfDay(JacksonConfig.ZONA_APP).toInstant(),
+				yearMonth.plusMonths(1).atDay(1).atStartOfDay(JacksonConfig.ZONA_APP).toInstant());
 	}
 
 	private YearMonth parseMes(String mes) {
@@ -306,7 +308,7 @@ public class MetricasService {
 		}
 	}
 
-	private record RangoFechas(LocalDateTime inicio, LocalDateTime fin) {}
+	private record RangoFechas(Instant inicio, Instant fin) {}
 
 	private static final class AcumuladorVolumen {
 		private final String nombre;

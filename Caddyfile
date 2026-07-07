@@ -1,0 +1,49 @@
+# Caddyfile — reverse proxy con TLS automático (Let's Encrypt) delante de sabore-app.
+#
+# Solo se usa en producción (servicio `caddy` bajo el profile `prod` en docker-compose.yml).
+# El dominio y el email de ACME vienen del .env del VPS:
+#   CADDY_DOMAIN=api.saborefood.com
+#   CADDY_ACME_EMAIL=mauricioaguerrido@gmail.com
+#
+# Caddy obtiene y renueva el certificado solo (HTTP-01 / TLS-ALPN por los puertos 80/443).
+# Requiere: DNS A de {$CADDY_DOMAIN} apuntando al VPS y puertos 80/443 abiertos en el firewall.
+# Cloudflare: el registro debe estar en "DNS only" (nube gris), NO proxied, o el challenge ACME falla.
+{
+	# Email para las notificaciones de expiración de Let's Encrypt.
+	email {$CADDY_ACME_EMAIL}
+	# rate_limit es un directive del plugin caddy-ratelimit: hay que ordenarlo en el pipeline.
+	order rate_limit before basic_auth
+}
+
+{$CADDY_DOMAIN} {
+	encode gzip zstd
+
+	header {
+		# HSTS: la app corre sobre HTTP plano detrás del proxy, así que Spring Security no lo
+		# emite (su HSTS por defecto solo aplica sobre requests HTTPS). Lo agrega Caddy.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# Referrer-Policy no lo setea SecurityConfig. X-Content-Type-Options y X-Frame-Options
+		# SÍ los setea la app (contentTypeOptions + frameOptions.deny), no se duplican acá.
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# No revelar el servidor.
+		-Server
+	}
+
+	# Rate limiting de los endpoints de login (ALTO-8): limita por IP de cliente los intentos
+	# a /login, /login-local y /login-admin para frenar fuerza bruta / password spraying.
+	# Al superar el umbral, Caddy responde 429 sin llegar a la app (bloqueo temporal por ventana
+	# deslizante, no permanente). key = {remote_host} (IP real: el subdominio debe estar en Cloudflare
+	# "DNS only"; si estuviera proxied, todas las requests vendrían de IPs de Cloudflare).
+	@login path /login /login-local /login-admin
+	rate_limit @login {
+		zone login {
+			key {remote_host}
+			events {$CADDY_LOGIN_RATE_EVENTS:60}
+			window {$CADDY_LOGIN_RATE_WINDOW:1m}
+		}
+	}
+
+	# El upgrade de WebSocket (endpoint STOMP /ws) lo maneja reverse_proxy automáticamente.
+	# sabore-app:8080 se resuelve por DNS interno de la red sabore-net (no por el puerto del host).
+	reverse_proxy sabore-app:8080
+}

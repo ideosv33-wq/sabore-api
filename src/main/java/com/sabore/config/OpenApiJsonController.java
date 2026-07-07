@@ -8,6 +8,7 @@ package com.sabore.config;
 import java.util.Locale;
 
 import org.springdoc.webmvc.api.OpenApiWebMvcResource;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -16,7 +17,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+// Depende de OpenApiWebMvcResource, que SpringDoc solo publica con springdoc.api-docs.enabled=true.
+// En prod (docs deshabilitadas) no se registra este controller, evitando que la app no arranque.
 @RestController
+@ConditionalOnProperty(name = "springdoc.api-docs.enabled", havingValue = "true", matchIfMissing = true)
 public class OpenApiJsonController {
 
 	/** Debe coincidir con springdoc.api-docs.path en application.properties. */

@@ -12,12 +12,19 @@ services:
   sabore-db:
     container_name: sabore-db
     image: postgres:18-alpine
+    # Zona horaria de Postgres: `timezone` = sesiones (now(), CAST a date); `log_timezone` = hora
+    # de los logs del servidor. Vía -c sobrescriben el postgresql.conf del cluster aunque el volumen
+    # ya estuviera inicializado (TZ/PGTZ del environment NO alcanzan a log_timezone). postgres-alpine
+    # ya incluye tzdata. Se conserva la config por defecto y solo se anexan estos dos parámetros.
+    command: ["postgres", "-c", "timezone=America/Montevideo", "-c", "log_timezone=America/Montevideo"]
     networks:
       - sabore
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+      # Hora del SO del contenedor (afecta `date`). Los GUC de Postgres se fijan en `command`.
+      TZ: America/Montevideo
     ports:
       - "5432:5432"
     volumes:

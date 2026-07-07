@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import com.sabore.socket.FcmMensajeDTO;
 import com.sabore.socket.FcmService;
 import com.sabore.usuario.UsuarioRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -185,6 +186,12 @@ class PedidoServiceLocalTest {
 		assertThat(pedido.getFechaEntregaEstimada()).isNotNull();
 		verify(notificacionService).enviarComprobanteCompra(eq(cliente.getEmail()), any(byte[].class), eq(PEDIDO_ID), eq(30L));
 		verify(messagingTemplate).convertAndSend(eq("/topic/pedido/" + PEDIDO_ID), any(PedidoEstadoUpdate.class));
+
+		org.mockito.ArgumentCaptor<FcmMensajeDTO> fcmCaptor = org.mockito.ArgumentCaptor.forClass(FcmMensajeDTO.class);
+		verify(fcmService).enviarNotificacionPedido(fcmCaptor.capture());
+		assertThat(fcmCaptor.getValue().data())
+				.containsEntry("pedidoId", String.valueOf(PEDIDO_ID))
+				.containsEntry("estadoPedido", EstadoPedido.ENVIADO.name());
 	}
 
 	@Test
@@ -237,6 +244,12 @@ class PedidoServiceLocalTest {
 		assertThat(cliente.getCupon()).isEqualTo(230f);
 		verify(notificacionService).notifyClientePedidosCanceladosPorLocal(eq(cliente.getEmail()), eq(230f));
 		verify(messagingTemplate).convertAndSend(eq("/topic/pedido/600"), any(PedidoEstadoUpdate.class));
+
+		org.mockito.ArgumentCaptor<FcmMensajeDTO> fcmCaptor = org.mockito.ArgumentCaptor.forClass(FcmMensajeDTO.class);
+		verify(fcmService).enviarNotificacionPedido(fcmCaptor.capture());
+		assertThat(fcmCaptor.getValue().data())
+				.containsEntry("pedidoId", String.valueOf(PEDIDO_ID))
+				.containsEntry("estadoPedido", EstadoPedido.RECHAZADO.name());
 	}
 
 	@Test

@@ -13,12 +13,19 @@ services:
   sabore-db:
     container_name: sabore-db
     image: postgres:18-alpine
+    # Zona horaria de Postgres: `timezone` = sesiones (now(), CAST a date); `log_timezone` = hora
+    # de los logs del servidor. Vía -c sobrescriben el postgresql.conf del cluster aunque el volumen
+    # ya estuviera inicializado (TZ/PGTZ del environment NO alcanzan a log_timezone). postgres-alpine
+    # ya incluye tzdata. Se conserva la config por defecto y solo se anexan estos dos parámetros.
+    command: ["postgres", "-c", "timezone=America/Montevideo", "-c", "log_timezone=America/Montevideo"]
     networks:
       - sabore
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+      # Hora del SO del contenedor (afecta `date`). Los GUC de Postgres se fijan en `command`.
+      TZ: America/Montevideo
     ports:
       - "5432:5432"
     # PG 18+: montar en /var/lib/postgresql (no en .../data). Ver docs/docker.md.
@@ -35,29 +42,93 @@ services:
   sabore-app:
     container_name: sabore-app
     build: .
-    image: sabore-app:latest
+    # Local: build + tag por defecto sabore-app:latest. En el VPS el deploy (deploy.yml) exporta
+    # SABORE_IMAGE=ghcr.io/<owner>/<repo>:<sha> y hace `docker compose pull` (sin build).
+    image: ${SABORE_IMAGE:-sabore-app:latest}
     networks:
       - sabore
     env_file: .env
+    # Bind a loopback: la app NO queda expuesta a internet. En prod el acceso público entra por
+    # Caddy (443) vía la red sabore-net (sabore-app:8080). En dev sigue disponible en localhost:8080.
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - app_uploads:/data/uploads/images
+      # Credencial de Firebase (Admin SDK) fuera de la imagen y de git. En el VPS, dejar el JSON en
+      # ./secrets/firebase-service-account.json y setear APP_FIREBASE_ENABLED=true +
+      # APP_FIREBASE_CREDENTIALS_PATH=/run/secrets/firebase-service-account.json en el .env.
+      # En dev con APP_FIREBASE_ENABLED=false el directorio puede estar vacío (no se lee).
+      - ./secrets:/run/secrets:ro
     depends_on:
       sabore-db:
         condition: service_healthy
+    # Límite de RAM del contenedor (VPS 8GB: deja margen para sabore-db y mailpit).
+    # La JVM lo respeta vía -XX:MaxRAMPercentage en docker-entrypoint.sh (heap ~75% => ~1.5GB).
+    mem_limit: 2g
+    mem_reservation: 1g
+    healthcheck:
+      # busybox wget (incluido en la imagen Alpine); /actuator/health responde {"status":"UP"}.
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      # Arranque de Spring Boot + Flyway: no marcar unhealthy durante el warm-up.
+      start_period: 60s
 
-  mailpit:
+  sabore-mailpit:
     image: axllent/mailpit
-    container_name: mailpit
+    container_name: sabore-mailpit
+    # Zona horaria para los timestamps de logs y de los correos capturados (mailpit respeta TZ).
+    environment:
+      TZ: America/Montevideo
     networks:
       - sabore
     ports:
       - "1025:1025"
       - "8025:8025"
 
+  # Reverse proxy con TLS automático (Let's Encrypt) delante de sabore-app. SOLO producción:
+  # el profile `prod` evita que `docker compose up` en dev lo levante (no intentaría sacar cert).
+  # Levantarlo en el VPS con: docker compose --profile prod up -d sabore-caddy
+  # (o COMPOSE_PROFILES=prod). El deploy automatizado toca solo sabore-app; Caddy se levanta 1 vez.
+  sabore-caddy:
+    container_name: sabore-caddy
+    # Imagen custom: Caddy + plugin caddy-ratelimit (no viene en la oficial). Ver caddy.Dockerfile.
+    # Construir en el VPS una vez: docker compose --profile prod build sabore-caddy
+    build:
+      context: .
+      dockerfile: caddy.Dockerfile
+    image: sabore-caddy:latest
+    profiles: [prod]
+    networks:
+      - sabore
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # Hora del SO/logs del contenedor (Caddy respeta TZ). Sus logs de acceso por defecto usan
+      # timestamp Unix; TZ aplica a la hora del sistema y a formatos de tiempo legibles si se configuran.
+      TZ: America/Montevideo
+      # Dominio y email de ACME vienen del .env del VPS (ver .env.example, sección Caddy).
+      CADDY_DOMAIN: ${CADDY_DOMAIN}
+      CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL}
+      # Rate limiting de login (ALTO-8): eventos permitidos por IP y ventana. Defaults en el Caddyfile.
+      CADDY_LOGIN_RATE_EVENTS: ${CADDY_LOGIN_RATE_EVENTS:-60}
+      CADDY_LOGIN_RATE_WINDOW: ${CADDY_LOGIN_RATE_WINDOW:-1m}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data      # certificados ACME (persisten entre reinicios)
+      - caddy_config:/config
+    depends_on:
+      - sabore-app
+    restart: unless-stopped
+
 volumes:
   db_data:
     name: sabore-db-data
   app_uploads:
     name: sabore-app-uploads
+  caddy_data:
+    name: sabore-caddy-data
+  caddy_config:
+    name: sabore-caddy-config

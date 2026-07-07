@@ -14,9 +14,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record SolicitudResumenResponse(
 		@Schema(description = "Identificador de la solicitud") Long id,
 		@Schema(description = "Estado de la solicitud") EstadoSolicitud estado,
-		@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo")
-				@Schema(description = "Fecha de creación")
-				Instant creadoEn,
+						@Schema(description = "Fecha de creación")
+				@JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss", timezone = "America/Montevideo") Instant creadoEn,
 		@Schema(description = "Identificador del local solicitante") Long localId,
 		@Schema(description = "Nombre comercial del local") String nombre,
 		@Schema(description = "Correo del local") String email,

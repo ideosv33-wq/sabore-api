@@ -8,7 +8,7 @@ import com.sabore.usuario.cliente.Cliente;
 import com.sabore.usuario.local.Local;
 import jakarta.persistence.*;
 
-import java.util.Date;
+import java.time.Instant;
 
 @Entity
 @Table(
@@ -23,7 +23,7 @@ public class Calificacion {
 	private int id;
 
 	@Column(name = "fecha", nullable = false)
-	private Date fecha;
+	private Instant fecha;
 
 	@Column(name = "valor", nullable = false)
 	private int valor;
@@ -47,7 +47,7 @@ public class Calificacion {
 	}
 
 	public Calificacion(int valor, String descripcion, Local local, Cliente cliente, TipoCalificacion tipo) {
-		this.fecha = new Date();
+		this.fecha = Instant.now();
 		this.valor = valor;
 		this.descripcion = descripcion;
 		this.local = local;
@@ -55,7 +55,7 @@ public class Calificacion {
 		this.tipo = tipo;
 	}
 
-	public Calificacion(int id, Date fecha, int valor, String descripcion, Local local, Cliente cliente,
+	public Calificacion(int id, Instant fecha, int valor, String descripcion, Local local, Cliente cliente,
 			TipoCalificacion tipo) {
 		this.id = id;
 		this.fecha = fecha;
@@ -74,11 +74,11 @@ public class Calificacion {
 		this.id = id;
 	}
 
-	public Date getFecha() {
+	public Instant getFecha() {
 		return fecha;
 	}
 
-	public void setFecha(Date fecha) {
+	public void setFecha(Instant fecha) {
 		this.fecha = fecha;
 	}
 
