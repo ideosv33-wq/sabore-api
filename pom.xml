@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>com.sabore</groupId>
 	<artifactId>sabore-api</artifactId>
-	<version>0.0.1-SNAPSHOT</version>
+	<version>1.0.0</version>
 	<name>sabore-api</name>
 	<description>Plantilla: API REST Spring Boot con JPA, PostgreSQL, JWT, Docker Compose y OpenAPI.</description>
 	<properties>

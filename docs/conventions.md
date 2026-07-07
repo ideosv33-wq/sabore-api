@@ -70,7 +70,7 @@ Si la operación añade o modifica endpoints, actualizar [`api.md`](api.md) en e
 
 ## OpenAPI / Swagger: roles autorizados
 
-Cada handler en un `*Controller` debe llevar `@AutorizadoPara` (`com.sabore.config.openapi`). SpringDoc antepone `**Roles autorizados:** …` en la descripción de la operación y publica la extensión `x-roles` en `/openapi.json`.
+Cada handler en un `*Controller` debe llevar `@AutorizadoPara` (`com.sabore.config.openapi`). SpringDoc antepone `**Roles autorizados:** …` en la descripción de la operación y publica la extensión `x-roles` en `/openapi.json`. Además **exige el rol en runtime**: `AutorizacionAspect` (AOP) lee la anotación en cada request y responde `403` si el rol no coincide (no es solo documentación).
 
 | Caso | Anotación |
 |------|-----------|
@@ -78,7 +78,7 @@ Cada handler en un `*Controller` debe llevar `@AutorizadoPara` (`com.sabore.conf
 | Un rol | `@AutorizadoPara(Rol.CLIENTE)` |
 | Varios roles | `@AutorizadoPara({ Rol.CLIENTE, Rol.ADMINISTRADOR })` |
 
-Regla de agentes: [`.cursor/rules/openapi-roles.mdc`](../.cursor/rules/openapi-roles.mdc). Cobertura verificada por `AutorizadoParaCoverageTest`.
+Cobertura verificada por `AutorizadoParaCoverageTest`.
 
 <a id="nombres"></a>
 

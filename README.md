@@ -9,8 +9,10 @@ API REST de **Sabore**. Sistema de compras a locales de comida con reparto a dom
 - **Java 25**, **Spring Boot 4** (Maven Wrapper `./mvnw`)
 - **Spring Security** + JWT HS256, **Spring Data JPA**
 - **PostgreSQL 18** (runtime), **H2** (tests)
-- **SpringDoc OpenAPI** (Swagger UI)
+- **Flyway** (migraciones de base versionadas)
+- **SpringDoc OpenAPI** (Swagger UI), **Actuator** (salud/monitoreo)
 - **Docker** multi-etapa (Eclipse Temurin 25 Alpine) + Docker Compose v2
+- **Caddy** como reverse proxy con HTTPS automático (producción)
 - **Mailpit (desarrollo SMTP local)**
 
 ## Mapa del ecosistema
@@ -58,8 +60,14 @@ docker compose up --build
 ./mvnw -B -ntp package -DskipTests
 docker compose down -v
 
+## Producción
+
+La rama `prod` se despliega **sola** al VPS en cada `git push` (tests → imagen → escaneo → deploy).
+Paso a paso en [docs/deploy.md](docs/deploy.md).
+
 ## Documentación
 
 - docs: docs/README.md
 - deploy (producción): docs/deploy.md
+- revisiones pendientes: docs/pending-reviews.md
 - agents: AGENTS.md

@@ -8,5 +8,6 @@
 | [Desarrollo local](development.md)| Hot reload, IntelliJ, uploads locales, flujo de GitHub y Conventional Commits.                     |
 | [Seed de datos de prueba](seed/seed.md) | Scripts `seed.sh` / `seed.ps1`, usuarios de prueba y emails para copiar.              |
 | [Docker](docker.md)               | Pila Compose, imagen multi-etapa, volúmenes, red, PG 18 y troubleshooting.                         |
-| [Deploy](deploy.md)               | Runbook paso a paso: `.env`, Firebase, Cloudflare/DNS, Caddy, secrets de GitHub y CD a `main`.     |
+| [Deploy](deploy.md)               | Runbook paso a paso: `.env`, Firebase, Cloudflare/DNS, Caddy, secrets de GitHub y CD a `prod`.     |
 | [Convenciones](conventions.md)    | Arquitectura por módulo, naming es/en, cabecera de archivos `.java`, plantilla para nuevos módulos.|
+| [Revisiones pendientes](pending-reviews.md) | Qué quedó resuelto y qué falta de la revisión pre-producción (en lenguaje simple).       |
