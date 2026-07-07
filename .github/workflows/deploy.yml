@@ -1,11 +1,11 @@
 name: Deploy
 
-# Continuous deployment: cada push a main que pase los tests construye la imagen,
+# Continuous deployment: cada push a prod que pase los tests construye la imagen,
 # la publica en GHCR, la escanea con Trivy y la despliega al VPS por SSH.
 # workflow_dispatch permite re-desplegar un commit anterior a mano (rollback).
 on:
   push:
-    branches: [main]
+    branches: [prod]
   workflow_dispatch:
 
 # Un deploy a la vez; no cancelar uno en curso (podría dejar el VPS a medias).

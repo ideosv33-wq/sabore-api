@@ -6,6 +6,8 @@ target/
 .env.local
 .env.tmp
 
+prod/*
+
 # Uploads e artefactos locales de desarrollo (véase docs/development.md)
 .local/
 
