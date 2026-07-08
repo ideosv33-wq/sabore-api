@@ -14,7 +14,6 @@ import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.stereotype.Component;
-import org.springframework.messaging.support.MessageBuilder;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -41,10 +40,12 @@ public class SocketAuthInterceptor implements ChannelInterceptor {
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         try {
-            // Siempre partimos de un accessor mutable propio, en vez de reusar
-            // el que puede venir ya inmutable pegado al mensaje original.
+            // Accessor de solo lectura para inspeccionar comando/headers/destino. No mutamos
+            // ni reconstruimos el mensaje: o lo dejamos pasar tal cual (return message) o lo
+            // descartamos (return null). Reconstruir frames que no modificamos —en especial el
+            // CONNECTED que atraviesa el canal outbound— corrompía sus headers nativos y hacía
+            // que el transporte cerrara el WebSocket con 1002 (protocol error).
             StompHeaderAccessor accessor = StompHeaderAccessor.wrap(message);
-            accessor.setLeaveMutable(true);
 
             String sessionId = accessor.getSessionId();
 
@@ -144,7 +145,8 @@ public class SocketAuthInterceptor implements ChannelInterceptor {
                 }
             }
 
-            return MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
+            // Frame no modificado: se reenvía intacto para preservar sus headers STOMP originales.
+            return message;
 
         } catch (Exception e) {
             log.error("Error inesperado en el interceptor de sockets", e);
