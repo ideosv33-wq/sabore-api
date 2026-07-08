@@ -6,9 +6,10 @@ Contexto magro para agentes de IA. Convenciones y arquitectura completa: [`docs/
 
 - **Java 25**, **Spring Boot 4**, **Maven** (`./mvnw`), paquete raíz `com.sabore`.
 - **Spring Security** + JWT HS256 Bearer; CORS configurable; sesiones stateless.
-- **JPA** con Postgres (runtime) y H2 (tests). Herencia `JOINED` para `Usuario`.
+- **JPA** con Postgres (runtime) y H2 (tests). Herencia `JOINED` para `Usuario`. Esquema versionado con **Flyway** (`src/main/resources/db/migration`); `ddl-auto=validate` en prod.
 - **REST** con Problem Details (RFC 7807); fechas `dd/MM/yyyy`, timestamps `dd/MM/yyyy HH:mm:ss` (UTC); campos JSON en español camelCase.
-- **OpenAPI** vía SpringDoc; Swagger UI en `/swagger-ui.html`. Cada endpoint en `*Controller` lleva `@AutorizadoPara` (roles visibles en Swagger).
+- **OpenAPI** vía SpringDoc; Swagger UI en `/swagger-ui.html`. Cada endpoint en `*Controller` lleva `@AutorizadoPara`: roles visibles en Swagger **y exigidos en runtime** (aspecto `AutorizacionAspect` → 403 si el rol no coincide).
+- **Actuator** para salud/monitoreo (`/actuator/health` público; resto solo `ADMINISTRADOR`). En prod, **Caddy** hace de reverse proxy con HTTPS y rate limiting del login.
 
 ## Arquitectura de código (package-by-feature)
 
@@ -79,4 +80,6 @@ CI en [`ci.yml`](.github/workflows/ci.yml): `./mvnw -B -ntp package` (tests + JA
 - [`docs/conventions.md`](docs/conventions.md) — arquitectura, naming, cabeceras, añadir features.
 - [`docs/api.md`](docs/api.md) — endpoints, ejemplos `curl`, errores RFC 7807.
 - [`docs/development.md`](docs/development.md) — flujo local, GitHub, hot reload.
-- [`docs/docker.md`](docs/docker.md) — Compose, volúmenes, imagen, PG 18.
+- [`docs/docker.md`](docs/docker.md) — Compose, volúmenes, imagen, PG 18, CI/CD.
+- [`docs/deploy.md`](docs/deploy.md) — runbook de puesta en marcha (deploy a `prod`).
+- [`docs/pending-reviews.md`](docs/pending-reviews.md) — revisión pre-producción: resuelto y pendiente.

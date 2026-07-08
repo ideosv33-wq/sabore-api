@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>com.sabore</groupId>
 	<artifactId>sabore-api</artifactId>
-	<version>0.0.1-SNAPSHOT</version>
+	<version>1.0.0</version>
 	<name>sabore-api</name>
 	<description>Plantilla: API REST Spring Boot con JPA, PostgreSQL, JWT, Docker Compose y OpenAPI.</description>
 	<properties>
@@ -112,6 +112,17 @@
 					<artifactId>maven-javadoc-plugin</artifactId>
 				</exclusion>
 			</exclusions>
+		</dependency>
+
+		<!-- El SDK de Mercado Pago carga org.apache.commons.lang.StringUtils por reflexión en
+		     runtime (MPDefaultHttpClient). Esa clase pertenece a commons-lang 2.x, que llegaba
+		     transitivamente por el subárbol de maven-javadoc-plugin excluido arriba; sin ella el
+		     POST de pago falla con NoClassDefFoundError. Se declara explícita (2.6 no tiene CVEs
+		     relevantes; no es el vulnerable commons-text). -->
+		<dependency>
+			<groupId>commons-lang</groupId>
+			<artifactId>commons-lang</artifactId>
+			<version>2.6</version>
 		</dependency>
 
 		<!-- Reinicio rápido en desarrollo (excluido del JAR de producción por spring-boot-maven-plugin). -->

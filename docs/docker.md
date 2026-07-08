@@ -201,9 +201,9 @@ Dos workflows de GitHub Actions:
 | Workflow | Dispara | Hace |
 |----------|---------|------|
 | [`ci.yml`](../.github/workflows/ci.yml)         | Pull request a `main` (+ manual) | Tests y empaquetado (`./mvnw -B -ntp package`). Gate de los PRs. |
-| [`deploy.yml`](../.github/workflows/deploy.yml) | Push a `main` (+ manual)         | **verify** (tests) → **build-and-push** (imagen a GHCR) → **scan** (Trivy) → **deploy** (SSH al VPS). |
+| [`deploy.yml`](../.github/workflows/deploy.yml) | Push a `prod` (+ manual)         | **verify** (tests) → **build-and-push** (imagen a GHCR) → **scan** (Trivy) → **deploy** (SSH al VPS). |
 
-**Continuous deployment**: cada merge a `main` que pase los tests se despliega solo al VPS.
+**Continuous deployment**: cada push a `prod` que pase los tests se despliega solo al VPS.
 
 ### Flujo de `deploy.yml`
 
@@ -242,7 +242,7 @@ Cargar en **Settings → Environments → `sabore-ovh`** (el environment referen
 
 Los tags `:<sha>` son inmutables, así que revertir es re-desplegar un SHA anterior:
 
-- **Desde GitHub** (recomendado): Actions → *Deploy* → *Run workflow* seleccionando el commit anterior (el job re-publica/despliega ese SHA). O `git revert` del commit problemático y push a `main` (dispara un deploy limpio).
+- **Desde GitHub** (recomendado): Actions → *Deploy* → *Run workflow* seleccionando el commit anterior (el job re-publica/despliega ese SHA). O `git revert` del commit problemático y push a `prod` (dispara un deploy limpio).
 - **Manual en el VPS** (más rápido ante incidente): apuntar al SHA previo y recrear el contenedor:
 
   ```bash

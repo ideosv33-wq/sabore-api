@@ -369,7 +369,7 @@ SEED_COMENTARIOS_CALIF_LOCAL=(
   "Muy claro con las indicaciones de entrega"
 )
 
-SEED_EMAIL_DOMAIN="sabore.com"
+SEED_EMAIL_DOMAIN="saborefood.com"
 ENV_FILE=""
 BASE_URL=""
 ADMIN_EMAIL=""
@@ -457,7 +457,7 @@ Opciones:
                          DISPONIBLE (30 platos c/u) y pedidos solo en locales con vínculos.
                          Ideal para desarrollo rápido.
   --base-url URL         API base (default: APP_BASE_URL del .env o http://localhost:8080)
-  --admin-email EMAIL         Admin (default: APP_ADMIN_EMAIL o admin@sabore.com)
+  --admin-email EMAIL         Admin (default: APP_ADMIN_EMAIL o admin@saborefood.com)
   --admin-initial-password P  Contraseña actual del admin para el primer login
                               (default: APP_ADMIN_INITIAL_PASSWORD o sabore).
                               Tras autenticarse, el script la cambia a Secret1!
@@ -540,7 +540,7 @@ load_config() {
   DB_NAME="$(env_get POSTGRES_DB "$(env_get SPRING_DATASOURCE_URL jdbc:postgresql://localhost:5432/sabore | sed -n 's|.*/\([^/?]*\).*|\1|p')")"
   [[ -z "$DB_NAME" ]] && DB_NAME="sabore"
 
-  ADMIN_EMAIL="${ADMIN_EMAIL:-$(env_get APP_ADMIN_EMAIL admin@sabore.com)}"
+  ADMIN_EMAIL="${ADMIN_EMAIL:-$(env_get APP_ADMIN_EMAIL admin@saborefood.com)}"
   ADMIN_INITIAL_PASSWORD="${ADMIN_INITIAL_PASSWORD:-$(env_get APP_ADMIN_INITIAL_PASSWORD sabore)}"
   ADMIN_EMAIL="$(echo "$ADMIN_EMAIL" | tr '[:upper:]' '[:lower:]' | xargs)"
 }
@@ -2407,7 +2407,7 @@ assert_prerrequisitos() {
 print_resumen() {
   local pedidos favoritos calificaciones reclamos sep
   # Anchos por contenido; cabecera siempre %- (izq.); números en filas con %* (der.)
-  local -r W_EMAIL=36 W_ROL=7 W_EST=10 W_VER=10 W_SOL=10 W_HAB=10 W_DISP=5
+  local -r W_EMAIL=40 W_ROL=7 W_EST=10 W_VER=10 W_SOL=10 W_HAB=10 W_DISP=5
   local -r W_PED=7 W_PLA=6 W_PRO=6 W_FAV=5 W_CAL=6 W_REC=8
   local -r _FMT_HDR='| %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s |'
   local -r _FMT_ROW='  | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %-*s | %*s | %*s | %*s | %*s | %*s | %*s |'
