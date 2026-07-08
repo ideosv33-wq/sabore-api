@@ -7,11 +7,12 @@ import com.sabore.enums.EstadoPedido;
 import java.time.Instant;
 import java.time.LocalDateTime;
 
-public record PedidoEstadoUpdate(EstadoPedido estadoPedido, @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS") LocalDateTime fechaEntregaEstimada) {
+public record PedidoEstadoUpdate(EstadoPedido estadoPedido, @JsonFormat(pattern = "dd/MM/yyyy HH:mm:ss") LocalDateTime fechaEntregaEstimada) {
 
 	/**
-	 * Convierte el instante de entrega a hora local de Montevideo preservando el contrato ISO
-	 * (yyyy-MM-dd'T'HH:mm:ss.SSS) que consume el canal WebSocket /topic/pedido/*.
+	 * Convierte el instante de entrega a hora local de Montevideo con el formato dd/MM/yyyy HH:mm:ss,
+	 * el mismo que usan el resto de los DTOs (PedidoResponse, eventos de /topic/local) para mantener
+	 * un único contrato de fecha en todo el canal WebSocket.
 	 */
 	public PedidoEstadoUpdate(EstadoPedido estadoPedido, Instant fechaEntregaEstimada) {
 		this(estadoPedido,
