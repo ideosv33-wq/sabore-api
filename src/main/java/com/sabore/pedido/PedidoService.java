@@ -324,7 +324,7 @@ public class PedidoService {
         }
 		messagingTemplate.convertAndSend("/topic/pedido/" + idPedido, new PedidoEstadoUpdate(pedido.getEstadoPedido(),
 																		pedido.getFechaEntregaEstimada()));
-		fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido confirmado", "El local aceptó tu pedido y ya lo está preparando.",
+		fcmService.enviarNotificacionPedido(new FcmMensajeDTO(pedido.getCliente().getFcmToken(), "Pedido enviado", "Tu pedido ya está en camino!",
 				Map.of("pedidoId", pedido.getId().toString(), "estadoPedido", pedido.getEstadoPedido().name())));
 
 	}
