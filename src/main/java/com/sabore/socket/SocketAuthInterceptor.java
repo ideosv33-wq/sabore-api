@@ -49,22 +49,24 @@ public class SocketAuthInterceptor implements ChannelInterceptor {
 
             String sessionId = accessor.getSessionId();
 
-            // 1. AUTENTICACIÓN (CONNECT)
+            // 1. AUTENTICACIÓN (CONNECT): ante fallo lanzamos StompAuthException para que Spring
+            //    envíe un frame ERROR con el motivo y cierre el socket (SocketErrorHandler), en vez
+            //    de descartar el frame y dejar la conexión colgada sin respuesta.
             if (StompCommand.CONNECT.equals(accessor.getCommand())) {
                 String authHeader = accessor.getFirstNativeHeader("Authorization");
 
                 if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-                    return denegar(accessor, "Falta el token de autenticación o es inválido");
+                    throw new StompAuthException("Falta el token de autenticación");
                 }
 
                 String token = authHeader.replace("Bearer ", "");
                 if (!jwtService.isValid(token)) {
-                    return denegar(accessor, "Token inválido o expirado");
+                    throw new StompAuthException("Token inválido o expirado");
                 }
 
                 String mail = jwtService.extractUsername(token);
                 if (mail == null) {
-                    return denegar(accessor, "Token inválido o usuario no encontrado");
+                    throw new StompAuthException("Usuario no encontrado en el token");
                 }
                 sesionMail.put(sessionId, mail);
                 sesionToken.put(sessionId, token);
@@ -148,6 +150,10 @@ public class SocketAuthInterceptor implements ChannelInterceptor {
             // Frame no modificado: se reenvía intacto para preservar sus headers STOMP originales.
             return message;
 
+        } catch (StompAuthException e) {
+            // Denegación de auth: la propagamos para que Spring envíe el frame ERROR y cierre.
+            log.warn("CONNECT rechazado: {}", e.getMessage());
+            throw e;
         } catch (Exception e) {
             log.error("Error inesperado en el interceptor de sockets", e);
             return null;

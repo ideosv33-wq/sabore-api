@@ -1,30 +1,30 @@
 /*
- * Test de integración del handshake STOMP sobre WebSocket nativo (/ws) con servidor real:
- * verifica que un CONNECT autenticado recibe el frame CONNECTED (regresión del cierre WS 1002
- * que provocaba reconstruir el frame saliente en SocketAuthInterceptor) y que un CONNECT sin
- * token queda sin respuesta con el socket abierto (el interceptor descarta el frame).
+ * Test de integración del handshake STOMP sobre WebSocket nativo (/ws) con servidor real. Envía
+ * frames STOMP crudos y verifica en el wire que:
+ *  - un CONNECT autenticado recibe CONNECTED (regresión del cierre WS 1002),
+ *  - un CONNECT sin token o con token inválido recibe un frame ERROR con el motivo y cierra el
+ *    socket (SocketAuthInterceptor + SocketErrorHandler), en vez de quedar colgado sin respuesta.
  */
 package com.sabore.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.concurrent.CompletableFuture;
+import java.net.URI;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.messaging.simp.stomp.StompHeaders;
-import org.springframework.messaging.simp.stomp.StompSession;
-import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHttpHeaders;
+import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
-import org.springframework.web.socket.messaging.WebSocketStompClient;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import com.sabore.auth.JwtService;
 
@@ -38,55 +38,72 @@ class WebSocketConnectIntegrationTest {
 	@Autowired
 	private JwtService jwtService;
 
-	private WebSocketStompClient stompClient;
+	@Test
+	void connectConTokenValido_recibeConnected() throws Exception {
+		CapturingHandler handler = conectar();
+		handler.session.sendMessage(new TextMessage(
+				connectFrame("Bearer " + jwtService.generateToken("cliente@sabore.com"))));
 
-	@BeforeEach
-	void setUp() {
-		stompClient = new WebSocketStompClient(new StandardWebSocketClient());
-		// Sin latidos: evita requerir un TaskScheduler y mantiene el foco en la negociación STOMP.
-		stompClient.setDefaultHeartbeat(new long[] { 0, 0 });
-	}
+		String frame = handler.frames.poll(5, TimeUnit.SECONDS);
 
-	@AfterEach
-	void tearDown() {
-		stompClient.stop();
+		assertThat(frame).as("primer frame recibido").startsWith("CONNECTED");
 	}
 
 	@Test
-	void connectConTokenValido_recibeConnectedYQuedaConectado() throws Exception {
-		StompHeaders connectHeaders = new StompHeaders();
-		connectHeaders.add("Authorization", "Bearer " + jwtService.generateToken("cliente@sabore.com"));
+	void connectSinToken_recibeErrorYCierraElSocket() throws Exception {
+		CapturingHandler handler = conectar();
+		handler.session.sendMessage(new TextMessage(connectFrame(null)));
 
-		CompletableFuture<StompSession> future = stompClient.connectAsync(
-				wsUrl(), handshakeHeaders(), connectHeaders, new StompSessionHandlerAdapter() {});
+		String frame = handler.frames.poll(5, TimeUnit.SECONDS);
 
-		// Antes del fix, reconstruir el frame CONNECTED saliente cerraba el socket con 1002 y este
-		// get() fallaba con ExecutionException en vez de completar la sesión.
-		StompSession session = future.get(5, TimeUnit.SECONDS);
-
-		assertThat(session.isConnected()).isTrue();
-		session.disconnect();
+		assertThat(frame).as("frame ERROR con motivo")
+				.startsWith("ERROR")
+				.contains("Falta el token de autenticación");
+		assertThat(handler.closed.await(5, TimeUnit.SECONDS)).as("el socket se cierra").isTrue();
 	}
 
 	@Test
-	void connectSinToken_noRecibeRespuestaYSocketQuedaAbierto() {
-		CompletableFuture<StompSession> future = stompClient.connectAsync(
-				wsUrl(), handshakeHeaders(), new StompHeaders(), new StompSessionHandlerAdapter() {});
+	void connectTokenInvalido_recibeError() throws Exception {
+		CapturingHandler handler = conectar();
+		handler.session.sendMessage(new TextMessage(connectFrame("Bearer no-es-un-jwt")));
 
-		// El interceptor descarta el CONNECT (return null): no llega CONNECTED ni ERROR y el socket
-		// no se cierra. Por eso el future nunca completa (TimeoutException), en vez de fallar con
-		// ExecutionException que indicaría un cierre del socket.
-		assertThatThrownBy(() -> future.get(2, TimeUnit.SECONDS))
-				.isInstanceOf(TimeoutException.class);
+		String frame = handler.frames.poll(5, TimeUnit.SECONDS);
+
+		assertThat(frame).startsWith("ERROR").contains("Token inválido o expirado");
 	}
 
-	private String wsUrl() {
-		return "ws://localhost:" + port + "/ws";
-	}
-
-	private WebSocketHttpHeaders handshakeHeaders() {
+	private CapturingHandler conectar() throws Exception {
 		WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
 		headers.setOrigin("http://localhost:" + port);
-		return headers;
+		CapturingHandler handler = new CapturingHandler();
+		handler.session = new StandardWebSocketClient()
+				.execute(handler, headers, URI.create("ws://localhost:" + port + "/ws"))
+				.get(5, TimeUnit.SECONDS);
+		return handler;
+	}
+
+	/** Arma un frame STOMP CONNECT crudo; {@code authHeader} null omite la cabecera Authorization. */
+	private static String connectFrame(String authHeader) {
+		StringBuilder sb = new StringBuilder("CONNECT\naccept-version:1.2\nhost:localhost\n");
+		if (authHeader != null) {
+			sb.append("Authorization:").append(authHeader).append('\n');
+		}
+		return sb.append("\n\0").toString();
+	}
+
+	private static final class CapturingHandler extends TextWebSocketHandler {
+		private final BlockingQueue<String> frames = new LinkedBlockingQueue<>();
+		private final CountDownLatch closed = new CountDownLatch(1);
+		private volatile WebSocketSession session;
+
+		@Override
+		protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+			frames.add(message.getPayload());
+		}
+
+		@Override
+		public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+			closed.countDown();
+		}
 	}
 }

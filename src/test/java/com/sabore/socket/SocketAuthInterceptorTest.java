@@ -6,6 +6,7 @@
 package com.sabore.socket;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
@@ -85,13 +86,22 @@ class SocketAuthInterceptorTest {
 	}
 
 	@Test
-	void connect_tokenInvalido_retornaNull() {
+	void connect_tokenInvalido_lanzaStompAuthException() {
 		when(jwtService.isValid(TOKEN)).thenReturn(false);
 		Message<?> connect = frame(StompCommand.CONNECT, SESSION_ID, "Authorization", "Bearer " + TOKEN, null);
 
-		Message<?> result = interceptor.preSend(connect, channel);
+		assertThatThrownBy(() -> interceptor.preSend(connect, channel))
+				.isInstanceOf(StompAuthException.class)
+				.hasMessage("Token inválido o expirado");
+	}
 
-		assertThat(result).isNull();
+	@Test
+	void connect_sinHeaderAuthorization_lanzaStompAuthException() {
+		Message<?> connect = frame(StompCommand.CONNECT, SESSION_ID, null, null, null);
+
+		assertThatThrownBy(() -> interceptor.preSend(connect, channel))
+				.isInstanceOf(StompAuthException.class)
+				.hasMessage("Falta el token de autenticación");
 	}
 
 	@Test
