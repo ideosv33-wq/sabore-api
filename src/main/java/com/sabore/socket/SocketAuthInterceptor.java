@@ -14,7 +14,6 @@ import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.stereotype.Component;
-import org.springframework.messaging.support.MessageBuilder;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -41,29 +40,33 @@ public class SocketAuthInterceptor implements ChannelInterceptor {
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         try {
-            // Siempre partimos de un accessor mutable propio, en vez de reusar
-            // el que puede venir ya inmutable pegado al mensaje original.
+            // Accessor de solo lectura para inspeccionar comando/headers/destino. No mutamos
+            // ni reconstruimos el mensaje: o lo dejamos pasar tal cual (return message) o lo
+            // descartamos (return null). Reconstruir frames que no modificamos —en especial el
+            // CONNECTED que atraviesa el canal outbound— corrompía sus headers nativos y hacía
+            // que el transporte cerrara el WebSocket con 1002 (protocol error).
             StompHeaderAccessor accessor = StompHeaderAccessor.wrap(message);
-            accessor.setLeaveMutable(true);
 
             String sessionId = accessor.getSessionId();
 
-            // 1. AUTENTICACIÓN (CONNECT)
+            // 1. AUTENTICACIÓN (CONNECT): ante fallo lanzamos StompAuthException para que Spring
+            //    envíe un frame ERROR con el motivo y cierre el socket (SocketErrorHandler), en vez
+            //    de descartar el frame y dejar la conexión colgada sin respuesta.
             if (StompCommand.CONNECT.equals(accessor.getCommand())) {
                 String authHeader = accessor.getFirstNativeHeader("Authorization");
 
                 if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-                    return denegar(accessor, "Falta el token de autenticación o es inválido");
+                    throw new StompAuthException("Falta el token de autenticación");
                 }
 
                 String token = authHeader.replace("Bearer ", "");
                 if (!jwtService.isValid(token)) {
-                    return denegar(accessor, "Token inválido o expirado");
+                    throw new StompAuthException("Token inválido o expirado");
                 }
 
                 String mail = jwtService.extractUsername(token);
                 if (mail == null) {
-                    return denegar(accessor, "Token inválido o usuario no encontrado");
+                    throw new StompAuthException("Usuario no encontrado en el token");
                 }
                 sesionMail.put(sessionId, mail);
                 sesionToken.put(sessionId, token);
@@ -144,8 +147,13 @@ public class SocketAuthInterceptor implements ChannelInterceptor {
                 }
             }
 
-            return MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
+            // Frame no modificado: se reenvía intacto para preservar sus headers STOMP originales.
+            return message;
 
+        } catch (StompAuthException e) {
+            // Denegación de auth: la propagamos para que Spring envíe el frame ERROR y cierre.
+            log.warn("CONNECT rechazado: {}", e.getMessage());
+            throw e;
         } catch (Exception e) {
             log.error("Error inesperado en el interceptor de sockets", e);
             return null;

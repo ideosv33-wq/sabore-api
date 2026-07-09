@@ -18,10 +18,13 @@ import com.sabore.config.CorsProperties;
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final SocketAuthInterceptor socketAuthInterceptor;
+    private final SocketErrorHandler socketErrorHandler;
     private final CorsProperties corsProperties;
 
-    WebSocketConfig(@Lazy SocketAuthInterceptor socketAuthInterceptor, CorsProperties corsProperties){
+    WebSocketConfig(@Lazy SocketAuthInterceptor socketAuthInterceptor, SocketErrorHandler socketErrorHandler,
+            CorsProperties corsProperties){
         this.socketAuthInterceptor = socketAuthInterceptor;
+        this.socketErrorHandler = socketErrorHandler;
         this.corsProperties = corsProperties;
     }
 
@@ -33,6 +36,9 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
+        // Ante un CONNECT rechazado (StompAuthException), envía un frame ERROR con el motivo y cierra,
+        // en vez de dejar el socket colgado sin respuesta.
+        registry.setErrorHandler(socketErrorHandler);
         // Mismos orígenes que CORS HTTP (SecurityConfig): no usar "*" (permitiría el handshake
         // WebSocket desde cualquier sitio). Vacío => Spring rechaza cross-origin (solo same-origin).
         StompWebSocketEndpointRegistration endpoint = registry.addEndpoint("/ws");

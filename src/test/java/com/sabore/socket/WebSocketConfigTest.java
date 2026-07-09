@@ -20,7 +20,7 @@ import com.sabore.config.CorsProperties;
 class WebSocketConfigTest {
 
 	private static WebSocketConfig config(SocketAuthInterceptor interceptor, CorsProperties cors) {
-		return new WebSocketConfig(interceptor, cors);
+		return new WebSocketConfig(interceptor, mock(SocketErrorHandler.class), cors);
 	}
 
 	@Test
