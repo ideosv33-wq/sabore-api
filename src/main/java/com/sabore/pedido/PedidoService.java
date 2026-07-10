@@ -161,7 +161,7 @@ public class PedidoService {
 
 		String initPoint = null;
 		if (pedido.getMetodoPago() == MetodoPago.MERCADO_PAGO) {
-			initPoint = pagoService.createPreferenciaMercadoPago(pedido);
+			initPoint = pagoService.createPreferenciaMercadoPago(pedido, request.platform());
 			pedido = pedidoRepository.save(pedido);
 		}
 
@@ -179,8 +179,10 @@ public class PedidoService {
 	}
 
 	/*
-	 * Confirma el pago de un pedido de Mercado Pago a partir del payment_id: consulta el estado
-	 * en MP, lo guarda y, si quedó APROBADO, deja el pedido EN_ESPERA y notifica al local.
+	 * Confirma el pago de un pedido de Mercado Pago a partir del payment_id (respaldo del webhook,
+	 * lo llama el front al volver del redirect): consulta el estado en MP, verifica que el pago
+	 * pertenezca al pedido y aplica el resultado de forma idempotente. Seguro de llamar aunque el
+	 * webhook ya haya autorizado el pago: si el pedido ya está APROBADO, no reprocesa nada.
 	 */
 	@Transactional
 	public PedidoResponse confirmarPagoMercadoPago(String emailCliente, Long idPedido, String paymentId) {
@@ -193,28 +195,71 @@ public class PedidoService {
 			throw new PagoMercadoPagoException("El pedido no se paga con Mercado Pago");
 		}
 
-		EstadoPago estadoPagoPrevio = pedido.getEstadoPago();
-		EstadoPago estadoPago = pagoService.validarPagoMercadoPago(paymentId, pedido);
-		pedido.setMercadoPagoPaymentId(paymentId);
-		pedido.setEstadoPago(estadoPago);
-
-		// Guarda de idempotencia: la confirmación (notificar al local y dejar el pedido EN_ESPERA)
-		// solo debe ocurrir la PRIMERA vez que el pago pasa a APROBADO y mientras el pedido siga en
-		// su estado inicial (EN_ESPERA, el único estado desde el que es válido confirmar). Ante una
-		// recarga o reintento (el pago ya estaba APROBADO), o si el pedido ya avanzó o terminó
-		// (ENVIADO/ENTREGADO/RECHAZADO/CANCELADO), no se revierte el estado ni se renotifica.
-		boolean pagoReciénAprobado = estadoPago == EstadoPago.APROBADO
-				&& estadoPagoPrevio != EstadoPago.APROBADO;
-		boolean pedidoEnEstadoInicial = pedido.getEstadoPedido() == EstadoPedido.EN_ESPERA;
-		boolean confirmarPedido = pagoReciénAprobado && pedidoEnEstadoInicial;
-
-		pedido = pedidoRepository.save(pedido);
-
-		if (confirmarPedido) {
-			notificarLocalNuevoPedido(pedido);
+		// Idempotencia: si el webhook (o una confirmación previa) ya aprobó el pago, no volvemos a
+		// consultar MP ni a reprocesar; devolvemos el estado actual del pedido.
+		if (pedido.getEstadoPago() == EstadoPago.APROBADO) {
+			return PedidoResponse.from(pedido);
 		}
 
+		EstadoPago estadoPago = pagoService.validarPagoMercadoPago(paymentId, pedido);
+		aplicarResultadoPago(pedido, paymentId, estadoPago);
 		return PedidoResponse.from(pedido);
+	}
+
+	/*
+	 * Procesa una notificación de pago del webhook de Mercado Pago (sin usuario autenticado):
+	 * consulta el pago en MP para obtener external_reference (el id del pedido) y su estado,
+	 * ubica el pedido y aplica el resultado de forma idempotente. Deja el pago autorizado sin
+	 * depender de que el usuario vuelva del navegador.
+	 */
+	@Transactional
+	public void procesarPagoWebhook(String paymentId) {
+		PagoService.PagoMercadoPago pago = pagoService.consultarPago(paymentId);
+
+		Long idPedido;
+		try {
+			idPedido = Long.parseLong(pago.externalReference());
+		}
+		catch (NumberFormatException | NullPointerException ex) {
+			log.warn("Webhook de Mercado Pago con external_reference inválido: {}", pago.externalReference());
+			return;
+		}
+
+		Pedido pedido = pedidoRepository.findById(idPedido).orElse(null);
+		if (pedido == null) {
+			log.warn("Webhook de Mercado Pago para pedido inexistente: {}", idPedido);
+			return;
+		}
+		if (pedido.getMetodoPago() != MetodoPago.MERCADO_PAGO) {
+			log.warn("Webhook de Mercado Pago para pedido {} que no se paga con MP", idPedido);
+			return;
+		}
+		// Idempotencia: MP reintenta y envía duplicados; si ya está aprobado, no reprocesamos.
+		if (pedido.getEstadoPago() == EstadoPago.APROBADO) {
+			return;
+		}
+
+		aplicarResultadoPago(pedido, paymentId, pago.estado());
+	}
+
+	/*
+	 * Aplica el estado de pago resuelto en MP a un pedido cuyo pago aún no estaba APROBADO.
+	 * Guarda el payment_id y el estado; si quedó APROBADO, notifica al local (solo si el pedido
+	 * sigue EN_ESPERA, su estado inicial) y emite el evento de estado de pago por WebSocket a
+	 * /topic/pedido/{id}. Compartido por la confirmación manual y el webhook.
+	 */
+	private void aplicarResultadoPago(Pedido pedido, String paymentId, EstadoPago estadoPago) {
+		pedido.setMercadoPagoPaymentId(paymentId);
+		pedido.setEstadoPago(estadoPago);
+		pedido = pedidoRepository.save(pedido);
+
+		if (estadoPago == EstadoPago.APROBADO) {
+			if (pedido.getEstadoPedido() == EstadoPedido.EN_ESPERA) {
+				notificarLocalNuevoPedido(pedido);
+			}
+			messagingTemplate.convertAndSend(
+					"/topic/pedido/" + pedido.getId(), PedidoPagoEstadoUpdate.from(pedido));
+		}
 	}
 
 	/* Devuelve el detalle de un pedido del cliente autenticado (404 si no existe o no es suyo). */
