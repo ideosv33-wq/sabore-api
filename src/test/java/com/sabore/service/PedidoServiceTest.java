@@ -145,13 +145,13 @@ class PedidoServiceTest {
 		assertThat(guardado.getCuponAplicado()).isZero();
 		assertThat(guardado.getTotal()).isEqualTo(230f);      // 200 + 30 - 0
 
-		verify(pagoService, never()).createPreferenciaMercadoPago(any());
+		verify(pagoService, never()).createPreferenciaMercadoPago(any(), any());
 		verify(notificacionService).notifyNuevoPedido(eq(local.getEmail()), any());
 	}
 
 	@Test
 	void createPedido_mercadoPago_quedaPendienteYDevuelveInitPoint() {
-		when(pagoService.createPreferenciaMercadoPago(any(Pedido.class)))
+		when(pagoService.createPreferenciaMercadoPago(any(Pedido.class), any()))
 				.thenReturn("https://mp.test/init-point");
 		NewPedidoDTO request = newPedido(MetodoPago.MERCADO_PAGO, 1);
 
@@ -161,7 +161,7 @@ class PedidoServiceTest {
 		assertThat(response.estadoPedido()).isEqualTo(EstadoPedido.EN_ESPERA);
 		assertThat(response.initPoint()).isEqualTo("https://mp.test/init-point");
 
-		verify(pagoService).createPreferenciaMercadoPago(any(Pedido.class));
+		verify(pagoService).createPreferenciaMercadoPago(any(Pedido.class), any());
 		// El local todavía no se entera: el pago de MP está pendiente.
 		verify(notificacionService, never()).notifyNuevoPedido(any(), any());
 	}

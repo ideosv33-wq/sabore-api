@@ -129,7 +129,7 @@ class PedidoIntegrationTest {
 		Plato plato = persistPlato(local, "Pizza", 150f);
 		String token = jwtService.generateToken(cliente.getEmail());
 
-		Mockito.when(pagoService.createPreferenciaMercadoPago(Mockito.any(Pedido.class)))
+		Mockito.when(pagoService.createPreferenciaMercadoPago(Mockito.any(Pedido.class), Mockito.any()))
 				.thenReturn("https://mp.test/init-point");
 
 		String body = String.format(

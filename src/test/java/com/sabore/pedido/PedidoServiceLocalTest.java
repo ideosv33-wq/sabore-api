@@ -466,6 +466,64 @@ class PedidoServiceLocalTest {
 		verify(notificacionService, never()).notifyNuevoPedido(any(), any());
 	}
 
+	@Test
+	void confirmarPago_yaAprobado_esIdempotente_noConsultaMpNiRenotifica() {
+		Pedido pedido = pedidoMercadoPagoPendiente();
+		pedido.setEstadoPago(EstadoPago.APROBADO);
+		when(pedidoRepository.findByIdAndClienteId(PEDIDO_ID, CLIENTE_ID)).thenReturn(Optional.of(pedido));
+
+		pedidoService.confirmarPagoMercadoPago(EMAIL_CLIENTE, PEDIDO_ID, "pay123");
+
+		verify(pagoService, never()).validarPagoMercadoPago(any(), any());
+		verify(notificacionService, never()).notifyNuevoPedido(any(), any());
+	}
+
+	// ── webhook de Mercado Pago ────────────────────────────────────────────────
+
+	@Test
+	void procesarPagoWebhook_pagoAprobado_autorizaNotificaYEmiteWs() {
+		Pedido pedido = pedidoMercadoPagoPendiente();
+		when(pagoService.consultarPago("pay999"))
+				.thenReturn(new PagoService.PagoMercadoPago(
+						EstadoPago.APROBADO, String.valueOf(PEDIDO_ID), "pay999"));
+		when(pedidoRepository.findById(PEDIDO_ID)).thenReturn(Optional.of(pedido));
+
+		pedidoService.procesarPagoWebhook("pay999");
+
+		assertThat(pedido.getEstadoPago()).isEqualTo(EstadoPago.APROBADO);
+		assertThat(pedido.getMercadoPagoPaymentId()).isEqualTo("pay999");
+		verify(notificacionService).notifyNuevoPedido(eq(local.getEmail()), eq(PEDIDO_ID));
+		verify(messagingTemplate).convertAndSend(
+				eq("/topic/pedido/" + PEDIDO_ID), any(PedidoPagoEstadoUpdate.class));
+	}
+
+	@Test
+	void procesarPagoWebhook_pedidoYaAprobado_esIdempotente() {
+		Pedido pedido = pedidoMercadoPagoPendiente();
+		pedido.setEstadoPago(EstadoPago.APROBADO);
+		when(pagoService.consultarPago("pay999"))
+				.thenReturn(new PagoService.PagoMercadoPago(
+						EstadoPago.APROBADO, String.valueOf(PEDIDO_ID), "pay999"));
+		when(pedidoRepository.findById(PEDIDO_ID)).thenReturn(Optional.of(pedido));
+
+		pedidoService.procesarPagoWebhook("pay999");
+
+		verify(notificacionService, never()).notifyNuevoPedido(any(), any());
+		verify(messagingTemplate, never())
+				.convertAndSend(any(String.class), any(PedidoPagoEstadoUpdate.class));
+	}
+
+	@Test
+	void procesarPagoWebhook_externalReferenceInvalido_noHaceNada() {
+		when(pagoService.consultarPago("pay999"))
+				.thenReturn(new PagoService.PagoMercadoPago(EstadoPago.APROBADO, "no-numerico", "pay999"));
+
+		pedidoService.procesarPagoWebhook("pay999");
+
+		verify(pedidoRepository, never()).findById(anyLong());
+		verify(notificacionService, never()).notifyNuevoPedido(any(), any());
+	}
+
 	// ── Helpers ────────────────────────────────────────────────────────────────
 
 	private Pedido capturarPrimerPedidoGuardado() {
