@@ -1,54 +1,55 @@
 # Seed de datos de prueba
 
-[`seed.sh`](../../seed.sh) carga usuarios, menús, pedidos y postventa vía REST. Contraseña de todas las cuentas seed: `Secret1!`
+[`seed.ps1`](../../seed.ps1) carga usuarios, menús, pedidos y postventa vía REST desde Windows. Contraseña de todas las cuentas seed: `Secret1!`
 
 ## Modo de uso
 
 BD vacía + API levantada + seed completo:
 
-```bash
-docker compose down -v
+```powershell
+docker compose down -v --remove-orphans
 docker compose up -d
-./seed.sh --env .env
+.\seed.ps1 -Env .env
 ```
 
 Seed mínimo (desarrollo rápido):
 
-```bash
-./seed.sh --env .env --quick
+```powershell
+.\seed.ps1 -Env .env -Quick
 ```
 
-## Windows (Git Bash)
+## Windows (PowerShell)
 
 Desde la raíz del repo, con Docker Desktop corriendo:
 
-```bash
-docker compose down -v
+```powershell
+docker compose down -v --remove-orphans
 docker compose up -d
-chmod +x seed.sh    # solo la primera vez
-./seed.sh --env .env
-./seed.sh --env .env --quick
+.\seed.ps1 -Env .env
+.\seed.ps1 -Env .env -Quick
 ```
 
-Requisitos: Git Bash, `curl` y `docker` en el PATH. No usar CMD ni PowerShell nativo.
+Requisitos: PowerShell 7 o Windows PowerShell 5.1 y `docker` en el `PATH`. Si la política de ejecución bloquea scripts, usar `powershell -NoProfile -ExecutionPolicy Bypass -File .\seed.ps1 -Env .env`.
 
 ## Flags
 
 | Flag | Descripción |
 |------|-------------|
-| `--env RUTA` | Ruta al `.env` (**obligatorio**) |
-| `--quick` | 1 cliente + 3 locales aprobados/disponibles |
-| `--base-url URL` | API (default: `APP_BASE_URL` o `http://localhost:8080`) |
-| `--admin-email EMAIL` | Admin (default: `APP_ADMIN_EMAIL` o `admin@sabore.com`) |
-| `--admin-initial-password P` | Contraseña actual del admin (default: `sabore`) |
-| `--db-container NAME` | Contenedor Postgres (default: `sabore-db`) |
-| `-h`, `--help` | Ayuda |
+| `-Env RUTA` | Ruta al `.env` (**obligatorio**) |
+| `-Quick` | 1 cliente + locales mínimos para desarrollo |
+| `-BaseUrl URL` | API (default: `APP_BASE_URL` o `http://localhost:8080`) |
+| `-AdminEmail EMAIL` | Admin (default: `APP_ADMIN_EMAIL` o `admin@saborefood.com`) |
+| `-AdminInitialPassword P` | Contraseña actual del admin (default: `APP_ADMIN_INITIAL_PASSWORD` o `sabore`) |
+| `-DbContainer NAME` | Contenedor Postgres (default: `sabore-db`) |
+| `-Help` | Ayuda |
 
 Ejemplos:
 
-```bash
-./seed.sh --env .env
-./seed.sh --env .env --quick
-./seed.sh --env .env --base-url http://localhost:8080
-./seed.sh --env .env --admin-email admin@sabore.com --admin-initial-password sabore
+```powershell
+.\seed.ps1 -Env .env
+.\seed.ps1 -Env .env -Quick
+.\seed.ps1 -Env .env -BaseUrl http://localhost:8080
+.\seed.ps1 -Env .env -AdminEmail admin@saborefood.com -AdminInitialPassword sabore
 ```
+
+Si la base conserva un administrador cuya contraseña ya fue cambiada, pasar sus credenciales actuales mediante `-AdminEmail` y `-AdminInitialPassword`, o reiniciar el volumen sólo si se puede descartar la información local.

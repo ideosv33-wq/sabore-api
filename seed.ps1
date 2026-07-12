@@ -20,10 +20,36 @@ $SeedAvataresDir = Join-Path $SeedImagesDir "avatares"
 $SeedPlatosDir = Join-Path $SeedImagesDir "platos"
 $SeedShPath = Join-Path $ScriptDir "seed.sh"
 $Password = "Secret1!"
-$SeedEmailDomain = "sabore.com"
+$SeedEmailDomain = "saborefood.com"
 $MinPedidosSeed = 5
+$SeedClientesHabilitadosExtra = 58
+$SeedPlatosDispMin = 5
+$SeedLocales = @(
+  [pscustomobject]@{ slug = "l-aprobado-hab-disp"; solicitud = "aprobado"; bloqueado = $false; disp = $true; vinculos = $true; quick = $true },
+  [pscustomobject]@{ slug = "l-aprobado-hab-disp-2"; solicitud = "aprobado"; bloqueado = $false; disp = $true; vinculos = $true; quick = $true },
+  [pscustomobject]@{ slug = "l-aprobado-hab-disp-3"; solicitud = "aprobado"; bloqueado = $false; disp = $true; vinculos = $true; quick = $true },
+  [pscustomobject]@{ slug = "l-aprobado-hab-nodisp"; solicitud = "aprobado"; bloqueado = $false; disp = $false; vinculos = $true; quick = $true },
+  [pscustomobject]@{ slug = "l-aprobado-bloq-nodisp"; solicitud = "aprobado"; bloqueado = $true; disp = $false; vinculos = $true; quick = $false },
+  [pscustomobject]@{ slug = "l-pendiente-hab-nodisp"; solicitud = "pendiente"; bloqueado = $false; disp = $false; vinculos = $false; quick = $false },
+  [pscustomobject]@{ slug = "l-pendiente-bloq-nodisp"; solicitud = "pendiente"; bloqueado = $true; disp = $false; vinculos = $false; quick = $false },
+  [pscustomobject]@{ slug = "l-rechazado-hab-nodisp"; solicitud = "rechazado"; bloqueado = $false; disp = $false; vinculos = $false; quick = $false },
+  [pscustomobject]@{ slug = "l-rechazado-bloq-nodisp"; solicitud = "rechazado"; bloqueado = $true; disp = $false; vinculos = $false; quick = $false }
+)
+$SeedClientes = @(
+  [pscustomobject]@{ slug = "c-habilitado"; verificado = $true; bloqueado = $false; vinculos = $true; quick = $true },
+  [pscustomobject]@{ slug = "c-noverificado"; verificado = $false; bloqueado = $false; vinculos = $false; quick = $false },
+  [pscustomobject]@{ slug = "c-bloqueado"; verificado = $true; bloqueado = $true; vinculos = $true; quick = $false },
+  [pscustomobject]@{ slug = "c-bloqueado-noverificado"; verificado = $false; bloqueado = $true; vinculos = $false; quick = $false }
+)
+$SeedMotivosReclamo = @(
+  "El pedido demora mas de lo indicado",
+  "Recibi el pedido equivocado",
+  "La comida llego fria",
+  "Faltaba un item del pedido"
+)
 $Results = [System.Collections.Generic.List[object]]::new()
 $HttpClient = [System.Net.Http.HttpClient]::new()
+$HttpClient.Timeout = [TimeSpan]::FromSeconds(60)
 $AdminToken = $null
 $LoginLastBody = $null
 $LoginLastToken = $null
@@ -38,7 +64,7 @@ $SeedQuickPedidoEnEsperaId = $null
 
 function Show-Usage {
   @"
-Uso: .\seed.ps1 -Env .env -Quick [opciones]
+Uso: .\seed.ps1 -Env .env [opciones]
 
 Opciones:
   -Quick                     Seed minimo para desarrollo rapido.
@@ -50,7 +76,6 @@ Opciones:
   -DbContainer NAME          Contenedor Postgres (default: sabore-db).
   -Help                      Ayuda.
 
-Nota: el modo completo sigue disponible en .\seed.sh mientras se porta por etapas.
 "@ | Write-Host
 }
 
@@ -100,7 +125,7 @@ function Initialize-Config {
   $dbNameFromUrl = if ($dbUrl -match "/([^/?]+)") { $Matches[1] } else { "sabore" }
   $script:DbUser = Env-Get $script:EnvValues "SPRING_DATASOURCE_USERNAME" (Env-Get $script:EnvValues "POSTGRES_USER" "sabore_db")
   $script:DbName = Env-Get $script:EnvValues "POSTGRES_DB" $dbNameFromUrl
-  $script:AdminEmailValue = if ($AdminEmail) { $AdminEmail } else { Env-Get $script:EnvValues "APP_ADMIN_EMAIL" "admin@sabore.com" }
+  $script:AdminEmailValue = if ($AdminEmail) { $AdminEmail } else { Env-Get $script:EnvValues "APP_ADMIN_EMAIL" "admin@saborefood.com" }
   $script:AdminEmailValue = $script:AdminEmailValue.Trim().ToLowerInvariant()
   $script:AdminInitialPasswordValue = if ($AdminInitialPassword) { $AdminInitialPassword } else { Env-Get $script:EnvValues "APP_ADMIN_INITIAL_PASSWORD" "sabore" }
 }
@@ -272,14 +297,107 @@ function Get-RutFromSlug([string]$Slug) {
   return "{0:D12}" -f (200000000000 + ($h % 799999999999))
 }
 
+function Get-SeedLocal([string]$Slug) {
+  $local = $SeedLocales | Where-Object slug -eq $Slug | Select-Object -First 1
+  if (-not $local) { Fail "Local seed no definido: $Slug" }
+  return $local
+}
+
+function Get-SeedCliente([string]$Slug) {
+  if ($Slug -match "^c-habilitado-[0-9]+$") {
+    return [pscustomobject]@{ slug = $Slug; verificado = $true; bloqueado = $false; vinculos = $true; quick = $false }
+  }
+  $cliente = $SeedClientes | Where-Object slug -eq $Slug | Select-Object -First 1
+  if (-not $cliente) { Fail "Cliente seed no definido: $Slug" }
+  return $cliente
+}
+
+function Get-SeedLocalesCatalog {
+  if ($Quick) { return @($SeedLocales | Where-Object quick) }
+  return @($SeedLocales)
+}
+
+function Get-SeedClientesCatalog {
+  $clientes = if ($Quick) { @($SeedClientes | Where-Object quick) } else { @($SeedClientes) }
+  if (-not $Quick) {
+    for ($i = 2; $i -le ($SeedClientesHabilitadosExtra + 1); $i++) {
+      $clientes += [pscustomobject]@{ slug = "c-habilitado-$i"; verificado = $true; bloqueado = $false; vinculos = $true; quick = $false }
+    }
+  }
+  return @($clientes)
+}
+
+function Get-SeedLocalesPedidos {
+  return @(Get-SeedLocalesCatalog | Where-Object vinculos)
+}
+
+function Get-SeedClientesPedidos {
+  return @(Get-SeedClientesCatalog | Where-Object { $_.verificado -and $_.vinculos })
+}
+
 function Get-NombreLocal([string]$Slug) {
   $map = @{
-    "l-aprobado-hab-disp" = "Chivito y Cia"
+    "l-aprobado-hab-disp" = "Chivito y Cía"
+    "l-aprobado-hab-nodisp" = "La Cocina de Ana"
+    "l-aprobado-bloq-nodisp" = "Rincón Vegano"
     "l-aprobado-hab-disp-2" = "Don Bistro"
     "l-aprobado-hab-disp-3" = "Sabores del Rio"
+    "l-pendiente-hab-nodisp" = "El Fogón Criollo"
+    "l-pendiente-bloq-nodisp" = "Parrilla Don Horacio"
+    "l-rechazado-hab-nodisp" = "Sushi del Puerto"
+    "l-rechazado-bloq-nodisp" = "Empanadas del Sur"
   }
   if (-not $map.ContainsKey($Slug)) { Fail "Nombre seed no definido para local: $Slug" }
   return $map[$Slug]
+}
+
+function Get-DireccionLocal([string]$Slug) {
+  $map = @{
+    "l-pendiente-hab-nodisp" = @("Soriano", 1198)
+    "l-pendiente-bloq-nodisp" = @("Cerrito", 620)
+    "l-rechazado-hab-nodisp" = @("Paraguay", 1478)
+    "l-rechazado-bloq-nodisp" = @("Gaboto", 1267)
+    "l-aprobado-hab-disp" = @("Bartolomé Mitre", 1340)
+    "l-aprobado-hab-disp-2" = @("Soriano", 1056)
+    "l-aprobado-hab-disp-3" = @("Andes", 1421)
+    "l-aprobado-hab-nodisp" = @("Maldonado", 1120)
+    "l-aprobado-bloq-nodisp" = @("Julio César", 1425)
+  }
+  if (-not $map.ContainsKey($Slug)) { Fail "Direccion seed no definida para local: $Slug" }
+  return $map[$Slug]
+}
+
+function Get-DireccionCliente([string]$Slug) {
+  $map = @{
+    "c-habilitado" = @("18 de Julio", 1360)
+    "c-noverificado" = @("Colonia", 925)
+    "c-bloqueado" = @("Ejido", 1414)
+    "c-bloqueado-noverificado" = @("Andes", 1365)
+  }
+  if ($map.ContainsKey($Slug)) { return $map[$Slug] }
+  if ($Slug -match "^c-habilitado-(\d+)$") {
+    $n = [int]$Matches[1]
+    $calles = @("Convencion", "Rio Branco", "Salto", "Rincon", "Mercedes", "Ejido", "Galicia", "Constituyente", "Miguelete", "Arenal Grande")
+    return @($calles[$n % $calles.Count], 900 + ($n * 17))
+  }
+  Fail "Direccion seed no definida para cliente: $Slug"
+}
+
+function Get-NombreApellidoCliente([string]$Slug) {
+  $map = @{
+    "c-habilitado" = @("Lucas", "Fernandez")
+    "c-noverificado" = @("Valentina", "Rodriguez")
+    "c-bloqueado" = @("Martin", "Gonzalez")
+    "c-bloqueado-noverificado" = @("Sofia", "Pereira")
+  }
+  if ($map.ContainsKey($Slug)) { return $map[$Slug] }
+  if ($Slug -match "^c-habilitado-(\d+)$") {
+    $nombres = @("Agustina", "Bruno", "Camila", "Diego", "Elena", "Facundo", "Gabriela", "Hernan", "Ines", "Joaquin")
+    $apellidos = @("Acosta", "Benitez", "Castro", "Dominguez", "Espinoza", "Ferreira", "Gimenez", "Herrera", "Iglesias", "Juarez")
+    $n = [int]$Matches[1]
+    return @($nombres[$n % $nombres.Count], $apellidos[$n % $apellidos.Count])
+  }
+  Fail "Nombre seed no definido para cliente: $Slug"
 }
 
 function Load-PlatoImages {
@@ -315,6 +433,8 @@ function Load-MenuFromSeedSh([string]$Name) {
 function Get-MenuNameForSlug([string]$Slug) {
   switch ($Slug) {
     "l-aprobado-hab-disp" { "SEED_PLATOS_MENU_A"; break }
+    "l-aprobado-hab-nodisp" { "SEED_PLATOS_MENU_B"; break }
+    "l-aprobado-bloq-nodisp" { "SEED_PLATOS_MENU_C"; break }
     "l-aprobado-hab-disp-2" { "SEED_PLATOS_MENU_E"; break }
     "l-aprobado-hab-disp-3" { "SEED_PLATOS_MENU_F"; break }
     default { Fail "Menu seed no definido para local: $Slug" }
@@ -335,6 +455,16 @@ function Add-Result($Email, $Rol, $Estado, $Verificado, $Solicitud, $Habilitado,
   })
 }
 
+function Set-ResultFields([string]$Email, [hashtable]$Fields) {
+  $row = $Results | Where-Object email -eq $Email | Select-Object -First 1
+  if (-not $row) { return }
+  foreach ($key in $Fields.Keys) {
+    if ($row.PSObject.Properties.Name -contains $key) {
+      $row.$key = $Fields[$key]
+    }
+  }
+}
+
 function Try-LoginWithPassword([string]$Path, [string]$Email, [string]$PasswordValue) {
   try {
     $body = Invoke-SeedRequest -Method "POST" -Path $Path -Expected @(200) -Body @{ email = $Email; password = $PasswordValue }
@@ -349,7 +479,11 @@ function Try-LoginWithPassword([string]$Path, [string]$Email, [string]$PasswordV
 }
 
 function Login-WithPassword([string]$Path, [string]$Email, [string]$PasswordValue) {
-  if (-not (Try-LoginWithPassword $Path $Email $PasswordValue)) { Fail "Login fallido para $Email" }
+  if (Try-LoginWithPassword $Path $Email $PasswordValue) { return }
+  $status = if ($null -ne $script:HttpLastStatus) { "HTTP $($script:HttpLastStatus)" } else { "sin respuesta HTTP" }
+  $detail = Get-ProblemDetail $script:HttpLastBody
+  if ($detail) { Fail "Login fallido para $Email ($status): $detail" }
+  Fail "Login fallido para $Email ($status)."
 }
 
 function Login([string]$Path, [string]$Email) {
@@ -361,7 +495,12 @@ function Ensure-AdminSession {
     $script:AdminToken = $script:LoginLastToken
     return
   }
-  Login-WithPassword "/login-admin" $script:AdminEmailValue $script:AdminInitialPasswordValue
+  if (-not (Try-LoginWithPassword "/login-admin" $script:AdminEmailValue $script:AdminInitialPasswordValue)) {
+    $status = if ($null -ne $script:HttpLastStatus) { "HTTP $($script:HttpLastStatus)" } else { "sin respuesta HTTP" }
+    $detail = Get-ProblemDetail $script:HttpLastBody
+    $suffix = if ($detail) { ": $detail" } else { "." }
+    Fail "No se pudo iniciar sesion con el admin $($script:AdminEmailValue), ni con la password seed ni con APP_ADMIN_INITIAL_PASSWORD ($status)$suffix Si la BD conserva un admin anterior, usa -AdminEmail y -AdminInitialPassword con sus credenciales actuales o reinicia el volumen local."
+  }
   $script:AdminToken = $script:LoginLastToken
   Invoke-SeedRequest -Method "PUT" -Path "/administradores/yo" -Expected @(200) -Token $script:AdminToken -Body @{ password = $Password } | Out-Null
   Login-WithPassword "/login-admin" $script:AdminEmailValue $Password
@@ -390,7 +529,7 @@ function Test-HttpLastErrorEsCorreo {
   }
 }
 
-function Insert-ClienteSeedSql([string]$Email, [string]$Nombre, [string]$Apellido, [int]$Ci, [string]$Calle, [int]$Numero) {
+function Insert-ClienteSeedSql([string]$Email, [string]$Nombre, [string]$Apellido, [int]$Ci, [string]$Calle, [int]$Numero, [bool]$Verificado = $false) {
   $emailEsc = Sql-Escape $Email
   $nombreEsc = Sql-Escape $Nombre
   $apellidoEsc = Sql-Escape $Apellido
@@ -410,7 +549,8 @@ function Insert-ClienteSeedSql([string]$Email, [string]$Nombre, [string]$Apellid
 
   if (-not $usuarioId) { Fail "No se pudo insertar usuario seed para $Email." }
 
-  Invoke-Psql "INSERT INTO clientes (id, nombre, apellido, ci, cupon, departamento, localidad, calle, numero, apto, lat, lon, fecha_nacimiento, verificado) VALUES ($usuarioId, '$nombreEsc', '$apellidoEsc', $Ci, 0, 'MONTEVIDEO', 'Centro', '$calleEsc', $Numero, 1, -34.9059, -56.1914, DATE '1990-05-15', false);" | Out-Null
+  $verificadoSql = if ($Verificado) { "true" } else { "false" }
+  Invoke-Psql "INSERT INTO clientes (id, nombre, apellido, ci, cupon, departamento, localidad, calle, numero, apto, lat, lon, fecha_nacimiento, verificado) VALUES ($usuarioId, '$nombreEsc', '$apellidoEsc', $Ci, 0, 'MONTEVIDEO', 'Centro', '$calleEsc', $Numero, 1, -34.9059, -56.1914, DATE '1990-05-15', $verificadoSql);" | Out-Null
 }
 
 function Seed-CodigoVerificacion([string]$Email) {
@@ -548,32 +688,140 @@ function Seed-PromocionesLocal([string]$Token) {
 }
 
 function Seed-Cliente([string]$Slug) {
+  $cfg = Get-SeedCliente $Slug
   $email = Build-Email $Slug
-  Registrar-Cliente $email "Lucas" "Fernandez" (Get-CiFromSlug $Slug) "18 de Julio" 1360
-  Verify-Cliente $email
-  Add-Result $email "CLIENTE" "HABILITADO" "SI" "N/A" "N/A" "N/A" 0 0
+  $nombreApellido = Get-NombreApellidoCliente $Slug
+  $direccion = Get-DireccionCliente $Slug
+  $esExtra = $Slug -match "^c-habilitado-[0-9]+$"
+  if ($esExtra) {
+    Insert-ClienteSeedSql $email $nombreApellido[0] $nombreApellido[1] (Get-CiFromSlug $Slug) $direccion[0] $direccion[1] $true
+  } else {
+    Registrar-Cliente $email $nombreApellido[0] $nombreApellido[1] (Get-CiFromSlug $Slug) $direccion[0] $direccion[1]
+  }
+  if ($cfg.verificado -and -not $esExtra) {
+    Verify-Cliente $email
+  }
+  $verificado = if ($cfg.verificado) { "SI" } else { "NO" }
+  Add-Result $email "CLIENTE" "HABILITADO" $verificado "N/A" "N/A" "N/A" 0 0
 }
 
 function Seed-Local([string]$Slug) {
+  $cfg = Get-SeedLocal $Slug
   $email = Build-Email $Slug
   $rut = Get-RutFromSlug $Slug
-  $direccion = @{
-    "l-aprobado-hab-disp" = @("18 de Julio", 1568)
-    "l-aprobado-hab-disp-2" = @("Soriano", 1056)
-    "l-aprobado-hab-disp-3" = @("Andes", 1421)
-  }[$Slug]
-  if (-not $direccion) { Fail "Direccion seed no definida para local: $Slug" }
+  $direccion = Get-DireccionLocal $Slug
 
-  Registrar-Local $email $Slug $rut $direccion[0] $direccion[1]
-  $solicitudId = Get-SolicitudIdByEmail $email
-  Invoke-SeedRequest -Method "PUT" -Path "/locales/solicitudes/$solicitudId/aprobar" -Expected @(200) -Token $script:AdminToken | Out-Null
+  try {
+    Registrar-Local $email $Slug $rut $direccion[0] $direccion[1]
+  } catch {
+    throw "No se pudo registrar el local $Slug ($email) en '$($direccion[0]) $($direccion[1])': $($_.Exception.Message)"
+  }
+  $solicitud = $cfg.solicitud.ToUpperInvariant()
+  Add-Result $email "LOCAL" "HABILITADO" "N/A" $solicitud "HABILITADO" "NO" 0 0
+}
+
+function Resolver-SolicitudesAdmin {
+  foreach ($local in Get-SeedLocalesCatalog) {
+    if ($local.solicitud -eq "pendiente") { continue }
+    $email = Build-Email $local.slug
+    $solicitudId = Get-SolicitudIdByEmail $email
+    if ($local.solicitud -eq "rechazado") {
+      Invoke-SeedRequest -Method "PUT" -Path "/locales/solicitudes/$solicitudId/rechazar" -Expected @(200) -Token $script:AdminToken | Out-Null
+    } else {
+      Invoke-SeedRequest -Method "PUT" -Path "/locales/solicitudes/$solicitudId/aprobar" -Expected @(200) -Token $script:AdminToken | Out-Null
+    }
+    Set-ResultFields $email @{ solicitud = $local.solicitud.ToUpperInvariant() }
+  }
+}
+
+function Seed-PlatosLocalesAprobados {
+  foreach ($local in Get-SeedLocalesCatalog) {
+    if ($local.solicitud -ne "aprobado") { continue }
+    $email = Build-Email $local.slug
+    Login "/login-local" $email
+    $platos = Seed-Platos $script:LoginLastToken $local.slug
+    Set-ResultFields $email @{ platos = $platos }
+  }
+}
+
+function Seed-PromocionesLocalesHabilitados {
+  foreach ($local in Get-SeedLocalesCatalog) {
+    if ($local.solicitud -ne "aprobado" -or $local.bloqueado -or -not $local.disp) { continue }
+    $email = Build-Email $local.slug
+    Login "/login-local" $email
+    $promociones = Seed-PromocionesLocal $script:LoginLastToken
+    Set-ResultFields $email @{ promociones = $promociones }
+  }
+}
+
+function Preparar-LocalesParaPedidos {
+  foreach ($local in Get-SeedLocalesPedidos) {
+    if ($local.solicitud -ne "aprobado") { continue }
+    $email = Build-Email $local.slug
+    Login "/login-local" $email
+    Invoke-SeedRequest -Method "PUT" -Path "/locales/yo/disponibilidad/activar" -Expected @(200) -Token $script:LoginLastToken | Out-Null
+  }
+}
+
+function Set-UsuarioBloqueadoSql([string]$Email) {
+  $esc = Sql-Escape $Email
+  Invoke-Psql "UPDATE usuarios SET estado = 'BLOQUEADO' WHERE email = '$esc';" | Out-Null
+}
+
+function Set-LocalDisponibleSql([string]$Email, [bool]$Disponible) {
+  $esc = Sql-Escape $Email
+  $value = if ($Disponible) { "DISPONIBLE" } else { "NO_DISPONIBLE" }
+  Invoke-Psql "UPDATE locales SET esta_disponible = '$value' WHERE id = (SELECT id FROM usuarios WHERE email = '$esc');" | Out-Null
+}
+
+function Set-LocalHabilitadoSql([string]$Email, [bool]$Habilitado) {
+  $esc = Sql-Escape $Email
+  $value = if ($Habilitado) { "HABILITADO" } else { "BLOQUEADO" }
+  Invoke-Psql "UPDATE locales SET esta_habilitado = '$value' WHERE id = (SELECT id FROM usuarios WHERE email = '$esc');" | Out-Null
+}
+
+function Desactivar-PlatosLocal([string]$Slug, [int]$Cantidad = 10) {
+  $cfg = Get-SeedLocal $Slug
+  if ($cfg.solicitud -ne "aprobado") { return }
+  $email = Build-Email $Slug
   Login "/login-local" $email
-  $localToken = $script:LoginLastToken
-  Invoke-SeedRequest -Method "PUT" -Path "/locales/yo/disponibilidad/activar" -Expected @(200) -Token $localToken | Out-Null
-  $platos = Seed-Platos $localToken $Slug
-  Login "/login-local" $email
-  $promociones = Seed-PromocionesLocal $script:LoginLastToken
-  Add-Result $email "LOCAL" "HABILITADO" "N/A" "APROBADO" "HABILITADO" "SI" $platos $promociones
+  $token = $script:LoginLastToken
+  $ids = Get-PlatosDisponiblesIds $token
+  $count = 0
+  foreach ($id in $ids) {
+    if ($count -ge $Cantidad) { break }
+    Invoke-SeedRequest -Method "PUT" -Path "/locales/yo/platos/$id" -Expected @(200) -Token $token -Body @{ estaDisponible = $false } -ContentType "multipart" | Out-Null
+    $count++
+  }
+}
+
+function Finalizar-EstadosSeed {
+  foreach ($local in Get-SeedLocalesCatalog) {
+    if ($local.solicitud -eq "aprobado") {
+      Desactivar-PlatosLocal $local.slug 10
+    }
+  }
+
+  foreach ($local in Get-SeedLocalesCatalog) {
+    $email = Build-Email $local.slug
+    if ($local.solicitud -eq "aprobado") {
+      Set-LocalDisponibleSql $email ($local.disp -and -not $local.bloqueado)
+    }
+    if ($local.bloqueado) {
+      Set-UsuarioBloqueadoSql $email
+      Set-LocalHabilitadoSql $email $false
+    }
+    $estado = if ($local.bloqueado) { "BLOQUEADO" } else { "HABILITADO" }
+    $disp = if ($local.solicitud -eq "aprobado" -and $local.disp -and -not $local.bloqueado) { "SI" } else { "NO" }
+    Set-ResultFields $email @{ estado = $estado; habilitado = $estado; disponible = $disp }
+  }
+
+  foreach ($cliente in Get-SeedClientesCatalog) {
+    if (-not $cliente.bloqueado) { continue }
+    $email = Build-Email $cliente.slug
+    Set-UsuarioBloqueadoSql $email
+    Set-ResultFields $email @{ estado = "BLOQUEADO" }
+  }
 }
 
 function Crear-Pedido([string]$Token, [int]$LocalId, [int]$PlatoId, [string]$Metodo, [int]$Propina = 0) {
@@ -657,7 +905,18 @@ function Rellenar-PedidosLocal([string]$EmailLocal, [int]$Faltan) {
 }
 
 function Asegurar-PedidosMinimos {
+  $emailsConVinculos = @{}
+  foreach ($cliente in Get-SeedClientesPedidos) {
+    $emailsConVinculos[(Build-Email $cliente.slug)] = $true
+  }
+  foreach ($local in Get-SeedLocalesPedidos) {
+    if ($local.solicitud -eq "aprobado") {
+      $emailsConVinculos[(Build-Email $local.slug)] = $true
+    }
+  }
+
   foreach ($row in $Results) {
+    if (-not $emailsConVinculos.ContainsKey($row.email)) { continue }
     $actual = Count-PedidosUsuario $row.email $row.rol
     $faltan = $MinPedidosSeed - $actual
     if ($faltan -le 0) { continue }
@@ -792,27 +1051,45 @@ function Print-Resumen {
     $script:SeedPedidosCount, $script:SeedFavoritosCount, $script:SeedCalificacionesCount, $script:SeedReclamosCount)
 }
 
-function Run-QuickSeed {
+function Run-Seed {
   Write-Host ""
   Write-Host "  Sabore - Seed de datos (PowerShell)"
   Write-Host "  API   $script:BaseUrl"
-  Write-Host "  Modo  rapido"
+  if ($Quick) { Write-Host "  Modo  rapido" }
 
   Write-Host "`n== Admin =="
   Ensure-AdminSession
   Write-Host "OK $script:AdminEmailValue"
 
-  Write-Host "`n== Clientes =="
-  Seed-Cliente "c-habilitado"
-  Write-Host "OK $(Build-Email "c-habilitado")"
-
   Write-Host "`n== Locales =="
-  foreach ($slug in @("l-aprobado-hab-disp", "l-aprobado-hab-disp-2", "l-aprobado-hab-disp-3")) {
-    Seed-Local $slug
-    Write-Host "OK $(Build-Email $slug)"
+  foreach ($local in Get-SeedLocalesCatalog) {
+    Seed-Local $local.slug
   }
+  Write-Host "OK $(@(Get-SeedLocalesCatalog).Count) locales registrados"
+
+  Write-Host "`n== Solicitudes =="
+  Resolver-SolicitudesAdmin
+  Write-Host "OK solicitudes resueltas"
+
+  Write-Host "`n== Platos =="
+  Seed-PlatosLocalesAprobados
+  Write-Host "OK platos de locales aprobados"
+
+  Write-Host "`n== Promociones =="
+  Seed-PromocionesLocalesHabilitados
+  Write-Host "OK promociones creadas"
+
+  Write-Host "`n== Clientes =="
+  $clientes = @(Get-SeedClientesCatalog)
+  for ($i = 0; $i -lt $clientes.Count; $i++) {
+    $cliente = $clientes[$i]
+    Write-Host ("  [{0}/{1}] {2}" -f ($i + 1), $clientes.Count, (Build-Email $cliente.slug))
+    Seed-Cliente $cliente.slug
+  }
+  Write-Host "OK $($clientes.Count) clientes registrados"
 
   Write-Host "`n== Pedidos =="
+  Preparar-LocalesParaPedidos
   Seed-PedidosQuick
   Asegurar-PedidosMinimos
   Write-Host "OK $script:SeedPedidosCount pedidos"
@@ -824,6 +1101,10 @@ function Run-QuickSeed {
   Write-Host "`n== Calificaciones y reclamos =="
   Seed-CalificacionesReclamosQuick
   Write-Host "OK $script:SeedCalificacionesCount calificaciones - $script:SeedReclamosCount reclamos"
+
+  Write-Host "`n== Cierre =="
+  Finalizar-EstadosSeed
+  Write-Host "OK estados finales"
 
   Print-Resumen
 }
@@ -837,15 +1118,11 @@ try {
     Show-Usage
     Fail "Falta -Env RUTA."
   }
-  if (-not $Quick) {
-    Show-Usage
-    Fail "seed.ps1 porta por ahora el modo -Quick. Probalo con: powershell -NoProfile -ExecutionPolicy Bypass -File .\seed.ps1 -Env .env -Quick"
-  }
   Initialize-Config
   Require-DockerRunning
   Load-PlatoImages
   Assert-Prerrequisitos
-  Run-QuickSeed
+  Run-Seed
 } catch {
   Write-Host $_.Exception.Message -ForegroundColor Red
   exit 1
