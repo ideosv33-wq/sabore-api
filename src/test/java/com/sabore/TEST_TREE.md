@@ -13,16 +13,23 @@ están en [`TESTS.md`](TESTS.md); la cobertura, en [`../../../../../COVERAGE.md`
 por package. Espejarlos hace que el flujo *"veo el hueco de cobertura → escribo el test ahí"*
 sea 1:1, da acceso a miembros *package-private*, y es la convención estándar de Maven.
 
-El **tipo** de prueba se distingue por el **nombre de la clase**, no por la carpeta:
+La suite está en una transición entre la organización histórica por tipo y la organización
+por feature. Por eso, **ni la carpeta ni el sufijo determinan por sí solos el tipo real**:
+las anotaciones y las dependencias utilizadas son la fuente de verdad.
 
-| Sufijo | Tipo | Anotaciones clave |
-|--------|------|-------------------|
-| `…ServiceTest` | Unitario (Mockito) | `@ExtendWith(MockitoExtension.class)` |
-| `…IntegrationTest` | Integración HTTP | `@SpringBootTest` + `@AutoConfigureMockMvc` |
-| `…JsonTest` | Serialización DTO | `@JsonTest` |
+| Tipo real | Indicadores principales |
+|-----------|-------------------------|
+| Unitario | `@ExtendWith(MockitoExtension.class)`, dependencias mockeadas, sin contexto Spring |
+| Integración de servicio | `@SpringBootTest`, repositorios/H2 y normalmente `@Transactional` |
+| Integración HTTP | `@SpringBootTest` + `@AutoConfigureMockMvc`, MockMvc y JWT |
+| Controlador aislado | `MockMvcBuilders.standaloneSetup(...)` o un slice web, dependencias mockeadas |
+| Contrato JSON | `@JsonTest` + `JacksonTester` |
+
+Los sufijos siguen comunicando la intención (`…ServiceTest`, `…IntegrationTest`, `…JsonTest`),
+pero ante una duda se clasifica el test por cómo se ejecuta.
 
 ### Carpetas heredadas (`service/`, `integration/`, `dto/`)
-Los ~220 tests heredados están agrupados **por tipo** (esquema anterior). **Se quedan donde
+Los tests heredados están agrupados **por tipo** (esquema anterior). **Se quedan donde
 están** — no los movemos. Es un estado transicional: lo nuevo va por feature, lo viejo
 sigue por tipo hasta que (si se decide) se migre. No agregar tests nuevos a estas carpetas.
 
@@ -52,7 +59,7 @@ src/test/java/com/sabore/
 ├── plato/       FilterPlatoClienteDTOTest · PlatoControllerTest
 ├── postventa/   ReclamoServiceTest
 ├── promocion/   PromocionServiceTest
-├── socket/      WebSocketConfigTest · SocketAuthInterceptorTest
+├── socket/      FirebaseConfigTest · WebSocketConfigTest · SocketAuthInterceptorTest
 ├── solicitud/   SolicitudResponseTest · SolicitudImagenResponseTest
 ├── usuario/     CodigoVerificacionTest · RegistrarUsuarioControllerTest
 │                · ConfigUsuarioServiceLocalTest · ConfigUsuarioServiceCuentaTest
@@ -66,17 +73,20 @@ src/test/java/com/sabore/
 ├── dto/                           [heredado · por tipo] Serialización JSON de DTOs
 │   └── promocion/  NewPromocionDtoJsonTest · UpdatePromocionDtoJsonTest
 │
-├── service/                       [heredado · por tipo] Unitarios de servicio (Mockito)
+├── service/                       [heredado · por tipo] Pruebas de servicio
+│                                  (unitarias y con contexto Spring/H2)
 │   ├── AdministradorServiceTest · CategoriaServiceTest · ConfigUsuarioServiceTest
 │   ├── ConfigUsuarioServiceUpdateTest · FilterPedidoDTOTest · LocalServiceTest
 │   └── MetricasServiceTest · NotificacionServiceTest · PedidoServiceTest
 │       · PlatoServiceTest · ReclamoServiceTest
 │
-└── integration/                   [heredado · por tipo] Integración HTTP (@SpringBootTest)
-    ├── AuthAdministrador · AuthLogin · CategoriaAdministrador · ClienteLocal · ClienteYo
+└── integration/                   [heredado · por tipo] Integración (@SpringBootTest)
+    ├── ActuatorSecurity · AuthAdministrador · AuthLogin · AutorizacionAspect
+    ├── CategoriaAdministrador · ClienteLocal · ClienteSecurity · ClienteYo · Fcm
     ├── FotoUsuario · LocalBloqueado · LocalDisponibilidad · Metricas · Pedido
     └── PlatoCliente · Reclamo · RegistroLocal · SolicitudAdministrador
-        · UsuarioAdministrador · UsuarioBloqueadoFilter     (todos *IntegrationTest.java)
+        · UsuarioAdministrador · UsuarioBloqueadoFilter · WebSocketConnect
+                                             (todos *IntegrationTest.java)
 
 src/test/resources/
 └── application.properties         H2 en memoria + mail dummy (resto del catálogo en .env.test)
@@ -86,15 +96,16 @@ src/test/resources/
 ejecutables incluye un **`SUITE.md`** que documenta funciones, casos clave y notas
 técnicas (p. ej. [`util/SUITE.md`](util/SUITE.md), [`config/SUITE.md`](config/SUITE.md)).
 
-## Cómo se verá al crecer (espejando main)
+## Evolución posible (espejando main)
 
-A medida que se agregan tests, el árbol converge hacia los packages de producción:
+Si el equipo decide migrar gradualmente los tests heredados, el árbol puede converger hacia
+los packages de producción. No es necesario mover tests existentes solo para homogeneizar:
 
 ```
 src/test/java/com/sabore/
 ├── pedido/
-│   ├── PedidoServiceTest.java       (unit)   → futuro: migrar desde service/
-│   └── PedidoIntegrationTest.java   (e2e)    → futuro: migrar desde integration/
+│   ├── PedidoServiceTest.java       (unit)   → migración opcional desde service/
+│   └── PedidoIntegrationTest.java   (e2e)    → migración opcional desde integration/
 ├── plato/
 │   ├── PlatoServiceTest.java
 │   └── PlatoClienteIntegrationTest.java
