@@ -55,13 +55,14 @@ src/test/java/com/sabore/
 ├── auth/        JwtServiceTest                          (firma/validación de JWT)
 ├── calificacion/ CalificacionServiceTest
 ├── exception/   GlobalExceptionHandlerTest              (ProblemDetail por cada @ExceptionHandler)
-├── pedido/      PedidoServiceLocalTest · PedidoLocalControllerTest
+├── pedido/      PagoServiceTest · PagoServiceWebhookTest · PedidoServiceLocalTest
+│                · PedidoLocalControllerTest
 ├── plato/       FilterPlatoClienteDTOTest · PlatoControllerTest
-├── postventa/   ReclamoServiceTest
+├── postventa/   FavoritoServiceTest · ReclamoServiceTest
 ├── promocion/   PromocionServiceTest
 ├── socket/      FirebaseConfigTest · WebSocketConfigTest · SocketAuthInterceptorTest
 ├── solicitud/   SolicitudResponseTest · SolicitudImagenResponseTest
-├── usuario/     CodigoVerificacionTest · RegistrarUsuarioControllerTest
+├── usuario/     CodigoVerificacionTest · RegistrarUsuarioControllerTest · RoutingAPIsServiceTest
 │                · ConfigUsuarioServiceLocalTest · ConfigUsuarioServiceCuentaTest
 ├── util/        ContrasenaTemporalGeneratorTest · ImagenArchivoSupportTest · ProblemDetailHttpWriterTest
 │
