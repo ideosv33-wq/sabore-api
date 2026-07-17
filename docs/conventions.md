@@ -52,7 +52,8 @@ Reglas:
 
 - El **controlador REST** expone rutas en español (`/clientes/yo/pedidos`, no `/pedidos` suelto).
 - Nuevo dominio → nuevo paquete bajo `com.sabore.<modulo>/` (espejo de `pedido/`, `plato/`, `promocion/`).
-- Tests unitarios de servicio en [`src/test/java/com/sabore/service/`](../src/test/java/com/sabore/service/); integración HTTP en [`src/test/java/com/sabore/integration/`](../src/test/java/com/sabore/integration/).
+- La suite conserva carpetas heredadas por tipo y tests nuevos por feature. La ubicación y
+  clasificación vigentes están en [`TEST_TREE.md`](../src/test/java/com/sabore/TEST_TREE.md).
 
 ## Añadir una nueva funcionalidad
 
@@ -61,7 +62,8 @@ Reglas:
 3. **Errores:** excepciones en `exception/` y handlers en `GlobalExceptionHandler`.
 4. **Validación:** anotaciones reutilizables en `validation/`.
 5. Registrar rutas públicas en [`SecurityConfig`](../src/main/java/com/sabore/config/security/SecurityConfig.java) si aplica.
-6. Anotar handlers con `@AutorizadoPara`; tests en `service/` (mocks) e `integration/` (HTTP).
+6. Anotar handlers con `@AutorizadoPara`; ubicar y clasificar los tests según
+   [`TEST_TREE.md`](../src/test/java/com/sabore/TEST_TREE.md).
 7. Las **URLs REST** no dependen del paquete Java; actualizar [`api.md`](api.md) si cambian endpoints.
 
 Si la operación añade o modifica endpoints, actualizar [`api.md`](api.md) en el mismo PR.

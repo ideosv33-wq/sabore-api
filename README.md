@@ -39,10 +39,20 @@ Se utiliza Mailpit como servidor SMTP local.
 
 ## Configuración de email (.env)
 
+```env
 SPRING_MAIL_HOST=sabore-mailpit
 SPRING_MAIL_PORT=1025
 SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=false
 SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=false
+```
+
+Para verificar qué configuración cargó el contenedor de la API:
+
+```bash
+docker exec sabore-app sh -c "printenv | grep -E '^(SPRING_MAIL_HOST|SPRING_MAIL_PORT|SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH|SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE)='"
+```
+
+El host esperado en Docker Compose es `SPRING_MAIL_HOST=sabore-mailpit`. Si aparece `mailpit`, actualizar `.env` desde `.env.example` y recrear la pila con `docker compose down --remove-orphans && docker compose up --build`.
 
 ## Flujo de emails
 
@@ -58,7 +68,7 @@ docker compose up --build
 
 ./mvnw test
 ./mvnw -B -ntp package -DskipTests
-docker compose down -v
+docker compose down -v --remove-orphans
 
 ## Producción
 

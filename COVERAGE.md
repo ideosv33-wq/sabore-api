@@ -54,15 +54,22 @@ La tabla y el HTML se organizan **por package**, igual que `src/main`. Por eso l
 tests nuevos **espejan el path de `main`** (ver [`src/test/.../TEST_TREE.md`](src/test/java/com/sabore/TEST_TREE.md)):
 ves el hueco en `com.sabore.pedido` → escribís el test en `com.sabore.pedido`.
 
-## Baseline
+## Baseline y umbral
 
 - **Al incorporar la herramienta:** líneas **61.94%**, ramas **42.32%** (193 clases).
 - **Actual (01/07/2026):** líneas **77.85%** (3575/4592), ramas **55.65%** (611/1098),
   métodos **77.14%** (993/1286) — 238 clases, 540 tests.
+- **Actual (13/07/2026):** líneas **82.31%** (4149/5041), ramas **61.80%** (812/1314),
+  métodos **80.51%** (1107/1375), instrucciones **80.33%** (17342/21589) — 257 clases,
+  660 tests detectados (659 ejecutados y 1 omitido por dependencia del classpath de Firebase).
 
-No hay umbral que rompa el build todavía — la cobertura es **informativa**. Si más
-adelante se quiere exigir un mínimo, se agrega una `execution` de `jacoco:check` con
-`<rules>` en el `pom.xml` y, opcionalmente, se corre en CI.
+El build aplica `jacoco:check` en `prepare-package`, con mínimos globales de **80% de líneas**
+y **60% de ramas**. La fase permite ejecutar tests focalizados con `-Dtest=...` sin medirlos
+contra el bundle completo, mientras `./mvnw package` (CI) sí bloquea regresiones globales.
+
+El salto del 13/07 se concentra en suites unitarias sin red para `FavoritoService`,
+`PagoService` y `RoutingAPIsService`. Los clientes construidos internamente por Mercado Pago
+y `HttpClient` se interceptan sólo en tests; no se modificó código de producción.
 
 ## Versión de JaCoCo
 

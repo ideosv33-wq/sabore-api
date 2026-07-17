@@ -16,13 +16,13 @@ Infraestructura para empaquetar y ejecutar Sabore API. Esta guía cubre **qué h
 | [`.env.test`](../.env.test)                              | Valores fake para **tests/CI** (commiteado; spring-dotenv en Maven Surefire).                        |
 | [`.dockerignore`](../.dockerignore)                      | Excluye `target/`, `.env`, etc. del contexto de build.                                                |
 
-Proyecto Compose: `name: sabore`. Contenedores y servicios comparten nombre (`sabore-app`, `sabore-db`), por lo que dentro de la red Compose el host JDBC es **`sabore-db`** y desde el host es **`localhost`**.
+Proyecto Compose: `name: sabore`. Los servicios principales son `sabore-app`, `sabore-db` y `sabore-mailpit`; por lo que dentro de la red Compose el host JDBC es **`sabore-db`**, el SMTP de desarrollo es **`sabore-mailpit:1025`** y desde el host se accede por **`localhost`**.
 
 ## Pila completa
 
 ```bash
-cp .env.example .env                  # APP_JWT_SECRET, credenciales BD, integraciones
-docker compose up --build             # construir + arrancar API y BD
+cp .env.example .env                  # APP_JWT_SECRET, credenciales BD, mailpit, integraciones
+docker compose up --build             # construir + arrancar API, BD y Mailpit
 docker compose up --build -d          # en segundo plano
 docker compose logs -f sabore-app     # logs de la app
 docker compose logs -f sabore-db      # logs de la BD
@@ -31,9 +31,19 @@ docker compose logs -f sabore-db      # logs de la BD
 Parar:
 
 ```bash
-docker compose down                   # conserva volúmenes (datos PG)
-docker compose down -v                # borra volumen sabore-db-data (reinicia BD)
+docker compose down --remove-orphans      # conserva volúmenes (datos PG) y limpia servicios renombrados
+docker compose down -v --remove-orphans   # borra volúmenes y limpia servicios renombrados (reset local)
 ```
+
+Si se renombra un servicio en `docker-compose.yml`, por ejemplo de `mailpit` a `sabore-mailpit`, `--remove-orphans` evita que quede listado un contenedor viejo detenido del mismo proyecto Compose.
+
+Verificar SMTP cargado en la app:
+
+```bash
+docker exec sabore-app sh -c "printenv | grep -E '^(SPRING_MAIL_HOST|SPRING_MAIL_PORT|SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH|SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE)='"
+```
+
+El valor esperado en desarrollo con la pila completa es `SPRING_MAIL_HOST=sabore-mailpit` y `SPRING_MAIL_PORT=1025`. Si aparece `SPRING_MAIL_HOST=mailpit`, el `.env` local quedó con un valor anterior; actualizarlo y recrear la pila.
 
 Reconstruir solo la app sin tocar la BD:
 

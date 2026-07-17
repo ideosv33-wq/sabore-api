@@ -16,7 +16,7 @@ viven en [`TEST_TREE.md`](TEST_TREE.md); la **cobertura**, en [`../../../../../C
 | **`@JsonTest` + `JacksonTester`** | Serialización/deserialización JSON de DTOs. |
 | **H2** (en memoria) | Base de datos de los tests de integración (no requiere PostgreSQL). |
 
-## Los tres tipos de prueba
+## Tipos principales de prueba
 
 ### 1. Unitario de servicio — lógica de dominio aislada
 Mockea las dependencias (repositorios, otros servicios). **Sin Spring, sin BD, sin red.**
@@ -34,7 +34,16 @@ class PedidoServiceTest {
 Ejemplo real: [`service/PedidoServiceTest.java`](service/PedidoServiceTest.java).
 Plantilla: [`templates/ServiceTestTemplate.java`](templates/ServiceTestTemplate.java).
 
-### 2. Integración HTTP — contrato del endpoint de punta a punta
+### 2. Integración de servicio — lógica con Spring y persistencia real
+
+Levanta el contexto Spring y usa repositorios con H2, normalmente con `@Transactional`,
+pero no atraviesa necesariamente la capa HTTP. En la estructura heredada algunas de estas
+clases viven en `service/`; se distinguen de un unitario por `@SpringBootTest`, no por la carpeta.
+
+Ejemplos: [`service/LocalServiceTest.java`](service/LocalServiceTest.java) y
+[`service/ConfigUsuarioServiceTest.java`](service/ConfigUsuarioServiceTest.java).
+
+### 3. Integración HTTP — contrato del endpoint de punta a punta
 Levanta el contexto Spring, persiste en H2 real, llama por HTTP con `MockMvc` y un
 **JWT real**. Verifica status, body (JSON), seguridad y persistencia. Solo se mockean
 servicios externos con `@MockitoBean`.
@@ -53,7 +62,7 @@ class PedidoIntegrationTest {
 Ejemplo real: [`integration/PedidoIntegrationTest.java`](integration/PedidoIntegrationTest.java).
 Plantilla: [`templates/IntegrationTestTemplate.java`](templates/IntegrationTestTemplate.java).
 
-### 3. JSON de DTO — contrato de serialización
+### 4. JSON de DTO — contrato de serialización
 Verifica formato de fechas (`dd/MM/yyyy`), nombres de campos (camelCase ES) y campos
 opcionales, usando la misma config Jackson que producción.
 
@@ -100,6 +109,15 @@ String bearer = new AuthTestSupport(jwtService).bearer(persistido.getEmail());
   la responsabilidad del test (regla general del repo, ver [`docs/conventions.md`](../../../../../docs/conventions.md)).
 - **Estructura interna:** secciones separadas con `// ── … ───`; helpers privados al final.
 - **`@MockitoBean` solo para lo externo** (MP, mail). La lógica propia se ejercita de verdad.
+
+## Deuda técnica conocida
+
+- `socket/FirebaseConfigTest#habilitadoSinCredencialEnClasspath_fallaAlArrancar` está
+  deshabilitado porque su resultado depende de que no exista
+  `firebase-service-account.json` en el classpath. Ese archivo es provisto localmente y
+  gestionado por infraestructura/backend; no está versionado. Los demás casos de
+  `FirebaseConfigTest` siguen activos. Si en el futuro se desacopla la carga del recurso,
+  reactivar el escenario con un classpath controlado por el propio test.
 
 ## Cómo correr
 

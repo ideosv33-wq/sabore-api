@@ -10,6 +10,8 @@ Testea el módulo `pedido` (CU-C4) fuera del package `service` heredado.
 |---|---|---|
 | `PedidoServiceLocalTest.java` | `validarLocal`, `validarPedido`, `acceptPedido`, `rejectPedido`, `confirmarEntrega`, `cancelarPedido`, `getPedidoLocal`, `usuarioPuedeVerPedido`, `generarComprobantePdf`, `rejectActivePedidos*`, `getPedidosLocalByFilter` | Estados/disponibilidad del local; transiciones inválidas de pedido/pago; accept/reject/confirmar/cancelar happy path (reembolso total+cupón, WS y notificación); resiliencia ante fallo del comprobante; rechazos en lote idempotentes; borde de cupón mayor que la base y pago MP pendiente. |
 | `PedidoLocalControllerTest.java` | `getPedidosLocal` (GET /), `getPedidoId` (GET /{id}), `acceptPedido` (POST /{id}/accept), `rejectPedido` (POST /{id}/reject) | Listado con `periodo`+`estadoPedido`+paginado → 200 y delegación con `FilterPedidoDTO`/`Pageable` capturados; detalle → 200; accept con `demoraEstimada` y reject → 200 y verificación de la llamada al servicio con el email del `@AuthenticationPrincipal`. |
+| `PagoServiceTest.java` | `createPreferenciaMercadoPago`, `consultarPago`, `validarPagoMercadoPago`, `getMobileReturnUrl` | Request web/mobile, URLs HTTPS/HTTP, fallback sandbox, token ausente, errores del SDK, parseo de payment ID, traducción de estados y correlación pago-pedido; clientes del SDK interceptados sin red. |
+| `PagoServiceWebhookTest.java` | `validarFirmaWebhook` | Firma HMAC válida/alterada, cabecera ausente y entorno sin secreto configurado. |
 
 ## Notas técnicas
 
@@ -17,6 +19,9 @@ Testea el módulo `pedido` (CU-C4) fuera del package `service` heredado.
 - Unitario puro con `@MockitoSettings(LENIENT)` para compartir fixtures entre escenarios.
 - `generarComprobantePdf` produce un PDF real en memoria (iText): el test verifica un `byte[]` no vacío (>100 bytes), sin tocar el sistema de archivos.
 - `PedidoLocalControllerTest` es MockMvc standalone con `PedidoService` mockeado. Como el controlador usa `@AuthenticationPrincipal String email` (resuelto por el `AuthenticationPrincipalArgumentResolver` de Spring Security, que **no** se registra en standalone), se agrega con `.setCustomArgumentResolvers(...)` y se carga el `SecurityContextHolder` con un `TestingAuthenticationToken` cuyo `getPrincipal()` es el email (se limpia en `@AfterEach`).
+- `PagoServiceTest` usa `mockConstruction` dentro de `try-with-resources` para sustituir
+  `PreferenceClient` y `PaymentClient`, porque `PagoService` los instancia directamente. Es una
+  caracterización deliberadamente acoplada al SDK actual; no modifica producción ni llama a Mercado Pago.
 
 ## Hallazgos de producción documentados (no arreglados en esta sesión)
 
